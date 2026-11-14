@@ -1,0 +1,51 @@
+/* AlgoVerify design tokens. The reference pages use these values inline. */
+:root {
+  --bg: #0B0E14;
+  --panel: #10141C;
+  --band: #0D1118;
+  --line: #1F2633;
+  --line-strong: #2B3445;
+  --line-row: #171C26;
+
+  --text: #E4E7EC;
+  --text-2: #B4BCC8;
+  --text-3: #8791A0;
+  --white: #FFFFFF;
+
+  --blue: #4C8DF6;
+  --blue-text: #7FB0FF;
+  --blue-text-hover: #A9C9FF;
+  --primary: #2F6FEB;
+
+  /* Chart series. Blue is the default. Aqua and violet are for charts only.
+     Never put blue and violet in the same chart: they are too close for colour-blind readers. */
+  --aqua: #199E70;
+  --violet: #9085E9;
+
+  --fail: #F2994A;
+  --fail-on: #0B0E14;
+  --fail-row: #1B1712;
+
+  --active: #171D29;
+  --highlight: #131926;
+  --chart-muted: #39445A;
+
+  --radius: 6px;
+  --radius-badge: 3px;
+
+  --font-ui: 'Inter', system-ui, sans-serif;
+  --font-heading: 'Inter Tight', 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --size-app: 13px;
+  --size-marketing: 15px;
+  --size-micro: 10.5px;
+  --track-micro: 0.06em;
+
+  --sidebar-width: 228px;
+  --topbar-height: 52px;
+  --header-height: 60px;
+  --pad-app: 24px;
+  --pad-marketing: 56px;
+  --target-min: 44px;
+}

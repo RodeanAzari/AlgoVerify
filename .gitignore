@@ -1,0 +1,24 @@
+# Data, outputs and secrets never enter the repo (docs/07-coding-standards.md)
+data/
+runs/
+outputs/
+.env*
+!.env.example
+*.ipynb
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Windows download markers
+*:Zone.Identifier

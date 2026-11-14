@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlgoVerify app: spec review</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0E14}
+a{color:#7FB0FF}a:hover{color:#A9C9FF}
+</style>
+</head>
+<body>
+<div style="font-family: 'Inter', system-ui, sans-serif; color: #E4E7EC; background: #0B0E14; font-size: 13px; line-height: 1.45; display: flex; flex-wrap: wrap; min-height: 1200px">
+
+<aside style="flex: 1 1 228px; max-width: 100%; background: #0D1118; border-right: 1px solid #1F2633; display: flex; flex-direction: column">
+<div style="padding: 0 16px; min-height: 52px; display: flex; align-items: center; border-bottom: 1px solid #1F2633">
+<a href="landing.html" style="display: inline-flex; align-items: center; gap: 9px; color: #FFFFFF; text-decoration: none; font-family: 'Inter Tight', sans-serif; font-weight: 600; font-size: 16px; padding: 12px 0">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 18 18"><rect x="1" y="1" width="4" height="16" fill="#4C8DF6"></rect><rect x="7" y="6" width="4" height="11" fill="#4C8DF6"></rect><rect x="13.75" y="1.75" width="2.5" height="14.5" fill="none" stroke="#4C8DF6" stroke-width="1.5"></rect></svg>
+AlgoVerify</a>
+</div>
+<div style="padding: 12px">
+<input type="search" aria-label="Search strategies" placeholder="Search strategies" style="font: inherit; width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 12px; background: #0B0E14; color: #E4E7EC; border: 1px solid #2B3445; border-radius: 6px">
+</div>
+<nav aria-label="App" style="padding: 0 8px; display: flex; flex-direction: column; gap: 1px">
+<a href="app-strategies.html" style="display: flex; align-items: center; gap: 10px; color: #B4BCC8; text-decoration: none; padding: 12px 10px; border-radius: 6px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h10"></path></svg>Strategies<span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0">9</span></a>
+<a href="app-new-audit.html" aria-current="page" style="display: flex; align-items: center; gap: 10px; color: #FFFFFF; background: #171D29; text-decoration: none; padding: 12px 10px; border-radius: 6px; font-weight: 500"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"></path></svg>New audit</a>
+<a href="app-research-ledger.html" style="display: flex; align-items: center; gap: 10px; color: #B4BCC8; text-decoration: none; padding: 12px 10px; border-radius: 6px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="2.5" width="10" height="11" rx="1"></rect><path d="M6 2.5v11"></path></svg>Research ledger<span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0">94</span></a>
+<a href="app-monitoring.html" style="display: flex; align-items: center; gap: 10px; color: #B4BCC8; text-decoration: none; padding: 12px 10px; border-radius: 6px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 8h3l2-4.5 3 9 2-4.5h3"></path></svg>Monitoring<span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0">2</span></a>
+<a href="verified-report.html" style="display: flex; align-items: center; gap: 10px; color: #B4BCC8; text-decoration: none; padding: 12px 10px; border-radius: 6px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="11" height="11" rx="2"></rect><path d="M5 8.2l2.2 2.2L11 6"></path></svg>Verified reports</a>
+<a href="app-settings-billing.html" style="display: flex; align-items: center; gap: 10px; color: #B4BCC8; text-decoration: none; padding: 12px 10px; border-radius: 6px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.5"></circle><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"></path></svg>Settings</a>
+</nav>
+<div style="padding: 20px 18px 8px; font-size: 10.5px; letter-spacing: 0.08em; color: #8791A0">RECENT</div>
+<div style="padding: 0 8px; display: flex; flex-direction: column; font-size: 12.5px">
+<a href="app-audit-report.html" style="display: flex; align-items: center; gap: 10px; color: #B4BCC8; text-decoration: none; padding: 9px 10px; min-height: 26px"><span aria-hidden="true" style="width: 7px; height: 7px; border: 1.5px solid #F2994A; box-sizing: border-box; flex: none"></span>momentum_12m<span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0">G06</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #B4BCC8; text-decoration: none; padding: 9px 10px; min-height: 26px"><span aria-hidden="true" style="width: 7px; height: 7px; background: #4C8DF6; flex: none"></span>lowvol_rotation<span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0">G11</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #B4BCC8; text-decoration: none; padding: 9px 10px; min-height: 26px"><span aria-hidden="true" style="width: 7px; height: 7px; border: 1.5px solid #F2994A; box-sizing: border-box; flex: none"></span>gap_fade_etf<span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0">G03</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #B4BCC8; text-decoration: none; padding: 9px 10px; min-height: 26px"><span aria-hidden="true" style="width: 7px; height: 7px; border: 1.5px solid #F2994A; box-sizing: border-box; flex: none"></span>pead_smallcap<span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0">G01</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 10px; color: #B4BCC8; text-decoration: none; padding: 9px 10px; min-height: 26px"><span aria-hidden="true" style="width: 7px; height: 7px; background: #4C8DF6; flex: none"></span>trend_sector_etf<span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0">G11</span></a>
+</div>
+<div style="margin-top: auto; border-top: 1px solid #1F2633; padding: 12px 18px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #8791A0">
+<span style="color: #E4E7EC; font-weight: 500">[YOUR WORKSPACE]</span>
+<span>Pro / [N] full runs left</span>
+</div>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<div style="padding: 0 24px; min-height: 52px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; border-bottom: 1px solid #1F2633">
+<span style="color: #8791A0">New audit</span><span aria-hidden="true" style="color: #4A5568">/</span><span style="color: #FFFFFF; font-weight: 500">Spec review</span>
+<ol aria-label="Progress" style="margin: 0 0 0 auto; padding: 0; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-family: 'JetBrains Mono', monospace; font-size: 11.5px">
+<li style="color: #8791A0">1 describe</li>
+<li aria-current="step" style="color: #FFFFFF; border-bottom: 2px solid #4C8DF6; padding: 15px 0 13px">2 review spec</li>
+<li style="color: #8791A0">3 run</li>
+</ol>
+</div>
+
+<div style="padding: 20px 24px 16px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 24px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-family: 'Inter Tight', sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; color: #FFFFFF">Short-term reversal, US large caps</h1>
+<p style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: #8791A0">reversal_5d / draft spec / not yet in the ledger</p>
+</div>
+<p style="margin: 0; max-width: 460px; color: #B4BCC8">This is what will be built and tested. Nothing runs until you approve it. Three items need an answer from you.</p>
+</div>
+
+<div style="padding: 0 24px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+
+<div style="flex: 1.5 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<div style="border: 1px solid #1F2633; border-radius: 6px; background: #10141C">
+<div style="padding: 10px 16px; border-bottom: 1px solid #1F2633; display: flex; justify-content: space-between; gap: 12px"><h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #FFFFFF">What you wrote</h2><a href="#" style="padding: 0 0 0 12px">Edit</a></div>
+<p style="margin: 0; padding: 14px 16px; color: #E4E7EC; font-size: 14px">Buy the 10% of S&amp;P 500 stocks that fell the most over the last week. Hold them for a week, equal weight, then repeat.</p>
+</div>
+
+<div style="border: 1px solid #1F2633; border-radius: 6px; background: #10141C; overflow-x: auto">
+<div style="padding: 10px 16px; border-bottom: 1px solid #1F2633; display: flex; justify-content: space-between; gap: 12px"><h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #FFFFFF">Spec</h2><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0">9 fields / 3 need your answer</span></div>
+<table style="width: 100%; min-width: 520px; border-collapse: collapse; text-align: left">
+<tbody>
+<tr><th scope="row" style="padding: 12px 8px 12px 16px; font-weight: 400; color: #8791A0; width: 150px; vertical-align: top">Universe</th><td style="padding: 12px 8px">Members of the S&amp;P 500 on each rebalance date, including stocks later removed or delisted.</td><td style="padding: 12px 16px 12px 8px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0; white-space: nowrap; vertical-align: top">from your text</td></tr>
+<tr style="border-top: 1px solid #171C26"><th scope="row" style="padding: 12px 8px 12px 16px; font-weight: 400; color: #8791A0; vertical-align: top">Signal</th><td style="padding: 12px 8px">Total return over the last 5 trading days, ranked lowest first.</td><td style="padding: 12px 16px 12px 8px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0; white-space: nowrap; vertical-align: top">from your text</td></tr>
+<tr style="border-top: 1px solid #171C26; background: #1B1712"><th scope="row" style="padding: 12px 8px 12px 16px; font-weight: 500; color: #FFFFFF; vertical-align: top">Entry</th><td style="padding: 12px 8px; color: #FFFFFF">Buy the lowest 10% at the next open after the signal is computed.<br><span style="color: #B4BCC8">You did not say when you trade. See question 1.</span></td><td style="padding: 12px 16px 12px 8px; text-align: right; white-space: nowrap; vertical-align: top"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; background: #F2994A; color: #0B0E14; padding: 2px 6px; border-radius: 3px">NEEDS ANSWER</span></td></tr>
+<tr style="border-top: 1px solid #171C26"><th scope="row" style="padding: 12px 8px 12px 16px; font-weight: 400; color: #8791A0; vertical-align: top">Exit</th><td style="padding: 12px 8px">Sell every position after 5 trading days, at the open.</td><td style="padding: 12px 16px 12px 8px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0; white-space: nowrap; vertical-align: top">from your text</td></tr>
+<tr style="border-top: 1px solid #171C26"><th scope="row" style="padding: 12px 8px 12px 16px; font-weight: 400; color: #8791A0; vertical-align: top">Weighting</th><td style="padding: 12px 8px">Equal weight, about 50 positions, fully invested, long only.</td><td style="padding: 12px 16px 12px 8px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0; white-space: nowrap; vertical-align: top">from your text</td></tr>
+<tr style="border-top: 1px solid #171C26; background: #1B1712"><th scope="row" style="padding: 12px 8px 12px 16px; font-weight: 500; color: #FFFFFF; vertical-align: top">Index changes</th><td style="padding: 12px 8px; color: #FFFFFF">Not stated.<br><span style="color: #B4BCC8">A held stock can leave the index mid-week. See question 2.</span></td><td style="padding: 12px 16px 12px 8px; text-align: right; white-space: nowrap; vertical-align: top"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; background: #F2994A; color: #0B0E14; padding: 2px 6px; border-radius: 3px">NEEDS ANSWER</span></td></tr>
+<tr style="border-top: 1px solid #171C26"><th scope="row" style="padding: 12px 8px 12px 16px; font-weight: 400; color: #8791A0; vertical-align: top">Costs</th><td style="padding: 12px 8px">10 basis points a side. Turnover is about 100% a week, so this strategy is sensitive to costs.</td><td style="padding: 12px 16px 12px 8px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0; white-space: nowrap; vertical-align: top">default</td></tr>
+<tr style="border-top: 1px solid #171C26"><th scope="row" style="padding: 12px 8px 12px 16px; font-weight: 400; color: #8791A0; vertical-align: top">Parameters</th><td style="padding: 12px 8px"><span style="font-family: 'JetBrains Mono', monospace">lookback = 5d / bucket = 10% / hold = 5d</span><br><span style="color: #B4BCC8">Three free parameters. Gate 04 tests the neighbours of each.</span></td><td style="padding: 12px 16px 12px 8px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8791A0; white-space: nowrap; vertical-align: top">from your text</td></tr>
+<tr style="border-top: 1px solid #171C26; background: #1B1712"><th scope="row" style="padding: 12px 8px 12px 16px; font-weight: 500; color: #FFFFFF; vertical-align: top">Why it should work</th><td style="padding: 12px 8px; color: #FFFFFF">Not stated.<br><span style="color: #B4BCC8">The reason is recorded with the trial before any result exists. See question 3.</span></td><td style="padding: 12px 16px 12px 8px; text-align: right; white-space: nowrap; vertical-align: top"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; background: #F2994A; color: #0B0E14; padding: 2px 6px; border-radius: 3px">NEEDS ANSWER</span></td></tr>
+</tbody>
+</table>
+</div>
+
+<div style="border: 1px solid #1F2633; border-radius: 6px; background: #10141C; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #FFFFFF">How the build is checked</h2>
+<p style="margin: 0; color: #B4BCC8">Two builds are written from this spec independently. Gate 01 compares their trade lists. If they differ, the spec was ambiguous and the run stops before any performance number is shown.</p>
+</div>
+
+</div>
+
+<form style="flex: 1 1 380px; min-width: 0; border: 1px solid #1F2633; border-radius: 6px; background: #10141C">
+<div style="padding: 10px 16px; border-bottom: 1px solid #1F2633"><h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #FFFFFF">Three questions</h2></div>
+
+<fieldset style="margin: 0; padding: 14px 16px; border: 0; border-bottom: 1px solid #1F2633; display: flex; flex-direction: column; gap: 2px">
+<legend style="padding: 0; float: left; width: 100%; font-weight: 600; color: #FFFFFF; margin-bottom: 6px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 400; color: #7FB0FF; margin-right: 8px">1</span>When do you buy?</legend>
+<label style="display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; clear: both"><input type="radio" name="q1" checked style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #2F6FEB; flex: none"><span>At the next open, after the week has closed.<br><span style="color: #8791A0">The signal is known before you trade.</span></span></label>
+<label style="display: flex; align-items: flex-start; gap: 10px; padding: 9px 0"><input type="radio" name="q1" style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #2F6FEB; flex: none"><span>At the same close that completes the signal.<br><span style="color: #8791A0">Assumes you can rank and trade in the closing auction. Gate 03 will test a one-bar delay.</span></span></label>
+</fieldset>
+
+<fieldset style="margin: 0; padding: 14px 16px; border: 0; border-bottom: 1px solid #1F2633; display: flex; flex-direction: column; gap: 2px">
+<legend style="padding: 0; float: left; width: 100%; font-weight: 600; color: #FFFFFF; margin-bottom: 6px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 400; color: #7FB0FF; margin-right: 8px">2</span>A held stock leaves the index. Then what?</legend>
+<label style="display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; clear: both"><input type="radio" name="q2" checked style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #2F6FEB; flex: none"><span>Hold it to the planned exit.</span></label>
+<label style="display: flex; align-items: flex-start; gap: 10px; padding: 9px 0"><input type="radio" name="q2" style="width: 18px; height: 18px; margin: 1px 0 0; accent-color: #2F6FEB; flex: none"><span>Sell it at the next open.</span></label>
+</fieldset>
+
+<div style="padding: 14px 16px; border-bottom: 1px solid #1F2633; display: flex; flex-direction: column; gap: 8px">
+<label for="why" style="font-weight: 600; color: #FFFFFF"><span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 400; color: #7FB0FF; margin-right: 8px">3</span>Why should this make money?</label>
+<textarea id="why" rows="4" aria-describedby="why-hint" placeholder="Who is on the other side of these trades, and why do they keep paying?" style="font: inherit; padding: 10px 12px; background: #0B0E14; color: #E4E7EC; border: 1px solid #2B3445; border-radius: 6px; resize: vertical"></textarea>
+<span id="why-hint" style="color: #8791A0">One or two sentences. You can also record "no stated reason". The report will show that.</span>
+</div>
+
+<div style="padding: 16px; display: flex; flex-direction: column; gap: 12px; background: #0D1118; border-radius: 0 0 6px 6px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #FFFFFF">Approve the spec and run</h2>
+<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; color: #B4BCC8">
+<li>Approving records this spec as trial 1 in the ledger.</li>
+<li>Any change after this is a new trial and raises the bar at gate 06.</li>
+<li>The run uses 1 of your [N] full runs this month.</li>
+</ul>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="app-run-in-progress.html" style="display: inline-flex; align-items: center; min-height: 46px; padding: 0 18px; background: #2F6FEB; color: #FFFFFF; text-decoration: none; font-weight: 600; border-radius: 6px">Approve and run</a>
+<button type="button" style="font: inherit; font-weight: 500; min-height: 46px; padding: 0 14px; background: #10141C; color: #E4E7EC; border: 1px solid #2B3445; border-radius: 6px">Save draft</button>
+</div>
+<p style="margin: 0; color: #8791A0">Drafts are not counted as trials.</p>
+</div>
+</form>
+
+</div>
+</main>
+
+</div>
+</body>
+</html>

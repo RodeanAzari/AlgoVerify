@@ -122,6 +122,8 @@ Append-only and hash-chained. It stores hashes and metadata, never strategy cont
 - The application database role has INSERT and SELECT on this table and nothing else.
 - A scheduled job re-computes the chain and alerts on any mismatch. The "Check the chain" button runs the same code.
 - Canonical JSON means sorted keys, no insignificant whitespace, UTF-8. Write it once and test it with fixed vectors.
+- Floats are refused in canonical JSON; non-integer numbers are hashed as decimal strings. The exact hash formula and genesis value are in `decisions/0001-ledger-hash-format.md`.
+- A hash chain cannot detect a consistent rewrite of its newest record. The chain check must also compare the head hash with a copy stored outside the ledger table.
 - Deleting a strategy erases its content and writes `content_erased`. The trial count and hashes remain.
 
 ## The holdout lock

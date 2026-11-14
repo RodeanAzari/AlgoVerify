@@ -1,0 +1,30 @@
+# Commands listed in CLAUDE.md. Targets for parts not built yet fail loudly.
+.PHONY: setup dev test e2e lint typecheck audit secrets verify
+
+setup:
+	uv sync
+	uv run pre-commit install
+
+dev:
+	@echo "make dev: not available yet (needs Docker: database, API, worker, web)." >&2; exit 1
+
+test:
+	uv run pytest
+
+e2e:
+	@echo "make e2e: not available yet (no web app in phase 1)." >&2; exit 1
+
+lint:
+	uv run ruff check .
+	uv run ruff format --check .
+
+typecheck:
+	uv run mypy pipeline tests
+
+audit:
+	uv run pip-audit --skip-editable
+
+secrets:
+	git ls-files -z --cached --others --exclude-standard | xargs -0 uv run detect-secrets-hook --baseline .secrets.baseline
+
+verify: lint typecheck test audit secrets

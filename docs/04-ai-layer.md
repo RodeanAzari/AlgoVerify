@@ -18,9 +18,10 @@ The AI's job is translation and bookkeeping. It never judges its own work. Every
 ## Spec schema
 
 ```yaml
+schema_version: 1
 name: Short-term reversal, US large caps
 source: plain_english            # or paper, code, platform_source
-universe: {index: SP500, point_in_time: true, include_delisted: true}
+universe: {index: SP500, point_in_time: true, include_delisted: true}   # or symbols: [SPY]
 signal: {field: total_return, lookback_days: 5, rank: ascending}
 entry: {select: bottom_decile, when: next_open}
 exit: {after_trading_days: 5, when: open}
@@ -32,12 +33,15 @@ parameters:
   bucket_pct: {value: 10, range: [5, 20]}
   hold_days: {value: 5, range: [3, 10]}
 rationale: "Buyers are paid for absorbing forced selling."   # or "none stated"
-expected_behaviour: {positions: 50, turnover_per_week: 1.0, trades_per_year: 2600}
+expected_behaviour: {positions: 50, holding_days: 5, turnover_per_week: 1.0, trades_per_year: 2600}
 applicable_gates: all            # or a list, each with a reason
 design_choices: []               # every answer to a gap question
+provenance: {universe: user_text, signal: user_text, ...}   # every section; user_text, paper, answer or default
 ```
 
 Validate the spec with a schema. A field that came from the user's text, a default, or an answer is labelled as such, because the review screen shows it.
+
+The schema is `pipeline/spec/schema.py`; decision 0002 records its choices. In short: unknown fields are refused; `signal`, `entry`, `exit` and `weighting` are open maps of snake_case keys to plain values until the code template fixes a vocabulary; numbers are integers or decimals, never floats; a draft with an unanswered question is not a spec; `applicable_gates` as a list names the gates that apply, and every gate not listed is not applicable. `spec_hash` is the SHA-256 of the spec's canonical JSON, by the rules of decision 0001.
 
 ## Fidelity checks
 

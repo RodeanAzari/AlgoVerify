@@ -55,8 +55,9 @@ Empty, loading and error states are not designed for any page. Every list needs 
 
 The landing, strategy and pricing pages must show that a full testing engine sits under the verdict. A visitor should see charts and numbers, not only claims.
 
-- **Landing:** a nine-panel section, one chart per test family (random-entry baseline, cost stress, parameter heatmap, walk-forward folds, significance, regimes, Monte Carlo fan, holdout, second engine), each with three figures. Charts come from the sample verified report and are labelled illustrative.
+- **Landing:** the headline is "Stress-test your strategy before the market does." Below it, a nine-panel section, one chart per test family (random-entry baseline, cost stress, parameter heatmap, walk-forward folds, significance, regimes, Monte Carlo fan, holdout, second engine), each with three figures. Charts come from the sample verified report and are labelled illustrative.
 - **Strategy:** the twelve gates drawn as a rail with a sample run stopping at gate 06, then four stages (built right, under pressure, real or luck, unseen data). Each gate is one row: what runs, its chart, its statistic and pass mark, and what stops the strategy.
+- **Sample verified report:** the long version. Under the gates table and equity chart it has a performance table for the test period beside the holdout, a rolling Sharpe chart, a monthly-return histogram, the nine gate charts, tables for cost stress, crisis periods and the factor check, the trial history, the holdout lock, the reproducibility record and the forward record.
 - **No-account trial:** the upload form beside three sample output charts.
 - **Audit library:** every result on the reference page is a placeholder. Do not launch this page until the rows come from real runs.
 - **Pricing:** a strip listing what every full run includes. The table has a row for AI model usage in dollars. A note under it says extra usage is off by default and billed at the provider's price with no markup.
@@ -68,44 +69,44 @@ Until the engine exists, these charts use the sample strategy's illustrative num
 - **Fixed:** layout, hierarchy, the token set, component shapes, the wording of disclaimers, how pass and fail look.
 - **Illustrative:** strategy names, every number, pass marks, record hashes, dates.
 - **Placeholders:** anything in `[BRACKETS]`. Replace with real data or configuration; never ship a bracket.
-- **Checked at one width:** every design was opened in a desktop browser at 1440px on 10 November 2026 (pricing and settings again on 11 November), and `design/screenshots/` shows the result. Other widths were not checked. Where a layout breaks, fix it in the spirit of the system and list what you changed.
+- **Checked at one width:** every design was opened in a desktop browser at 1440px on 10 November 2026 (all pages again in the refined style on 18 November), and `design/screenshots/` shows the result. Other widths were not checked. Where a layout breaks, fix it in the spirit of the system and list what you changed.
 
 ## Design system
 
-Dark, dense, technical. It should read as an instrument, not a marketing template.
+Dark, dense, technical. It should read as an instrument, not a marketing template. These are the refined tokens of 18 November 2026: warm graphite greys, serif headings and a quieter blue. They replace the navy version.
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#0B0E14` | Page background |
-| `--panel` | `#10141C` | Panels and tables |
-| `--band` | `#0D1118` | Sidebar and alternate bands |
-| `--line` | `#1F2633` | Panel borders, dividers |
-| `--line-strong` | `#2B3445` | Input and button borders |
-| `--line-row` | `#171C26` | Table row dividers |
-| `--text` | `#E4E7EC` | Body text |
-| `--text-2` | `#B4BCC8` | Secondary text |
-| `--text-3` | `#8791A0` | Labels, captions |
-| `--white` | `#FFFFFF` | Headings, emphasised values |
-| `--blue` | `#4C8DF6` | Data, pass marks, active indicators |
-| `--blue-text` | `#7FB0FF` | Links and pass text (hover `#A9C9FF`) |
-| `--aqua` | `#199E70` | Chart series: out-of-sample, walk-forward, holdout, live results |
-| `--violet` | `#9085E9` | Chart series: Monte Carlo simulation |
-| `--primary` | `#2F6FEB` | Primary button background, white text |
-| `--fail` | `#F2994A` | Fail badge background with `#0B0E14` text; fail values |
-| `--fail-row` | `#1B1712` | Background of a failed or flagged row |
-| `--active` | `#171D29` | Active navigation item |
-| `--highlight` | `#131926` | Highlighted column or running row |
+| `--bg` | `#0F1113` | Page background |
+| `--panel` | `#16181B` | Panels and tables |
+| `--band` | `#121416` | Sidebar and alternate bands |
+| `--line` | `#272A2E` | Panel borders, dividers |
+| `--line-strong` | `#383C42` | Input and button borders |
+| `--line-row` | `#1D2023` | Table row dividers |
+| `--text` | `#E7E4DE` | Body text |
+| `--text-2` | `#B7B4AD` | Secondary text |
+| `--text-3` | `#908D86` | Labels, captions |
+| `--white` | `#F8F6F1` | Headings, emphasised values |
+| `--blue` | `#6594DA` | Data, pass marks, active indicators |
+| `--blue-text` | `#9BBBEC` | Links and pass text (hover `#BDD2F3`) |
+| `--aqua` | `#2E9E7B` | Chart series: out-of-sample, walk-forward, holdout, live results |
+| `--violet` | `#9287D8` | Chart series: Monte Carlo simulation |
+| `--primary` | `#2E5FB5` | Primary button background, white text |
+| `--fail` | `#E58B4E` | Fail badge background with `#0F1113` text; fail values |
+| `--fail-row` | `#201A15` | Background of a failed or flagged row |
+| `--active` | `#1F2226` | Active navigation item |
+| `--highlight` | `#1A1D20` | Highlighted column or running row |
 
 Type:
 
-- `Inter` 400, 500, 600 for interface text. 13px in the app, 15px on marketing pages.
-- `Inter Tight` 600 for headings, letter-spacing -0.02em to -0.03em.
-- `JetBrains Mono` 400, 500 for every number, hash, timestamp and code-like label.
-- Micro-labels are 10.5px, uppercase, letter-spacing 0.06em, colour `--text-3`.
+- `IBM Plex Sans` 400, 500, 600 for interface text. 13px in the app, 15px on marketing pages.
+- `Source Serif 4` 500 for headings and the wordmark, letter-spacing 0 to -0.012em. Panel titles inside the app stay in the interface font at 600.
+- `IBM Plex Mono` 400, 500 for every number, hash, timestamp and code-like label.
+- Micro-labels are 10.5px, uppercase, letter-spacing 0.08em, colour `--text-3`.
 
 Shape and layout:
 
-- Radius 6px on panels, inputs and buttons. 3px on badges.
+- Radius 2px on panels, inputs and buttons. 1px on badges.
 - Panels have a 1px border and are joined by hairlines. No shadows, no gradients, no floating rounded cards.
 - A row of metrics is one strip with dividers, not separate tiles.
 - No pill-shaped eyebrow labels, no icon-in-a-circle feature grids, no emoji, no coloured left borders on cards.

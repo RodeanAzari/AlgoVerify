@@ -33,7 +33,7 @@ Links between the files work, so you can click through the set.
 - **Drawn at 1440px wide.** Phone layouts were not drawn. The layouts use flex-wrap and auto-fit grids and should reflow, but check.
 - **Checked at 1440px only.** `screenshots/` holds a full-page capture of each file from a desktop browser. Other widths were not checked.
 - **The landing, strategy and pricing pages show the test battery with charts.** `docs/05-web-app.md` explains what they must convey.
-- **Fonts** load from Google Fonts: Inter, Inter Tight, JetBrains Mono. Offline, the pages fall back to system fonts and will look different.
+- **Fonts** load from Google Fonts: IBM Plex Sans, Source Serif 4, IBM Plex Mono. Offline, the pages fall back to system fonts and will look different.
 - **Illustrative content:** strategy names, every number, pass marks, hashes and dates.
 - **Placeholders:** text in `[BRACKETS]` stands for real data or a decision not yet made.
 - **Disclaimers and state styling are deliberate.** Keep the footer wording, the "sample" banner on the public report, and the way pass and fail differ by shape as well as colour.

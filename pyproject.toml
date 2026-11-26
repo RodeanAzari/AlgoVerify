@@ -5,6 +5,7 @@ description = "Independent audit for algorithmic trading strategies"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.14",
+    "boto3>=1.35",
     "psycopg[binary]>=3.2",
     "pydantic>=2.9,<3",
     "sqlalchemy>=2.0,<3",
@@ -12,6 +13,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "boto3-stubs[s3]>=1.35",
     "detect-secrets>=1.5",
     "hypothesis>=6.112",
     "mypy>=1.13",

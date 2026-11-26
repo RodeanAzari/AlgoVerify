@@ -70,16 +70,21 @@ def append_event(conn: Connection, entry: LedgerEntry) -> LedgerRecord:
         text("SELECT pg_advisory_xact_lock(:c, hashtext(:w))"),
         {"c": _LEDGER_LOCK_CLASS, "w": entry.workspace_id},
     )
-    row = (
-        conn.execute(text(_SELECT + " ORDER BY seq DESC LIMIT 1"), {"w": entry.workspace_id})
-        .mappings()
-        .first()
-    )
-    record = append(None if row is None else _to_record(row), entry)
+    record = append(load_head(conn, entry.workspace_id), entry)
     values = record.model_dump()
     values["kind"] = record.kind.value
     conn.execute(text(_INSERT), values)
     return record
+
+
+def load_head(conn: Connection, workspace_id: str) -> LedgerRecord | None:
+    """The newest record of one workspace, or None if its chain is empty."""
+    row = (
+        conn.execute(text(_SELECT + " ORDER BY seq DESC LIMIT 1"), {"w": workspace_id})
+        .mappings()
+        .first()
+    )
+    return None if row is None else _to_record(row)
 
 
 def load_chain(conn: Connection, workspace_id: str) -> list[LedgerRecord]:

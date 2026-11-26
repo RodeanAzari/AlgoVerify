@@ -1,21 +1,27 @@
 """Integration fixtures: a fresh, migrated Postgres database per test session.
 
-Needs the local Postgres from infra/docker-compose.yml (``make db``). If it cannot be
-reached the tests error; they are never skipped.
+Needs the local Postgres and MinIO from infra/docker-compose.yml (``make db``). If they
+cannot be reached the tests error; they are never skipped.
 """
 
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
+import boto3
 import pytest
 from alembic import command
 from alembic.config import Config
+from botocore.exceptions import EndpointConnectionError
 from sqlalchemy import URL, Engine, create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import NullPool
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3 import S3Client
 
 ADMIN_URL = os.environ.get(
     "ALGOVERIFY_TEST_ADMIN_URL", "postgresql+psycopg://postgres@127.0.0.1:54329/postgres"
@@ -62,3 +68,49 @@ def dbs() -> Iterator[Databases]:
     yield databases
     with admin.connect() as conn:
         conn.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+
+
+S3_ENDPOINT = os.environ.get("ALGOVERIFY_TEST_S3_ENDPOINT", "http://127.0.0.1:59000")
+# Local-only MinIO credentials from infra/docker-compose.yml.
+S3_KEY = os.environ.get("ALGOVERIFY_TEST_S3_KEY", "algoverify-local")
+S3_SECRET = os.environ.get(
+    "ALGOVERIFY_TEST_S3_SECRET",
+    "algoverify-local-only",  # pragma: allowlist secret
+)
+
+
+@dataclass(frozen=True)
+class Storage:
+    client: "S3Client"
+    bucket: str
+
+
+def new_bucket(client: "S3Client", *, lock_mode: str | None) -> str:
+    """A fresh bucket. Locked objects outlive the test run; retention is one day."""
+    name = f"algoverify-test-{uuid4().hex[:12]}"
+    client.create_bucket(Bucket=name, ObjectLockEnabledForBucket=lock_mode is not None)
+    if lock_mode is not None:
+        client.put_object_lock_configuration(
+            Bucket=name,
+            ObjectLockConfiguration={
+                "ObjectLockEnabled": "Enabled",
+                "Rule": {"DefaultRetention": {"Mode": lock_mode, "Days": 1}},  # type: ignore[typeddict-item]
+            },
+        )
+    return name
+
+
+@pytest.fixture(scope="session")
+def storage() -> Storage:
+    client = boto3.client(
+        "s3",
+        endpoint_url=S3_ENDPOINT,
+        aws_access_key_id=S3_KEY,
+        aws_secret_access_key=S3_SECRET,
+        region_name="us-east-1",
+    )
+    try:
+        bucket = new_bucket(client, lock_mode="COMPLIANCE")
+    except EndpointConnectionError as exc:
+        raise RuntimeError(f"Cannot reach test S3 at {S3_ENDPOINT}. Run `make db`.") from exc
+    return Storage(client, bucket)

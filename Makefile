@@ -8,7 +8,7 @@ setup:
 dev:
 	@echo "make dev: not available yet (needs Docker: database, API, worker, web)." >&2; exit 1
 
-# Local Postgres for integration tests (infra/docker-compose.yml). Waits until healthy.
+# Local Postgres and MinIO for integration tests (infra/docker-compose.yml). Waits until healthy.
 db:
 	docker compose -f infra/docker-compose.yml up -d --wait
 

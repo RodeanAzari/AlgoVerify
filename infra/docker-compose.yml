@@ -22,5 +22,25 @@ services:
       timeout: 3s
       retries: 30
 
+  # S3-compatible storage with object lock, for ledger anchors (decision 0005).
+  # MinIO stopped publishing official images in 2025; Chainguard's free build is pinned by
+  # digest. Fixed local-only credentials, as with Postgres trust auth above.
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:b9b1cce81a4a6cc9bf250e68d621cc0b9fb8ed15aefe18fcd1840525eab6a81a
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: algoverify-local
+      MINIO_ROOT_PASSWORD: algoverify-local-only  # pragma: allowlist secret
+    ports:
+      - "127.0.0.1:59000:9000"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "MC_HOST_local=http://$${MINIO_ROOT_USER}:$${MINIO_ROOT_PASSWORD}@127.0.0.1:9000 mc ready local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   pgdata:
+  miniodata:

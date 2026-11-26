@@ -18,8 +18,8 @@ behaves as expected, with every run logged.
 | Ledger: erasable content design | Not started. The ledger already holds only hashes and metadata. |
 | Ledger: head hash stored outside the ledger table | Done, `pipeline/ledger/anchor.py` (decision 0005): per-workspace anchors in a MinIO object-lock bucket. The 5-minute scheduled job waits for the job queue. |
 | Spec format and schema | Done, `pipeline/spec/schema.py` (decision 0002). JSON only; YAML loading not built. |
-| LEAN in Docker, in a sandbox | Not started. |
-| Data adapters (as-traded vs adjusted, delisted, point-in-time membership, snapshots) | Snapshot format, adjustment and seeded synthetic generator done, `pipeline/marketdata/` (decisions 0004, 0006). Vendor adapter waits for phase 2. LEAN-format converter not started. |
+| LEAN in Docker, in a sandbox | Done, `engine/` (decision 0007). Known-answer test passes exactly. Runs are **not yet logged in the ledger**. |
+| Data adapters (as-traded vs adjusted, delisted, point-in-time membership, snapshots) | Snapshot format, adjustment, synthetic generator (`pipeline/marketdata/`) and LEAN converter (`engine/lean_data.py`) done (decisions 0004, 0006, 0007). Vendor adapter waits for phase 2. |
 | Reproducibility record on every run | Not started. |
 
 ## Commits so far
@@ -55,9 +55,17 @@ warnings from its own code (20 per test run); harmless until pandas 4.
 
 ## Next steps
 
-1. Convert a snapshot to LEAN's data format (daily zips, map files for delistings, factor files
-   for splits and dividends). Check LEAN's own adjustment against `pipeline/marketdata/adjust.py`.
-2. LEAN in Docker with a hand-coded textbook strategy; reproducibility record; run logged in the ledger.
+1. Log every run (exit gate: "with every run logged"): commit `trial_started` with spec/code
+   hash, snapshot id, engine version (image digest), parameters and seed **before** starting
+   LEAN; then `run_finished` with a hash of the fills and equity, or a failure event. A crash
+   still counts. Then a reproducibility test: same eight inputs, same results.
+2. When 1 is done, the phase 1 exit gate is met: change the phase line in CLAUDE.md.
+3. Still open in phase 1: erasable-content design for the ledger.
+
+## Engine notes
+
+- The LEAN image is ~42 GB. Tests marked `lean` run locally only; CI deselects them.
+- The image's sample equity data is AlgoSeek-licensed; our data is mounted over it.
 
 ## Open questions for the owner
 

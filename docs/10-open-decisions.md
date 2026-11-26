@@ -7,7 +7,7 @@ These belong to the owner. When work depends on one, ask. Do not choose silently
 | Decision | Default until decided | Why it matters |
 |---|---|---|
 | Pass marks for gates 00 to 10 | The illustrative values in `03-validation-pipeline.md`, flagged as unpublished | They must be fixed before the first real run |
-| Data vendor for the owner's research | Norgate daily US equities, personal use | Sets the data adapter |
+| Data vendor for the owner's research | Phase 1 uses synthetic data (`decisions/0004-phase-1-synthetic-data.md`). Needed before phase 2. Candidate: Norgate Platinum (history from 1990; Diamond's 1950 is not worth the extra), Windows only. | Real research starts in phase 2 |
 | Holdout window length | The most recent three years | Longer is safer and leaves less history to test on |
 | Annualisation and risk-free convention | 252 periods, zero risk-free rate, stated on every report | Every Sharpe depends on it |
 | Hosting provider and region | Not chosen. Use local Docker only. | Data location is a privacy statement |
@@ -82,5 +82,5 @@ These belong to the owner. When work depends on one, ask. Do not choose silently
 ## Standing questions
 
 - Solo build, or a contractor for part of it? Every estimate assumes one developer.
-- How much can be spent before revenue? Commercial data alone is about $30,000 a year.
+- How much can be spent before revenue? Commercial data alone is about $30,000 a year. Owner, 26 Nov 2026: nothing until a cost is unavoidable; take the cheapest tier that works.
 - Is a larger player likely to copy trial counting and gates? The defences are independence, the public report and being engine-agnostic.

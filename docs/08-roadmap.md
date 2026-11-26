@@ -13,7 +13,7 @@ Build only the current phase. The current phase is named in `CLAUDE.md`.
 
 ## Phase 1: Foundation (4 to 6 weeks)
 
-- LEAN running in Docker on survivorship-free daily US equity data, inside a sandbox.
+- LEAN running in Docker, inside a sandbox, on synthetic daily US equity data that contains delistings, splits, dividends and index changes (`decisions/0004-phase-1-synthetic-data.md`). Real survivorship-free data is bought at the start of phase 2, not before.
 - Data adapters: as-traded and adjusted prices kept apart, delisted names, point-in-time index membership, data snapshots.
 - The spec format and its schema.
 - The ledger: append-only table, hash chain, canonical JSON, chain check, erasable content design.

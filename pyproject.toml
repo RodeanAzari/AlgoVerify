@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Independent audit for algorithmic trading strategies"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
     "pydantic>=2.9,<3",
+    "sqlalchemy>=2.0,<3",
 ]
 
 [dependency-groups]

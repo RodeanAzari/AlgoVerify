@@ -82,7 +82,8 @@ Phase 5. A customer's coding agent can submit a strategy and read results.
 
 - Secrets come from the environment or a secrets manager. None in the repo, in images, in logs or in the browser bundle.
 - Separate credentials per service, with the least privilege that works. Only `holdout-runner` holds the holdout bucket credential. Only `worker` can start sandboxes.
-- The application database role cannot UPDATE or DELETE the ledger table and cannot alter schema. Migrations run under a different role.
+- The application database role cannot UPDATE or DELETE the ledger table and cannot alter schema. Migrations run under a different role (`algoverify_owner`; the app role is `algoverify_app`). Triggers refuse ledger changes even for the owner. See `decisions/0003-ledger-table.md`.
+- Row-level security is forced on tenant tables and reads `app.workspace_id`, set per transaction. Unset means no rows.
 - Rotate on a schedule and on any suspicion. A secret scan runs in pre-commit and in CI.
 
 ## Encryption

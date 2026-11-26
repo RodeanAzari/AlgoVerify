@@ -1,0 +1,26 @@
+# Local development and test services. Not for staging or production.
+#
+# Postgres uses trust authentication with no password. That is safe only because the
+# port is bound to 127.0.0.1 on a developer machine or a CI runner. Real environments
+# use passwords from a secrets manager (docs/06-security-privacy.md).
+name: algoverify
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: algoverify
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "algoverify"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

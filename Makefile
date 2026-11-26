@@ -1,5 +1,5 @@
 # Commands listed in CLAUDE.md. Targets for parts not built yet fail loudly.
-.PHONY: setup dev test e2e lint typecheck audit secrets verify
+.PHONY: setup dev db test e2e lint typecheck audit secrets verify
 
 setup:
 	uv sync
@@ -8,7 +8,11 @@ setup:
 dev:
 	@echo "make dev: not available yet (needs Docker: database, API, worker, web)." >&2; exit 1
 
-test:
+# Local Postgres for integration tests (infra/docker-compose.yml). Waits until healthy.
+db:
+	docker compose -f infra/docker-compose.yml up -d --wait
+
+test: db
 	uv run pytest
 
 e2e:

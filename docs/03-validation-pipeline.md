@@ -119,7 +119,8 @@ Append-only and hash-chained. It stores hashes and metadata, never strategy cont
 | `prev_hash` | Hash of the previous record in this workspace |
 | `hash` | SHA-256 of `prev_hash` plus the canonical record |
 
-- The application database role has INSERT and SELECT on this table and nothing else.
+- The application database role has INSERT and SELECT on this table and nothing else. Triggers also refuse UPDATE, DELETE and TRUNCATE for every role, and forced row-level security limits each transaction to one workspace. See `decisions/0003-ledger-table.md`.
+- A record exists once its transaction commits. The `trial_started` record is committed before the run starts.
 - A scheduled job re-computes the chain and alerts on any mismatch. The "Check the chain" button runs the same code.
 - Canonical JSON means sorted keys, no insignificant whitespace, UTF-8. Write it once and test it with fixed vectors.
 - Floats are refused in canonical JSON; non-integer numbers are hashed as decimal strings. The exact hash formula and genesis value are in `decisions/0001-ledger-hash-format.md`.

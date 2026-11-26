@@ -1,0 +1,88 @@
+"""The ledger in Postgres: append a record, load a chain.
+
+The table is created by migration 0001 (decision 0003). The app role has SELECT and
+INSERT only, and row-level security limits it to the workspace set with
+``set_workspace``. Functions here never set the workspace themselves: the caller scopes
+the transaction, so a mismatched entry is refused by the database instead of silently
+re-scoped.
+
+A record exists only once its transaction commits. "Recorded before it runs" means the
+caller commits the ``trial_started`` record before starting the run.
+"""
+
+from datetime import UTC
+from typing import Any  # row values are typed by the LedgerRecord validation below
+
+from sqlalchemy import Connection, RowMapping, text
+
+from pipeline.ledger.chain import EventKind, LedgerEntry, LedgerRecord, append
+
+# First key of the two-key advisory lock, so ledger locks cannot collide with others.
+_LEDGER_LOCK_CLASS = 0x4C454447  # "LEDG"
+
+_COLUMNS = (
+    "workspace_id",
+    "seq",
+    "kind",
+    "created_at",
+    "payload_hash",
+    "strategy_id",
+    "trial_number",
+    "run_id",
+    "spec_hash",
+    "code_hash",
+    "data_snapshot_id",
+    "thresholds_version",
+    "engine_version",
+    "seed",
+    "prev_hash",
+    "hash",
+)
+_SELECT = f"SELECT {', '.join(_COLUMNS)} FROM ledger WHERE workspace_id = :w"  # noqa: S608 (fixed column list)
+_INSERT = (
+    f"INSERT INTO ledger ({', '.join(_COLUMNS)}) "  # noqa: S608 (fixed column list)
+    f"VALUES ({', '.join(':' + c for c in _COLUMNS)})"
+)
+
+
+def set_workspace(conn: Connection, workspace_id: str) -> None:
+    """Scope the current transaction to one workspace for row-level security."""
+    if not workspace_id:
+        raise ValueError("workspace_id must be non-empty")
+    conn.execute(text("SELECT set_config('app.workspace_id', :w, true)"), {"w": workspace_id})
+
+
+def _to_record(row: RowMapping) -> LedgerRecord:
+    fields: dict[str, Any] = dict(row)
+    fields["kind"] = EventKind(fields["kind"])
+    fields["created_at"] = fields["created_at"].astimezone(UTC)
+    return LedgerRecord(**fields)
+
+
+def append_event(conn: Connection, entry: LedgerEntry) -> LedgerRecord:
+    """Append ``entry`` to its workspace's chain inside the caller's transaction.
+
+    Appends to one workspace are serialised by a transaction-level advisory lock, so
+    concurrent writers get consecutive ``seq`` values instead of a conflict. The
+    primary key on (workspace_id, seq) still refuses a duplicate if the lock is bypassed.
+    """
+    conn.execute(
+        text("SELECT pg_advisory_xact_lock(:c, hashtext(:w))"),
+        {"c": _LEDGER_LOCK_CLASS, "w": entry.workspace_id},
+    )
+    row = (
+        conn.execute(text(_SELECT + " ORDER BY seq DESC LIMIT 1"), {"w": entry.workspace_id})
+        .mappings()
+        .first()
+    )
+    record = append(None if row is None else _to_record(row), entry)
+    values = record.model_dump()
+    values["kind"] = record.kind.value
+    conn.execute(text(_INSERT), values)
+    return record
+
+
+def load_chain(conn: Connection, workspace_id: str) -> list[LedgerRecord]:
+    """Every record of one workspace in ``seq`` order, ready for ``verify_chain``."""
+    rows = conn.execute(text(_SELECT + " ORDER BY seq"), {"w": workspace_id}).mappings()
+    return [_to_record(row) for row in rows]

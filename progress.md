@@ -19,7 +19,7 @@ behaves as expected, with every run logged.
 | Ledger: head hash stored outside the ledger table | Done, `pipeline/ledger/anchor.py` (decision 0005): per-workspace anchors in a MinIO object-lock bucket. The 5-minute scheduled job waits for the job queue. |
 | Spec format and schema | Done, `pipeline/spec/schema.py` (decision 0002). JSON only; YAML loading not built. |
 | LEAN in Docker, in a sandbox | Not started. |
-| Data adapters (as-traded vs adjusted, delisted, point-in-time membership, snapshots) | Not started. Phase 1 uses **synthetic data** (decision 0004); real data bought at the start of phase 2. |
+| Data adapters (as-traded vs adjusted, delisted, point-in-time membership, snapshots) | Snapshot format, adjustment and seeded synthetic generator done, `pipeline/marketdata/` (decisions 0004, 0006). Vendor adapter waits for phase 2. LEAN-format converter not started. |
 | Reproducibility record on every run | Not started. |
 
 ## Commits so far
@@ -47,10 +47,16 @@ trigger, FORCE RLS, or granting UPDATE/DELETE each fails tests. Dropping WITH CH
 mutant (Postgres reuses USING). `workspace_id` is `text` with no foreign key until a `workspaces` table
 exists (phase 3 accounts).
 
+## Market data notes
+
+The package is `pipeline/marketdata`, not `data`: `.gitignore` excludes every `data/` folder.
+Generated snapshots go outside the repo. `exchange_calendars` emits pandas 4 deprecation
+warnings from its own code (20 per test run); harmless until pandas 4.
+
 ## Next steps
 
-1. Synthetic data generator (seeded) with delistings, splits, dividends, index changes, and the
-   snapshot format the real vendor data will later use (decision 0004).
+1. Convert a snapshot to LEAN's data format (daily zips, map files for delistings, factor files
+   for splits and dividends). Check LEAN's own adjustment against `pipeline/marketdata/adjust.py`.
 2. LEAN in Docker with a hand-coded textbook strategy; reproducibility record; run logged in the ledger.
 
 ## Open questions for the owner

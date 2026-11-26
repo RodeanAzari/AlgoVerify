@@ -6,7 +6,11 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.14",
     "boto3>=1.35",
+    "exchange-calendars>=4.6",
+    "numpy>=2.1",
+    "pandas>=2.2",
     "psycopg[binary]>=3.2",
+    "pyarrow>=18",
     "pydantic>=2.9,<3",
     "sqlalchemy>=2.0,<3",
 ]
@@ -17,6 +21,7 @@ dev = [
     "detect-secrets>=1.5",
     "hypothesis>=6.112",
     "mypy>=1.13",
+    "pandas-stubs>=2.2",
     "pip-audit>=2.7",
     "pre-commit>=4.0",
     "pytest>=8.3",
@@ -44,6 +49,11 @@ select = ["E", "F", "W", "I", "B", "UP", "N", "S", "BLE", "RUF"]
 strict = true
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
+
+# exchange_calendars ships no type information.
+[[tool.mypy.overrides]]
+module = ["exchange_calendars"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

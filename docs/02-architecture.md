@@ -73,6 +73,7 @@ Every run records: spec hash, code hash, parameters, random seed, data snapshot 
 - Phase 1 and 2 use the owner's personal-use data for the owner's own research.
 - No customer may see output derived from vendor data until a commercial licence covers it (phase 5). The trade-log path is exempt because it uses only the customer's data.
 - Keep as-traded and adjusted prices separately. Signals computed on split-adjusted prices see the future.
+- Snapshots store as-traded prices and corporate actions only; adjusted prices are derived on demand. The format, for synthetic and vendor data alike, is in `decisions/0006-data-snapshot-format.md`.
 - The universe includes delisted names, with point-in-time index membership.
 - The holdout slice is cut by date, stored in a separate bucket, and never downloaded to a developer machine.
 

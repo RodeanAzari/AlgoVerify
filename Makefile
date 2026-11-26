@@ -23,7 +23,7 @@ lint:
 	uv run ruff format --check .
 
 typecheck:
-	uv run mypy pipeline tests
+	uv run mypy pipeline engine tests
 
 audit:
 	uv run pip-audit --skip-editable

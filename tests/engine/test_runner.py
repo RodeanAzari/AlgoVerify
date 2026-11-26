@@ -1,0 +1,134 @@
+"""Runner: the sandbox flags and the refusal to report a broken run as a result.
+
+Why it matters: docs/06 lists the sandbox rules (no network, read-only root, no
+capabilities, non-root, limits, read-only data). CLAUDE.md rule 5: a run that could not
+complete is an error, never a pass, so every way LEAN can fail quietly must raise.
+"""
+
+import itertools
+import json
+import os
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import engine.runner as runner
+from engine.runner import EngineError, Limits, docker_command, parse_results
+
+
+def _cmd() -> list[str]:
+    return docker_command(
+        data=Path("/d"), algorithm=Path("/a"), config=Path("/c.json"), results=Path("/r"),
+        limits=Limits(),
+    )  # fmt: skip
+
+
+def _pairs(cmd: list[str]) -> list[tuple[str, str]]:
+    return list(itertools.pairwise(cmd))
+
+
+def test_sandbox_flags_are_all_present() -> None:
+    pairs = _pairs(_cmd())
+    for flag in [
+        ("--network", "none"),
+        ("--cap-drop", "ALL"),
+        ("--security-opt", "no-new-privileges"),
+        ("--cpus", "2"),
+        ("--memory", "4g"),
+        ("--pids-limit", "512"),
+    ]:
+        assert flag in pairs, flag
+    assert "--read-only" in _cmd()
+    assert "--privileged" not in _cmd()
+
+
+def test_runs_as_a_non_root_user() -> None:
+    user = dict(_pairs(_cmd()))["--user"]
+    assert not user.startswith("0:")
+    assert user == f"{os.getuid()}:{os.getgid()}"
+
+
+def test_only_the_results_folder_is_writable() -> None:
+    mounts = [b for a, b in _pairs(_cmd()) if a == "-v"]
+    assert sorted(m.rsplit(":", 1)[1] for m in mounts) == ["ro", "ro", "ro", "rw"]
+    assert [m for m in mounts if m.endswith(":rw")] == ["/r:/Results:rw"]
+
+
+def test_image_is_pinned_by_digest() -> None:
+    assert "@sha256:" in runner.LEAN_IMAGE
+    assert runner.LEAN_IMAGE in _cmd()
+
+
+def _write(results: Path, *, orders: dict[str, Any] | None = None, log: str = "",
+           failed: int = 0, succeeded: int = 2, state: dict[str, str] | None = None,
+           doc: Any = None) -> Path:  # fmt: skip
+    results.mkdir()
+    if doc is None:
+        doc = {
+            "state": {"Status": "Completed", "RuntimeError": "", "StackTrace": ""} | (state or {}),
+            "orders": orders if orders is not None else {
+                "1": {"id": 1, "symbol": {"value": "S1"}, "lastFillTime": "2020-01-03T21:00:00Z",
+                      "quantity": 10.0, "price": 12.5, "status": 3},
+            },
+            "charts": {"Strategy Equity": {"series": {"Equity": {"values": [
+                [1578000000, 100.0, 100.0, 100.0, 100.0],
+                [1578100000, 100.0, 101.0, 99.0, 100.5],
+            ]}}}},
+        }  # fmt: skip
+    (results / "Strategy.json").write_text(json.dumps(doc))
+    (results / "Strategy-log.txt").write_text(log)
+    (results / "data-monitor-report-1.json").write_text(
+        json.dumps(
+            {"failed-data-requests-count": failed, "succeeded-data-requests-count": succeeded}
+        )
+    )
+    return results
+
+
+def test_parses_fills_and_daily_equity(tmp_path: Path) -> None:
+    out = parse_results(_write(tmp_path / "r"))
+    assert [(f.symbol, f.quantity, f.price) for f in out.fills] == [
+        ("S1", Decimal("10.0"), Decimal("12.5"))
+    ]
+    assert out.equity == [(1578000000, Decimal("100.0")), (1578100000, Decimal("100.5"))]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"state": {"RuntimeError": "boom"}}, "runtime error"),
+        ({"state": {"StackTrace": "at main.py line 3"}}, "runtime error"),
+        ({"state": {"Status": "RuntimeError"}}, "did not complete"),
+        ({"failed": 1}, "could not load"),
+        ({"succeeded": 0}, "read no data"),
+        ({"doc": {"orders": {}}}, "unexpected shape"),
+        (
+            {"orders": {"1": {"id": 1, "symbol": {"value": "S1"}, "lastFillTime": "x",
+                              "quantity": 1, "price": 1, "status": 5}}},
+            "not filled",
+        ),
+    ],
+)  # fmt: skip
+def test_broken_runs_are_errors(tmp_path: Path, kwargs: dict[str, Any], message: str) -> None:
+    with pytest.raises(EngineError, match=message):
+        parse_results(_write(tmp_path / "r", **kwargs))
+
+
+def test_missing_result_file_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / "r").mkdir()
+    with pytest.raises(EngineError, match="no result file"):
+        parse_results(tmp_path / "r")
+
+
+def test_error_message_never_carries_the_stack_trace(tmp_path: Path) -> None:
+    with pytest.raises(EngineError) as err:
+        parse_results(_write(tmp_path / "r", state={"RuntimeError": "secret_signal() failed"}))
+    assert "secret_signal" not in str(err.value)
+
+
+def test_oversized_output_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runner, "_MAX_RESULT_BYTES", 10)
+    with pytest.raises(EngineError, match="size limit"):
+        parse_results(_write(tmp_path / "r"))

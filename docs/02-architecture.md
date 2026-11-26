@@ -64,7 +64,7 @@ Every run records: spec hash, code hash, parameters, random seed, data snapshot 
 
 ## Engines
 
-- **Primary:** LEAN in Docker, driven by a generated project folder and a config file.
+- **Primary:** LEAN in Docker, driven by a generated project folder and a config file. Image pinned by digest, data format, sandbox flags and the known-answer test are in `decisions/0007-lean-engine-and-exit-gate.md`.
 - **Second engine (gate 10):** independent of LEAN's fill and calendar logic. Which one is an open decision. It only needs to cover daily US equities at first.
 - Headline statistics are never taken from an engine's own report. The pipeline recomputes them from the equity curve and trade list.
 

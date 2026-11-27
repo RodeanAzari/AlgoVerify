@@ -22,7 +22,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from pipeline.gates.thresholds import Op, Thresholds
-from pipeline.ledger.canonical import JSONValue
+from pipeline.ledger.canonical import CanonicalJSONError, JSONValue, canonical_json
 from pipeline.spec.schema import GateId
 
 _DIAGNOSTIC_LAST_GATE = "08"
@@ -89,8 +89,9 @@ def _judge(gate: Gate, thresholds: Thresholds) -> GateResult:
     threshold = thresholds.gates.get(gate.id)
 
     def error(reason: str, m: Measurement | None = None) -> GateResult:
+        # An error keeps no value: there is none that can be trusted.
         return GateResult(
-            gate.id, Outcome.ERROR, m.statistic if m else None, m.value if m else None,
+            gate.id, Outcome.ERROR, m.statistic if m else None, None,
             threshold.op if threshold else None, threshold.mark if threshold else None,
             {"error": reason}, version,
         )  # fmt: skip
@@ -103,6 +104,10 @@ def _judge(gate: Gate, thresholds: Thresholds) -> GateResult:
         return error(type(exc).__name__)
     if m.statistic != threshold.statistic:
         return error(f"gate measured {m.statistic}, config expects {threshold.statistic}", m)
+    try:
+        canonical_json(m.details)  # details are hashed into the ledger
+    except CanonicalJSONError:
+        return error("details are not canonical JSON (a float or unsupported type)", m)
     if threshold.op is Op.REPORT:
         outcome = Outcome.REPORTED
         if m.value is not None and not m.value.is_finite():

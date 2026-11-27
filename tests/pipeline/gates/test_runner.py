@@ -123,6 +123,10 @@ def test_an_exception_is_an_error_that_stops_the_run_and_hides_its_message(mode:
         (_gate("00", "Infinity"), "not a finite number"),
         (_gate("00", None), "not a finite number"),
         (Gate("00", lambda: Measurement("other_stat", Decimal(5))), "config expects stat_00"),
+        (
+            Gate("00", lambda: Measurement("stat_00", Decimal(5), {"x": 0.5})),  # type: ignore[dict-item]
+            "canonical JSON",
+        ),
     ],
 )
 def test_a_value_that_cannot_be_judged_is_an_error(gate: Gate, reason: str) -> None:
@@ -130,6 +134,7 @@ def test_a_value_that_cannot_be_judged_is_an_error(gate: Gate, reason: str) -> N
     result = verdict.results[0]
     assert result.result is Outcome.ERROR
     assert reason in str(result.details["error"])
+    assert result.value is None  # an error keeps no value
     assert verdict.first_failed == "00"
 
 

@@ -17,6 +17,8 @@ from uuid import uuid4
 import pytest
 
 from engine.reference import simulate_sma_crossover
+from pipeline.gates.runner import Mode
+from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.chain import EventKind, verify_chain
 from pipeline.ledger.store import load_chain, set_workspace
 from pipeline.marketdata.snapshot import read_snapshot
@@ -51,6 +53,8 @@ def test_textbook_run_is_logged_and_reproduces(dbs: Databases, tmp_path: Path) -
         dbs.app, workspace_id=ws, strategy_id="sma-crossover", algorithm=ALGORITHM,
         snapshot_dir=snap, parameters=parameters, seed=0,
         pipeline_version=git_pipeline_version(REPO), work=tmp_path / "run1", clock=clock,
+        thresholds=load_thresholds(2), mode=Mode.STANDARD, gates=lambda _o: [],
+        applies=lambda _g: True,
     )  # fmt: skip
 
     ref = simulate_sma_crossover(read_snapshot(snap).tables, symbol="S0001", start=START,
@@ -70,6 +74,8 @@ def test_textbook_run_is_logged_and_reproduces(dbs: Databases, tmp_path: Path) -
         dbs.app, workspace_id=ws, strategy_id=recorded.strategy_id, algorithm=ALGORITHM,
         snapshot_dir=snap, parameters=recorded.parameters, seed=recorded.seed,
         pipeline_version=recorded.pipeline_version, work=tmp_path / "run2", clock=clock,
+        thresholds=load_thresholds(2), mode=Mode.STANDARD, gates=lambda _o: [],
+        applies=lambda _g: True,
     )  # fmt: skip
 
     assert second.result_hash == first.result_hash

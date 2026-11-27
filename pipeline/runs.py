@@ -4,8 +4,10 @@
 ``trial_started`` ledger record in one transaction before the engine starts. Then it
 appends exactly one closing record:
 
-- ``run_finished`` with status ``completed`` and the hash of the result (every fill and
-  the daily equity series), so a rerun of the same inputs can be compared hash to hash;
+- ``run_finished`` with status ``completed``, the hash of the result (every fill and the
+  daily equity series), the mode and the verdict. It is committed in one transaction with
+  a ``gate_results`` row and a ``gate_result`` ledger record for every gate, so a run's
+  gate results are recorded completely or not at all;
 - ``run_finished`` with status ``error`` if anything raised, and the error is re-raised;
 - ``run_cancelled`` if the run was interrupted (``KeyboardInterrupt`` and the like).
 
@@ -18,7 +20,7 @@ unexpected exception, never its message, which could quote strategy code or para
 """
 
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,10 +33,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from engine.lean_data import write_lean_data
 from engine.runner import LEAN_IMAGE, EngineError, RunOutput, run_backtest
+from pipeline.gates.runner import Gate, GateResult, Mode, Outcome, Verdict, run_gates
+from pipeline.gates.thresholds import Op, Thresholds
 from pipeline.ledger.canonical import JSONValue, payload_hash, sha256_hex
 from pipeline.ledger.chain import EventKind, LedgerEntry, Sha256Hex, UtcDatetime
 from pipeline.ledger.store import append_event, next_trial_number, set_workspace
 from pipeline.marketdata.snapshot import read_snapshot
+from pipeline.spec.schema import GateId
 
 
 class Backtest(Protocol):
@@ -61,6 +66,7 @@ class RunRecord(BaseModel):
     engine_version: str = Field(min_length=1)
     pipeline_version: str = Field(min_length=1)
     thresholds_version: str | None
+    mode: Mode | None  # None only for runs from before gates existed
 
 
 @dataclass(frozen=True)
@@ -68,6 +74,7 @@ class TrialResult:
     record: RunRecord
     output: RunOutput
     result_hash: str
+    verdict: Verdict
 
 
 _RUN_COLUMNS = tuple(RunRecord.model_fields)
@@ -155,7 +162,32 @@ def load_run(conn: Connection, workspace_id: str, run_id: str) -> RunRecord:
     )
     fields = dict(row)
     fields["created_at"] = fields["created_at"].astimezone(UTC)
+    fields["mode"] = None if fields["mode"] is None else Mode(fields["mode"])
     return RunRecord.model_validate(fields)
+
+
+def gate_payload(run_id: str, r: GateResult) -> dict[str, JSONValue]:
+    """A ``gate_result`` payload. Its hash is the ledger record's ``payload_hash``."""
+    return {
+        "run_id": run_id,
+        "gate": r.gate,
+        "result": r.result.value,
+        "statistic": r.statistic,
+        "value": None if r.value is None else str(r.value),
+        "op": None if r.op is None else r.op.value,
+        "mark": r.mark,
+        "details": r.details,
+        "thresholds_version": r.thresholds_version,
+        "after_rejection": r.after_rejection,
+    }
+
+
+_INSERT_GATE = text(
+    "INSERT INTO gate_results (workspace_id, run_id, gate, result, statistic, value, op, mark,"
+    " details, thresholds_version, after_rejection, created_at) VALUES (:workspace_id,"
+    " :run_id, :gate, :result, :statistic, :value, :op, :mark, :details,"
+    " :thresholds_version, :after_rejection, :created_at)"
+).bindparams(bindparam("details", type_=JSONB))
 
 
 def _close(
@@ -164,21 +196,59 @@ def _close(
     kind: EventKind,
     payload: dict[str, JSONValue],
     clock: Callable[[], datetime],
+    gate_results: Sequence[GateResult] = (),
 ) -> None:
+    """Append the closing record, after any gate results, in one transaction."""
+
+    def entry(kind: EventKind, payload_hash_: str, thresholds_version: str | None) -> LedgerEntry:
+        return LedgerEntry(
+            workspace_id=record.workspace_id,
+            kind=kind,
+            created_at=clock(),
+            payload_hash=payload_hash_,
+            strategy_id=record.strategy_id,
+            trial_number=record.trial_number,
+            run_id=record.run_id,
+            thresholds_version=thresholds_version,
+        )
+
     with db.begin() as conn:
         set_workspace(conn, record.workspace_id)
-        append_event(
-            conn,
-            LedgerEntry(
-                workspace_id=record.workspace_id,
-                kind=kind,
-                created_at=clock(),
-                payload_hash=payload_hash({**payload, "run_id": record.run_id}),
-                strategy_id=record.strategy_id,
-                trial_number=record.trial_number,
-                run_id=record.run_id,
-            ),
+        for r in gate_results:
+            e = entry(EventKind.GATE_RESULT, payload_hash(gate_payload(record.run_id, r)),
+                      r.thresholds_version)  # fmt: skip
+            conn.execute(_INSERT_GATE, {
+                "workspace_id": record.workspace_id, "run_id": record.run_id, "gate": r.gate,
+                "result": r.result.value, "statistic": r.statistic, "value": r.value,
+                "op": None if r.op is None else r.op.value, "mark": r.mark,
+                "details": r.details, "thresholds_version": r.thresholds_version,
+                "after_rejection": r.after_rejection, "created_at": e.created_at,
+            })  # fmt: skip
+            append_event(conn, e)
+        closing = payload_hash({**payload, "run_id": record.run_id})
+        append_event(conn, entry(kind, closing, record.thresholds_version))
+
+
+def load_gate_results(conn: Connection, workspace_id: str, run_id: str) -> list[GateResult]:
+    """A run's gate results in gate order. The caller scopes the transaction."""
+    rows = conn.execute(
+        text(
+            "SELECT gate, result, statistic, value, op, mark, details, thresholds_version,"
+            " after_rejection FROM gate_results WHERE workspace_id = :w AND run_id = :r"
+            " ORDER BY gate"
+        ),
+        {"w": workspace_id, "r": run_id},
+    ).mappings()
+    return [
+        GateResult(
+            gate=row["gate"], result=Outcome(row["result"]), statistic=row["statistic"],
+            value=row["value"], op=None if row["op"] is None else Op(row["op"]),
+            mark=row["mark"], details=row["details"],
+            thresholds_version=row["thresholds_version"],
+            after_rejection=row["after_rejection"],
         )
+        for row in rows
+    ]  # fmt: skip
 
 
 def _describe(exc: Exception) -> str:
@@ -198,10 +268,18 @@ def run_trial(
     pipeline_version: str,
     work: Path,
     clock: Callable[[], datetime],
+    thresholds: Thresholds,
+    mode: Mode,
+    gates: Callable[[RunOutput], Sequence[Gate]],
+    applies: Callable[[GateId], bool],
     spec_hash: str | None = None,
     backtest: Backtest = run_backtest,
 ) -> TrialResult:
-    """Record a trial, run it on the snapshot, and record how it ended.
+    """Record a trial, run it on the snapshot, run its gates, and record how it ended.
+
+    ``gates`` builds the gates from the backtest's output; ``applies`` is the spec's
+    declaration of which gates apply. The thresholds version is fixed when the trial
+    starts and recorded with it, so the run keeps the version it started with.
 
     ``work`` must not exist yet. Inputs are checked first (the snapshot's hashes, the
     algorithm folder); a failure there raises before anything is recorded, since nothing
@@ -226,7 +304,8 @@ def run_trial(
             data_snapshot_id=snapshot.snapshot_id,
             engine_version=LEAN_IMAGE,
             pipeline_version=pipeline_version,
-            thresholds_version=None,  # no gates run in phase 1
+            thresholds_version=thresholds.label,
+            mode=mode,
         )
         _insert_run(conn, record)
         append_event(
@@ -256,6 +335,7 @@ def run_trial(
             parameters=record.parameters,
             work=work / "run",
         )
+        verdict = run_gates(gates(output), thresholds, mode=mode, applies=applies)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,
                {"status": "error", "error": _describe(exc)}, clock)  # fmt: skip
@@ -265,6 +345,11 @@ def run_trial(
         raise
 
     result_hash = payload_hash(result_payload(output))
-    _close(db, record, EventKind.RUN_FINISHED,
-           {"status": "completed", "result_hash": result_hash}, clock)  # fmt: skip
-    return TrialResult(record, output, result_hash)
+    finished: dict[str, JSONValue] = {
+        "status": "completed",
+        "result_hash": result_hash,
+        "mode": mode.value,
+        "first_failed": verdict.first_failed,
+    }
+    _close(db, record, EventKind.RUN_FINISHED, finished, clock, verdict.results)
+    return TrialResult(record, output, result_hash, verdict)

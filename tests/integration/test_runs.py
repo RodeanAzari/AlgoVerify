@@ -22,7 +22,9 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError, NoResultFound
 
 from engine.runner import LEAN_IMAGE, EngineError, Fill, RunOutput
-from pipeline.ledger.canonical import payload_hash
+from pipeline.gates.runner import Gate, Mode
+from pipeline.gates.thresholds import load_thresholds
+from pipeline.ledger.canonical import JSONValue, payload_hash
 from pipeline.ledger.chain import EventKind, LedgerRecord, verify_chain
 from pipeline.ledger.store import load_chain, set_workspace
 from pipeline.marketdata.synthetic import SyntheticParams, build_snapshot
@@ -89,11 +91,14 @@ def _run(
     work: Path,
     backtest: Backtest,
     strategy_id: str = "strategy-a",
+    gates: Callable[[RunOutput], list[Gate]] = lambda _output: [],
+    mode: Mode = Mode.STANDARD,
 ) -> TrialResult:
     return run_trial(
         db, workspace_id=workspace_id, strategy_id=strategy_id, algorithm=algorithm,
         snapshot_dir=snapshot_dir, parameters=PARAMS, seed=7, pipeline_version="test",
-        work=work / uuid4().hex, clock=_clock(), backtest=backtest,
+        work=work / uuid4().hex, clock=_clock(), thresholds=load_thresholds(2), mode=mode,
+        gates=gates, applies=lambda _gate: True, backtest=backtest,
     )  # fmt: skip
 
 
@@ -103,7 +108,7 @@ def _chain(db: Engine, workspace_id: str) -> list[LedgerRecord]:
         return load_chain(conn, workspace_id)
 
 
-def _closing_hash(run_id: str, **payload: str) -> str:
+def _closing_hash(run_id: str, **payload: JSONValue) -> str:
     return payload_hash({"run_id": run_id, **payload})
 
 
@@ -133,8 +138,9 @@ def test_trial_is_committed_before_the_engine_starts(
     assert verify_chain(chain).ok
     assert result.result_hash == payload_hash(result_payload(OUTPUT))
     assert chain[1].payload_hash == _closing_hash(
-        result.record.run_id, status="completed", result_hash=result.result_hash
-    )
+        result.record.run_id, status="completed", result_hash=result.result_hash,
+        mode="standard", first_failed=None,
+    )  # fmt: skip
 
 
 def test_ledger_and_run_record_agree(
@@ -149,6 +155,7 @@ def test_ledger_and_run_record_agree(
     assert stored == result.record
     assert stored.parameters == PARAMS
     assert stored.engine_version == LEAN_IMAGE
+    assert (stored.thresholds_version, stored.mode) == ("2-draft", Mode.STANDARD)
     # The ledger's payload hash commits to the full record, parameters included.
     assert started.payload_hash == payload_hash(record_payload(stored))
     for field in ("strategy_id", "trial_number", "run_id", "code_hash", "data_snapshot_id",
@@ -275,5 +282,5 @@ def test_run_record_refuses_non_string_parameters() -> None:
             workspace_id="w", run_id="r", strategy_id="s", trial_number=1,
             created_at=datetime(2026, 1, 1, tzinfo=UTC), spec_hash=None, code_hash="0" * 64,
             parameters={"fast": 5}, seed=0, data_snapshot_id="0" * 64,  # type: ignore[dict-item]
-            engine_version="e", pipeline_version="p", thresholds_version=None,
+            engine_version="e", pipeline_version="p", thresholds_version=None, mode=None,
         )  # fmt: skip

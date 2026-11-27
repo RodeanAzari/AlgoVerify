@@ -7,8 +7,8 @@ Last updated: 2026-11-27.
 
 ## Where we are
 
-**Phase 1, Foundation** (`docs/08-roadmap.md`). Exit gate: a hand-coded textbook strategy
-behaves as expected, with every run logged.
+**Phase 2, Validation pipeline** (`docs/08-roadmap.md`). Exit gate: random-entry and deliberately
+overfit strategies are rejected every time. Phase 1 table below kept for reference.
 
 | Phase 1 item | State |
 |---|---|
@@ -55,12 +55,11 @@ warnings from its own code (20 per test run); harmless until pandas 4.
 
 ## Next steps
 
-1. The exit gate test passes (`tests/integration/test_runs_lean.py`). **Waiting on the owner**:
-   move to phase 2 now, or first finish the erasable-content design (the last phase 1 list item)?
-   Change the phase line in CLAUDE.md only after that answer.
-2. Erasable-content design: the ledger and `runs.parameters` are ready for it (content only in
-   `runs`, hash in the ledger). Erasure needs a privilege beyond INSERT on `runs`, and the
-   lawyer's sign-off (docs/06).
+Phase 1 exit gate met on 2026-11-27; owner moved to phase 2 the same day. Carried over from
+phase 1, by the owner's choice: the erasable-content design (needs a privilege beyond INSERT on
+`runs`, and the lawyer's sign-off, docs/06).
+
+1. Phase 2 (docs/08): gates 00 to 08 driven by the thresholds config; standard and diagnostic modes.
 
 ## Engine notes
 

@@ -24,7 +24,7 @@ This file holds only what is true in every session. The detail lives in `docs/`.
 
 ## Current phase
 
-**Phase 1, Foundation.** Change this line when a phase's exit gate is met. Build only the current phase. Do not start a later phase's work because it looks easy. Phase scope and exit gates are in `docs/08-roadmap.md`.
+**Phase 2, Validation pipeline.** Change this line when a phase's exit gate is met. Build only the current phase. Do not start a later phase's work because it looks easy. Phase scope and exit gates are in `docs/08-roadmap.md`.
 
 ## Rules that are never broken
 

@@ -59,7 +59,17 @@ Phase 1 exit gate met on 2026-11-27; owner moved to phase 2 the same day. Carrie
 phase 1, by the owner's choice: the erasable-content design (needs a privilege beyond INSERT on
 `runs`, and the lawyer's sign-off, docs/06).
 
-1. Phase 2 (docs/08): gates 00 to 08 driven by the thresholds config; standard and diagnostic modes.
+Phase 2 so far: gate runner and thresholds config done (`pipeline/gates/`, decision 0009).
+Version 1 is the docs' illustrative marks as an unpublished draft (`1-draft`).
+
+1. Record gate results: a `gate_result` ledger event per gate (payload hash of the result) and
+   a `gate_results` table; `run_trial` runs the gates after the backtest and records the verdict.
+2. One statistics module: periods per year, Sharpe convention, risk-free treatment
+   (docs/07 "Annualisation"), tested against hand-computed values.
+3. Gates for the exit gate first: 02 (random entries), 05 (PBO), 06 (deflated Sharpe),
+   each from its paper with a worked-example test (docs/03 "Statistics"). Then 00, 03, 04, 07, 08.
+   Gate 01's second independent build waits for the AI layer (phase 4); decide how it
+   applies to hand-written strategies when it comes up.
 
 ## Engine notes
 
@@ -68,5 +78,9 @@ phase 1, by the owner's choice: the erasable-content design (needs a privilege b
 
 ## Open questions for the owner
 
-- None outstanding. Owner, 26 Nov: spend nothing until a cost is unavoidable; take the cheapest
-  workable tier (Norgate Platinum, from 1990, when real data is needed).
+- Real pass marks for gates 00 to 08 (docs/10): needed before the first real run, not
+  before building the gates.
+- When to buy data: docs/10 says "needed before phase 2". Owner, 26 Nov: spend nothing until a
+  cost is unavoidable; take the cheapest workable tier (Norgate Platinum, from 1990). Gates
+  are built and tested on synthetic data; real data is needed for the owner's real research
+  and the published-strategy audit library.

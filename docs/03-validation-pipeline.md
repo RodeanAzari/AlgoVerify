@@ -31,7 +31,7 @@ Both modes use the same code for each gate. The mode only decides whether the ru
 
 ## The gates
 
-Pass marks below are the illustrative values used in the designs. **The owner sets the real ones before the first run.** They live in the thresholds config, never in code.
+Pass marks below are the illustrative values used in the designs. The owner's marks for gates 00 to 08 are in `decisions/0010-pass-marks.md`. They live in the thresholds config, never in code.
 
 | # | Gate | What runs | Statistic | Illustrative mark | Stops if |
 |---|---|---|---|---|---|
@@ -98,7 +98,7 @@ One JSON file per version in `pipeline/gates/thresholds/` (`decisions/0009-gate-
 }
 ```
 
-- Version 1 holds the illustrative marks above and is unpublished. A run on an unpublished version records `thresholds_version` as `1-draft`.
+- Version 1 holds the illustrative marks above. Version 2 holds the owner's marks (`decisions/0010-pass-marks.md`). Both are unpublished until publishing and its ledger event are built; a run on an unpublished version records `thresholds_version` as, for example, `2-draft`.
 - A gate only measures its statistic. The runner compares it with the mark (`pipeline/gates/runner.py`).
 
 - Published versions are immutable. A change creates a new version and a `threshold_change` ledger event.

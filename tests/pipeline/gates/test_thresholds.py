@@ -44,6 +44,23 @@ def test_shipped_version_1_is_an_unpublished_draft_of_the_docs_marks() -> None:
     assert t.gates["08"].op is Op.REPORT
 
 
+def test_version_2_holds_the_owners_marks() -> None:
+    # Pinned to decision 0010. Changing a mark means a new version, never an edit here.
+    t = load_thresholds(2)
+    assert t.label == "2-draft"
+    assert {g: (th.statistic, th.op.value, th.mark) for g, th in t.gates.items()} == {
+        "00": ("independent_trades", ">=", "200"),
+        "01": ("trade_list_match", ">=", "1"),
+        "02": ("p_value_vs_random_entries", "<=", "0.05"),
+        "03": ("sharpe_at_2x_cost", ">", "0"),
+        "04": ("profitable_neighbours_share", ">=", "0.7"),
+        "05": ("probability_of_backtest_overfitting", "<=", "0.3"),
+        "06": ("deflated_sharpe", ">=", "0.95"),
+        "07": ("largest_year_profit_share", "<=", "0.5"),
+        "08": ("drawdown_p05_p95", "report", None),
+    }
+
+
 def test_published_version_is_labelled_by_its_number(tmp_path: Path) -> None:
     assert load_thresholds(2, _write(tmp_path, GOOD)).label == "2"
 

@@ -60,7 +60,7 @@ phase 1, by the owner's choice: the erasable-content design (needs a privilege b
 `runs`, and the lawyer's sign-off, docs/06).
 
 Phase 2 so far: gate runner and thresholds config done (`pipeline/gates/`, decision 0009).
-Version 1 is the docs' illustrative marks as an unpublished draft (`1-draft`).
+Version 2 holds the owner's marks (decision 0010).
 
 1. Record gate results: a `gate_result` ledger event per gate (payload hash of the result) and
    a `gate_results` table; `run_trial` runs the gates after the backtest and records the verdict.
@@ -70,6 +70,10 @@ Version 1 is the docs' illustrative marks as an unpublished draft (`1-draft`).
    each from its paper with a worked-example test (docs/03 "Statistics"). Then 00, 03, 04, 07, 08.
    Gate 01's second independent build waits for the AI layer (phase 4); decide how it
    applies to hand-written strategies when it comes up.
+4. Publishing thresholds with a `threshold_change` ledger event (the ledger is per workspace;
+   decide where a global event goes). Needed before the first real run.
+5. Free-data adapter (Yahoo/Stooq) into the snapshot format when the owner wants real-data runs:
+   check each source's terms first; reverse split adjustment and test on a known split.
 
 ## Engine notes
 
@@ -78,9 +82,13 @@ Version 1 is the docs' illustrative marks as an unpublished draft (`1-draft`).
 
 ## Open questions for the owner
 
-- Real pass marks for gates 00 to 08 (docs/10): needed before the first real run, not
-  before building the gates.
-- When to buy data: docs/10 says "needed before phase 2". Owner, 26 Nov: spend nothing until a
-  cost is unavoidable; take the cheapest workable tier (Norgate Platinum, from 1990). Gates
-  are built and tested on synthetic data; real data is needed for the owner's real research
-  and the published-strategy audit library.
+- Annualisation and risk-free convention (docs/10; default 252 periods, zero risk-free).
+  Needed before gates 03 and 06 give real numbers.
+
+## Owner decisions, 27 Nov
+
+- Pass marks for gates 00 to 08: decision 0010, `thresholds/2.json` (`2-draft` until publishing
+  and its `threshold_change` ledger event are built; build that before the first real run).
+- Data: free sources (Yahoo, Stooq) while building; Norgate Platinum just before going public
+  (decision 0011). Free data is survivorship-biased: pipeline smoke runs only, never verdicts or
+  the audit library. Gate correctness is tested on synthetic data.

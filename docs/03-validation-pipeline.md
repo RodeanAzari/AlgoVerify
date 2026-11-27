@@ -81,15 +81,25 @@ Rules for the prop-firm simulation:
 
 ## Thresholds config
 
-```yaml
-version: 3
-published_at: 2027-01-15
-gates:
-  "00": {statistic: independent_trades, op: ">=", mark: 300}
-  "03": {statistic: sharpe_at_2x_cost, op: ">", mark: 0}
-  "06": {statistic: deflated_sharpe, op: ">=", mark: 0.95}
-  "08": {statistic: drawdown_p05_p95, op: report}
+One JSON file per version in `pipeline/gates/thresholds/` (`decisions/0009-gate-runner-and-thresholds.md`). Marks are decimal strings, never JSON numbers.
+
+```json
+{
+  "version": 3,
+  "published": true,
+  "published_at": "2027-01-15",
+  "note": "...",
+  "gates": {
+    "00": {"statistic": "independent_trades", "op": ">=", "mark": "300"},
+    "03": {"statistic": "sharpe_at_2x_cost", "op": ">", "mark": "0"},
+    "06": {"statistic": "deflated_sharpe", "op": ">=", "mark": "0.95"},
+    "08": {"statistic": "drawdown_p05_p95", "op": "report"}
+  }
+}
 ```
+
+- Version 1 holds the illustrative marks above and is unpublished. A run on an unpublished version records `thresholds_version` as `1-draft`.
+- A gate only measures its statistic. The runner compares it with the mark (`pipeline/gates/runner.py`).
 
 - Published versions are immutable. A change creates a new version and a `threshold_change` ledger event.
 - A gate returns a structured result: `value`, `mark`, `op`, `result`, `details`, `thresholds_version`.

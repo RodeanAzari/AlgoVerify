@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "published": false,
+  "published_at": null,
+  "note": "Illustrative marks from docs/03. Unpublished: the owner sets the real marks before the first real run (docs/10).",
+  "gates": {
+    "00": {"statistic": "independent_trades", "op": ">=", "mark": "300"},
+    "01": {"statistic": "trade_list_match", "op": ">=", "mark": "1"},
+    "02": {"statistic": "p_value_vs_random_entries", "op": "<=", "mark": "0.05"},
+    "03": {"statistic": "sharpe_at_2x_cost", "op": ">", "mark": "0"},
+    "04": {"statistic": "profitable_neighbours_share", "op": ">=", "mark": "0.7"},
+    "05": {"statistic": "probability_of_backtest_overfitting", "op": "<=", "mark": "0.5"},
+    "06": {"statistic": "deflated_sharpe", "op": ">=", "mark": "0.95"},
+    "07": {"statistic": "largest_year_profit_share", "op": "<=", "mark": "0.5"},
+    "08": {"statistic": "drawdown_p05_p95", "op": "report"}
+  }
+}

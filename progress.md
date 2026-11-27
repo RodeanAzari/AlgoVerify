@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-11-26.
+Last updated: 2026-11-27.
 
 ## Where we are
 
@@ -18,9 +18,9 @@ behaves as expected, with every run logged.
 | Ledger: erasable content design | Not started. The ledger already holds only hashes and metadata. |
 | Ledger: head hash stored outside the ledger table | Done, `pipeline/ledger/anchor.py` (decision 0005): per-workspace anchors in a MinIO object-lock bucket. The 5-minute scheduled job waits for the job queue. |
 | Spec format and schema | Done, `pipeline/spec/schema.py` (decision 0002). JSON only; YAML loading not built. |
-| LEAN in Docker, in a sandbox | Done, `engine/` (decision 0007). Known-answer test passes exactly. Runs are **not yet logged in the ledger**. |
+| LEAN in Docker, in a sandbox | Done, `engine/` (decision 0007). Known-answer test passes exactly. |
 | Data adapters (as-traded vs adjusted, delisted, point-in-time membership, snapshots) | Snapshot format, adjustment, synthetic generator (`pipeline/marketdata/`) and LEAN converter (`engine/lean_data.py`) done (decisions 0004, 0006, 0007). Vendor adapter waits for phase 2. |
-| Reproducibility record on every run | Not started. |
+| Reproducibility record on every run; every run logged | Done, `pipeline/runs.py` `run_trial`, `runs` table (migration 0002, decision 0008). LEAN rerun from the stored record gives the same result hash. |
 
 ## Commits so far
 
@@ -55,12 +55,12 @@ warnings from its own code (20 per test run); harmless until pandas 4.
 
 ## Next steps
 
-1. Log every run (exit gate: "with every run logged"): commit `trial_started` with spec/code
-   hash, snapshot id, engine version (image digest), parameters and seed **before** starting
-   LEAN; then `run_finished` with a hash of the fills and equity, or a failure event. A crash
-   still counts. Then a reproducibility test: same eight inputs, same results.
-2. When 1 is done, the phase 1 exit gate is met: change the phase line in CLAUDE.md.
-3. Still open in phase 1: erasable-content design for the ledger.
+1. The exit gate test passes (`tests/integration/test_runs_lean.py`). **Waiting on the owner**:
+   move to phase 2 now, or first finish the erasable-content design (the last phase 1 list item)?
+   Change the phase line in CLAUDE.md only after that answer.
+2. Erasable-content design: the ledger and `runs.parameters` are ready for it (content only in
+   `runs`, hash in the ledger). Erasure needs a privilege beyond INSERT on `runs`, and the
+   lawyer's sign-off (docs/06).
 
 ## Engine notes
 

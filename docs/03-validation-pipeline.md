@@ -101,6 +101,7 @@ gates:
 - The count belongs to the strategy (the family). The workspace total is also shown.
 - The `trial_started` record is written before the run. Cancelled, crashed and errored runs count.
 - Drafts that never run are not trials.
+- Every run is a trial, including a rerun of identical inputs. The trial number is the strategy's `trial_started` count plus one, assigned under the workspace's ledger lock. Each run ends with one `run_finished` (completed or error) or `run_cancelled`; a run with no closing record crashed, and still counts. See `decisions/0008-run-logging.md`.
 - For trade logs the user declares how many versions they tried. The report labels the count "self-declared" everywhere it appears.
 - The report states that the count covers runs on AlgoVerify only.
 

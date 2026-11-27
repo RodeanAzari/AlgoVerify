@@ -1,0 +1,270 @@
+"""Run a trial and log it in the ledger (CLAUDE.md rule 1, docs/03, decision 0008).
+
+``run_trial`` commits the run's reproducibility record (a ``runs`` row) and its
+``trial_started`` ledger record in one transaction before the engine starts. Then it
+appends exactly one closing record:
+
+- ``run_finished`` with status ``completed`` and the hash of the result (every fill and
+  the daily equity series), so a rerun of the same inputs can be compared hash to hash;
+- ``run_finished`` with status ``error`` if anything raised, and the error is re-raised;
+- ``run_cancelled`` if the run was interrupted (``KeyboardInterrupt`` and the like).
+
+A process that dies mid-run leaves ``trial_started`` without a closing record. It still
+counts as a trial.
+
+Parameters are strategy content (rule 9): they go in the ``runs`` row, which can be
+erased later, and only their hash goes in the ledger. Error records carry the type of an
+unexpected exception, never its message, which could quote strategy code or parameters.
+"""
+
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Protocol
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import Connection, Engine, bindparam, text
+from sqlalchemy.dialects.postgresql import JSONB
+
+from engine.lean_data import write_lean_data
+from engine.runner import LEAN_IMAGE, EngineError, RunOutput, run_backtest
+from pipeline.ledger.canonical import JSONValue, payload_hash, sha256_hex
+from pipeline.ledger.chain import EventKind, LedgerEntry, Sha256Hex, UtcDatetime
+from pipeline.ledger.store import append_event, next_trial_number, set_workspace
+from pipeline.marketdata.snapshot import read_snapshot
+
+
+class Backtest(Protocol):
+    def __call__(
+        self, *, lean_data: Path, algorithm: Path, parameters: dict[str, str], work: Path
+    ) -> RunOutput: ...
+
+
+class RunRecord(BaseModel):
+    """Everything needed to reproduce a run (docs/02-architecture.md, "Reproducibility")."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    workspace_id: str = Field(min_length=1)
+    run_id: str = Field(min_length=1)
+    strategy_id: str = Field(min_length=1)
+    trial_number: int = Field(ge=1)
+    created_at: UtcDatetime
+    spec_hash: Sha256Hex | None
+    code_hash: Sha256Hex
+    parameters: dict[str, str]
+    seed: int = Field(ge=0, lt=2**63)
+    data_snapshot_id: Sha256Hex
+    engine_version: str = Field(min_length=1)
+    pipeline_version: str = Field(min_length=1)
+    thresholds_version: str | None
+
+
+@dataclass(frozen=True)
+class TrialResult:
+    record: RunRecord
+    output: RunOutput
+    result_hash: str
+
+
+_RUN_COLUMNS = tuple(RunRecord.model_fields)
+
+
+def record_payload(record: RunRecord) -> dict[str, JSONValue]:
+    """The ``trial_started`` payload. Its hash is the record's ``payload_hash``."""
+    values = record.model_dump()
+    values["created_at"] = record.created_at.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    return values
+
+
+def result_payload(output: RunOutput) -> dict[str, JSONValue]:
+    """Fills and daily equity in canonical form: decimals as strings, never floats."""
+    return {
+        "fills": [
+            {
+                "order_id": f.order_id,
+                "symbol": f.symbol,
+                "time_utc": f.time_utc,
+                "quantity": str(f.quantity),
+                "price": str(f.price),
+            }
+            for f in output.fills
+        ],
+        "equity": [[t, str(v)] for t, v in output.equity],
+    }
+
+
+def hash_code(directory: Path) -> str:
+    """SHA-256 over every file in an algorithm folder: relative path and contents.
+
+    Symbolic links and special files are refused: the hash must cover exactly what the
+    sandbox mounts. Empty folders do not change what runs, so they are not hashed.
+    """
+    files: dict[str, JSONValue] = {}
+    for path in sorted(directory.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"symbolic link in algorithm folder: {path.relative_to(directory)}")
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            raise ValueError(f"not a regular file: {path.relative_to(directory)}")
+        files[path.relative_to(directory).as_posix()] = sha256_hex(path.read_bytes())
+    if not files:
+        raise ValueError(f"no files in algorithm folder {directory}")
+    return payload_hash({"files": files})
+
+
+def git_pipeline_version(repo: Path) -> str:
+    """The commit the pipeline runs from, with ``-dirty`` if tracked files are changed."""
+    head = subprocess.run(  # noqa: S603 (fixed argument list)
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],  # noqa: S607 (git from PATH)
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()  # fmt: skip
+    changes = subprocess.run(  # noqa: S603 (fixed argument list)
+        ["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no"],  # noqa: S607
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()  # fmt: skip
+    return head + ("-dirty" if changes else "")
+
+
+def _insert_run(conn: Connection, record: RunRecord) -> None:
+    conn.execute(
+        text(
+            f"INSERT INTO runs ({', '.join(_RUN_COLUMNS)}) "  # noqa: S608 (fixed column list)
+            f"VALUES ({', '.join(':' + c for c in _RUN_COLUMNS)})"
+        ).bindparams(bindparam("parameters", type_=JSONB)),
+        record.model_dump(),
+    )
+
+
+def load_run(conn: Connection, workspace_id: str, run_id: str) -> RunRecord:
+    """A run's record. The caller scopes the transaction with ``set_workspace``."""
+    row = (
+        conn.execute(
+            text(
+                f"SELECT {', '.join(_RUN_COLUMNS)} FROM runs "  # noqa: S608 (fixed column list)
+                "WHERE workspace_id = :w AND run_id = :r"
+            ),
+            {"w": workspace_id, "r": run_id},
+        )
+        .mappings()
+        .one()
+    )
+    fields = dict(row)
+    fields["created_at"] = fields["created_at"].astimezone(UTC)
+    return RunRecord.model_validate(fields)
+
+
+def _close(
+    db: Engine,
+    record: RunRecord,
+    kind: EventKind,
+    payload: dict[str, JSONValue],
+    clock: Callable[[], datetime],
+) -> None:
+    with db.begin() as conn:
+        set_workspace(conn, record.workspace_id)
+        append_event(
+            conn,
+            LedgerEntry(
+                workspace_id=record.workspace_id,
+                kind=kind,
+                created_at=clock(),
+                payload_hash=payload_hash({**payload, "run_id": record.run_id}),
+                strategy_id=record.strategy_id,
+                trial_number=record.trial_number,
+                run_id=record.run_id,
+            ),
+        )
+
+
+def _describe(exc: Exception) -> str:
+    # EngineError messages are written to carry no strategy content (decision 0007).
+    return f"EngineError: {exc}" if isinstance(exc, EngineError) else type(exc).__name__
+
+
+def run_trial(
+    db: Engine,
+    *,
+    workspace_id: str,
+    strategy_id: str,
+    algorithm: Path,
+    snapshot_dir: Path,
+    parameters: dict[str, str],
+    seed: int,
+    pipeline_version: str,
+    work: Path,
+    clock: Callable[[], datetime],
+    spec_hash: str | None = None,
+    backtest: Backtest = run_backtest,
+) -> TrialResult:
+    """Record a trial, run it on the snapshot, and record how it ended.
+
+    ``work`` must not exist yet. Inputs are checked first (the snapshot's hashes, the
+    algorithm folder); a failure there raises before anything is recorded, since nothing
+    ran. From the moment ``trial_started`` commits, the trial counts whatever happens.
+    """
+    snapshot = read_snapshot(snapshot_dir)
+    code_hash = hash_code(algorithm)
+    work.mkdir(parents=True, exist_ok=False)
+
+    with db.begin() as conn:
+        set_workspace(conn, workspace_id)
+        record = RunRecord(
+            workspace_id=workspace_id,
+            run_id=str(uuid4()),
+            strategy_id=strategy_id,
+            trial_number=next_trial_number(conn, workspace_id, strategy_id),
+            created_at=clock(),
+            spec_hash=spec_hash,
+            code_hash=code_hash,
+            parameters=dict(parameters),
+            seed=seed,
+            data_snapshot_id=snapshot.snapshot_id,
+            engine_version=LEAN_IMAGE,
+            pipeline_version=pipeline_version,
+            thresholds_version=None,  # no gates run in phase 1
+        )
+        _insert_run(conn, record)
+        append_event(
+            conn,
+            LedgerEntry(
+                workspace_id=workspace_id,
+                kind=EventKind.TRIAL_STARTED,
+                created_at=record.created_at,
+                payload_hash=payload_hash(record_payload(record)),
+                strategy_id=strategy_id,
+                trial_number=record.trial_number,
+                run_id=record.run_id,
+                spec_hash=spec_hash,
+                code_hash=code_hash,
+                data_snapshot_id=record.data_snapshot_id,
+                thresholds_version=record.thresholds_version,
+                engine_version=record.engine_version,
+                seed=seed,
+            ),
+        )
+
+    try:
+        write_lean_data(snapshot, work / "lean")
+        output = backtest(
+            lean_data=work / "lean/equity/usa",
+            algorithm=algorithm,
+            parameters=record.parameters,
+            work=work / "run",
+        )
+    except Exception as exc:
+        _close(db, record, EventKind.RUN_FINISHED,
+               {"status": "error", "error": _describe(exc)}, clock)  # fmt: skip
+        raise
+    except BaseException:
+        _close(db, record, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock)
+        raise
+
+    result_hash = payload_hash(result_payload(output))
+    _close(db, record, EventKind.RUN_FINISHED,
+           {"status": "completed", "result_hash": result_hash}, clock)  # fmt: skip
+    return TrialResult(record, output, result_hash)

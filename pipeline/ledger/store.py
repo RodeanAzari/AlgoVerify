@@ -59,6 +59,32 @@ def _to_record(row: RowMapping) -> LedgerRecord:
     return LedgerRecord(**fields)
 
 
+def _lock(conn: Connection, workspace_id: str) -> None:
+    """Serialise ledger writers of one workspace until the transaction ends (re-entrant)."""
+    conn.execute(
+        text("SELECT pg_advisory_xact_lock(:c, hashtext(:w))"),
+        {"c": _LEDGER_LOCK_CLASS, "w": workspace_id},
+    )
+
+
+def next_trial_number(conn: Connection, workspace_id: str, strategy_id: str) -> int:
+    """The number the strategy's next trial gets: its ``trial_started`` count plus one.
+
+    Takes the workspace's ledger lock, held until the transaction ends, so two runs
+    started at once cannot get the same number. Append the ``trial_started`` record in
+    the same transaction.
+    """
+    _lock(conn, workspace_id)
+    count = conn.execute(
+        text(
+            "SELECT count(*) FROM ledger WHERE workspace_id = :w "
+            "AND kind = 'trial_started' AND strategy_id = :s"
+        ),
+        {"w": workspace_id, "s": strategy_id},
+    ).scalar_one()
+    return int(count) + 1
+
+
 def append_event(conn: Connection, entry: LedgerEntry) -> LedgerRecord:
     """Append ``entry`` to its workspace's chain inside the caller's transaction.
 
@@ -66,10 +92,7 @@ def append_event(conn: Connection, entry: LedgerEntry) -> LedgerRecord:
     concurrent writers get consecutive ``seq`` values instead of a conflict. The
     primary key on (workspace_id, seq) still refuses a duplicate if the lock is bypassed.
     """
-    conn.execute(
-        text("SELECT pg_advisory_xact_lock(:c, hashtext(:w))"),
-        {"c": _LEDGER_LOCK_CLASS, "w": entry.workspace_id},
-    )
+    _lock(conn, entry.workspace_id)
     record = append(load_head(conn, entry.workspace_id), entry)
     values = record.model_dump()
     values["kind"] = record.kind.value

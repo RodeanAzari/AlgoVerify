@@ -62,10 +62,12 @@ phase 1, by the owner's choice: the erasable-content design (needs a privilege b
 Phase 2 so far: gate runner and thresholds config done (`pipeline/gates/`, decision 0009).
 Version 2 holds the owner's marks (decision 0010).
 
-1. Record gate results: a `gate_result` ledger event per gate (payload hash of the result) and
-   a `gate_results` table; `run_trial` runs the gates after the backtest and records the verdict.
+Gate results are recorded with each run: `gate_results` table (migration 0003), a `gate_result`
+ledger record per gate and the verdict in `run_finished`, all in one transaction (decision 0012).
+
 2. One statistics module: periods per year, Sharpe convention, risk-free treatment
-   (docs/07 "Annualisation"), tested against hand-computed values.
+   (docs/07 "Annualisation"; owner chose 252 and zero risk-free, decision 0013), tested
+   against hand-computed values.
 3. Gates for the exit gate first: 02 (random entries), 05 (PBO), 06 (deflated Sharpe),
    each from its paper with a worked-example test (docs/03 "Statistics"). Then 00, 03, 04, 07, 08.
    Gate 01's second independent build waits for the AI layer (phase 4); decide how it
@@ -82,8 +84,7 @@ Version 2 holds the owner's marks (decision 0010).
 
 ## Open questions for the owner
 
-- Annualisation and risk-free convention (docs/10; default 252 periods, zero risk-free).
-  Needed before gates 03 and 06 give real numbers.
+- None outstanding.
 
 ## Owner decisions, 27 Nov
 

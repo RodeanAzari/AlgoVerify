@@ -8,7 +8,6 @@ These belong to the owner. When work depends on one, ask. Do not choose silently
 |---|---|---|
 | Pass marks for gates 09 and 10 | Gates 00 to 08 decided (`decisions/0010-pass-marks.md`) | They must be fixed before those gates run |
 | Holdout window length | The most recent three years | Longer is safer and leaves less history to test on |
-| Annualisation and risk-free convention | 252 periods, zero risk-free rate, stated on every report | Every Sharpe depends on it |
 | Hosting provider and region | Not chosen. Use local Docker only. | Data location is a privacy statement |
 
 ## Needed before phase 2 ends

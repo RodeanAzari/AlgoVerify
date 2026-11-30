@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-11-27.
+Last updated: 2026-11-30.
 
 ## Where we are
 
@@ -65,9 +65,9 @@ Version 2 holds the owner's marks (decision 0010).
 Gate results are recorded with each run: `gate_results` table (migration 0003), a `gate_result`
 ledger record per gate and the verdict in `run_finished`, all in one transaction (decision 0012).
 
-2. One statistics module: periods per year, Sharpe convention, risk-free treatment
-   (docs/07 "Annualisation"; owner chose 252 and zero risk-free, decision 0013), tested
-   against hand-computed values.
+Statistics module: `pipeline/stats/annualisation.py` (252 periods, zero risk-free, sample std,
+simple returns; decision 0013). Hand-computed tests; 11 injected bugs all caught on 30 Nov.
+
 3. Gates for the exit gate first: 02 (random entries), 05 (PBO), 06 (deflated Sharpe),
    each from its paper with a worked-example test (docs/03 "Statistics"). Then 00, 03, 04, 07, 08.
    Gate 01's second independent build waits for the AI layer (phase 4); decide how it

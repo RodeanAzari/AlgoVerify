@@ -18,6 +18,7 @@ from pipeline.stats.annualisation import (
     RISK_FREE_RATE,
     annualised_sharpe,
     sharpe_ratio,
+    sharpe_ratios,
     simple_returns,
 )
 
@@ -117,3 +118,26 @@ def test_annualised_is_per_period_times_root_252(r: list[float]) -> None:
 def test_order_does_not_matter(r: list[float]) -> None:
     assume(_defined(r))
     assert sharpe_ratio(r[::-1]) == pytest.approx(sharpe_ratio(r), rel=1e-9, abs=1e-12)
+
+
+def test_sharpe_ratios_by_column_match_sharpe_ratio() -> None:
+    m = np.column_stack([RETURNS, [-x for x in RETURNS], [0.02, 0.01, -0.01, 0.005]])
+    expected = [sharpe_ratio(m[:, j]) for j in range(3)]
+    np.testing.assert_allclose(sharpe_ratios(m), expected, rtol=1e-12)
+    assert sharpe_ratios(m)[0] == pytest.approx(SHARPE, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    "matrix",
+    [
+        np.array([0.01, 0.02]),
+        np.array([[0.01, 0.02]]),
+        np.array([[0.01, 0.0], [0.02, 0.0]]),
+        np.array([[0.01, 0.01], [0.02, 0.01], [0.0, 0.01]]),
+        np.array([[0.01, np.nan], [0.02, 0.01]]),
+    ],
+    ids=["one-dimensional", "one-row", "zero-column", "constant-column", "nan"],
+)
+def test_sharpe_ratios_undefined_raises(matrix: np.ndarray) -> None:
+    with pytest.raises(ValueError, match=r"Sharpe|returns"):
+        sharpe_ratios(matrix)

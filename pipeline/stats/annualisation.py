@@ -62,6 +62,23 @@ def sharpe_ratio(returns: Sequence[float] | NDArray[np.float64]) -> float:
     return mean / std
 
 
+def sharpe_ratios(returns: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Per-period Sharpe of each column of a (periods x series) matrix; same convention
+    and the same errors as ``sharpe_ratio``, for speed when there are many columns."""
+    r = np.asarray(returns, dtype=np.float64)
+    if r.ndim != 2:
+        raise ValueError("returns must be a two-dimensional matrix")
+    if not np.all(np.isfinite(r)):
+        raise ValueError("returns contains missing or non-finite values")
+    if r.shape[0] < 2:
+        raise ValueError("Sharpe needs at least two returns")
+    mean = np.mean(r - RISK_FREE_RATE / PERIODS_PER_YEAR, axis=0)
+    std = np.std(r, axis=0, ddof=1)
+    if np.any((std == 0.0) | (std <= _DEGENERATE_STD_RATIO * np.abs(mean))):
+        raise ValueError("returns have no variation; Sharpe is undefined")
+    return np.asarray(mean / std, dtype=np.float64)
+
+
 def annualised_sharpe(returns: Sequence[float] | NDArray[np.float64]) -> float:
     """Sharpe ratio annualised with ``PERIODS_PER_YEAR`` periods; risk-free rate zero."""
     return sharpe_ratio(returns) * math.sqrt(PERIODS_PER_YEAR)

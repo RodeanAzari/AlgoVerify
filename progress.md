@@ -103,6 +103,8 @@ overlap, strategy trades don't, so the gate is conservative); look-ahead gets p 
 Not built: scaling in/out of positions (gate errors), factor check, benchmark comparison.
 The gate builder must seed gate 02's generator from `inputs.seed`; no production builder yet.
 
+A0 exit test met on 1 Dec: `make sample-futures` (synthetic ES minute data, decision 0021).
+Owner parts of A0 still open: IBKR paper account, futures markets and data source.
 Track A order (owner, 1 Dec): A0 sample futures backtest from one command (owner: IBKR paper
 account and futures data choice, docs/10 "Needed for Track A"); A1 futures intraday adapter with
 every contract and explicit roll rules, futures spec. The items below are A2 and wait.

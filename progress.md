@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-01 (session 2).
 
 ## Where we are
 
@@ -85,7 +85,20 @@ dropped. Gate builders now take `GateInputs`. Known: PBO alone passes no-edge co
 the 0.3 mark ~7-13% of the time (decision 0016); gate 06 still rejects them. PBO takes 2-8 s per
 gate; gate 05 tests add ~20 s to `make test`. Not built: walk-forward and purged CV (docs/03 05).
 
-3. Gates for the exit gate first: 02 (random entries), then 06's permutation test,
+Session-close equity (decision 0018, 1 Dec): LEAN samples equity at midnight New York every
+calendar day plus 16:00 on sessions, so the old "daily" series had ~2 points per session and
+weekend zeros; Sharpe, gate 06's T and gate 05's blocks were wrong on real LEAN output.
+`run_trial` now reduces every backtest (grid runs too) with `engine.runner.session_closes`.
+The LEAN known-answer test checks every session's close against `engine/reference.py`.
+
+Gate 02 measure: `pipeline/gates/baseline.py` (`gate_02`, decision 0019, owner's design).
+Trades are repriced from the snapshot; 10,000 draws move each entry date; p on total net P&L.
+`GateInputs` now carries `tables` and `seed`. Measured: no-edge strategies pass ~2% (draws may
+overlap, strategy trades don't, so the gate is conservative); look-ahead gets p <= 0.001.
+Not built: scaling in/out of positions (gate errors), factor check, benchmark comparison.
+The gate builder must seed gate 02's generator from `inputs.seed`; no production builder yet.
+
+3. Gates for the exit gate next: 06's permutation test,
    each from its paper with a worked-example test (docs/03 "Statistics"). Then 00, 03, 04, 07, 08.
    Gate 01's second independent build waits for the AI layer (phase 4); decide how it
    applies to hand-written strategies when it comes up.

@@ -225,7 +225,7 @@ def _validate_bars(
     life = contracts.set_index(["root", "month"])
     first = life["first_trade"].reindex(keys).to_numpy()
     last = life["last_trade"].reindex(keys).to_numpy()
-    session_date = np.full(len(b), np.datetime64("NaT"), dtype="datetime64[ns]")
+    session_date = np.full(len(b), np.datetime64("NaT", "ns"))
     cal = roots.loc[b["root"], "calendar"].to_numpy()
     times = _ns(b["time"])
     for name, s in sessions.sort_values(KEYS["sessions"]).groupby("calendar"):

@@ -134,7 +134,7 @@ every contract and explicit roll rules, futures spec. The items below are A2 and
 Plan, each step on synthetic data until the owner picks markets and a vendor: (1) futures
 snapshot format, done (`pipeline/marketdata/futures.py`, decision 0022); (2) synthetic
 multi-contract generator, done (`synthetic_futures.py`, root SYN_ES, true most-active contract
-recorded); (3) explicit roll rules giving the contract to trade each session;
+recorded; NQ-shaped since 0023); (3) explicit roll rules, done (`rolls.py`, decision 0024);
 (4) LEAN converter for every contract, rolls tested against LEAN; (5) futures spec and a
 hand-coded textbook strategy with every run logged (A1 exit test). Vendor adapter waits for
 the owner's choice.

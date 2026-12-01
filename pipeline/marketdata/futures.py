@@ -228,19 +228,28 @@ def _validate_bars(
     session_date = np.full(len(b), np.datetime64("NaT", "ns"))
     cal = roots.loc[b["root"], "calendar"].to_numpy()
     times = _ns(b["time"])
-    for name, s in sessions.sort_values(KEYS["sessions"]).groupby("calendar"):
+    for name, s in sessions.groupby("calendar"):
         rows = np.flatnonzero(cal == name)
-        opens = _ns(s["open"])
-        closes = _ns(s["close"])
-        i = np.searchsorted(opens, times[rows], side="right") - 1
-        inside = (i >= 0) & (times[rows] < closes[np.maximum(i, 0)])
-        session_date[rows[inside]] = s["date"].to_numpy()[i[inside]]
+        session_date[rows] = session_dates(times[rows], s)
     outside = np.isnat(session_date)
     if outside.any():
         raise _fail("bars", "bar outside the root's sessions", b[outside])
     off_life = (session_date < first) | (session_date > last)
     if off_life.any():
         raise _fail("bars", "bar outside the contract's trading life", b[off_life])
+
+
+def session_dates(times_ns: np.ndarray, calendar_sessions: pd.DataFrame) -> np.ndarray:
+    """The session label of each time (int64 UTC nanoseconds), NaT where a time lies
+    outside every session. A session holds times in ``[open, close)``.
+    ``calendar_sessions`` is one calendar's rows of the sessions table."""
+    s = calendar_sessions.sort_values("open")
+    opens, closes = _ns(s["open"]), _ns(s["close"])
+    i = np.searchsorted(opens, times_ns, side="right") - 1
+    inside = (i >= 0) & (times_ns < closes[np.maximum(i, 0)])
+    out = np.full(len(times_ns), np.datetime64("NaT", "ns"))
+    out[inside] = s["date"].to_numpy()[i[inside]]
+    return out
 
 
 def _file_name(table: str) -> str:

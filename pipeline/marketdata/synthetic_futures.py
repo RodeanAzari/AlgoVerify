@@ -1,10 +1,11 @@
 """Synthetic intraday futures with every contract and a known roll (phase A1).
 
-One root, ``SYN_ES``, shaped like CME E-mini S&P 500: quarterly contracts (March, June,
+One root, ``SYN_NQ``, shaped like CME E-mini Nasdaq-100 (NQ, the owner's first market,
+decision 0023): quarterly contracts (March, June,
 September, December) that stop trading at 09:30 New York on the third Friday of the
 contract month (the session before, if that Friday is not a session), on the CMES
-calendar (18:00 to 17:00 New York, early closes included), 0.25 tick, $50 multiplier.
-It is named SYN_ES so synthetic data is never mistaken for ES market data.
+calendar (18:00 to 17:00 New York, early closes included), 0.25 tick, $20 multiplier.
+It is named SYN_NQ so synthetic data is never mistaken for NQ market data.
 
 Price model, in ticks, for every minute of every session in the window:
 
@@ -39,15 +40,15 @@ from pipeline.ledger.canonical import JSONValue
 from pipeline.marketdata.futures import FuturesTables, write_futures_snapshot
 
 GENERATOR_VERSION = 1
-ROOT = "SYN_ES"
+ROOT = "SYN_NQ"
 CALENDAR = "CMES"
 TICK_SIZE = "0.25"
-MULTIPLIER = "50"
+MULTIPLIER = "20"
 QUARTER_MONTHS = (3, 6, 9, 12)
 LISTED_MONTHS = 15  # a contract lists about five quarters before it expires
 EXPIRY_CUTOFF = (9, 30)  # trading stops at 09:30 New York on the last trading session
-START_TICKS = 19_200  # 4800.00
-CARRY_TICKS_PER_DAY = 0.4  # about 9 index points a quarter
+START_TICKS = 68_000  # 17000.00
+CARRY_TICKS_PER_DAY = 1.4  # about 32 index points a quarter
 ROLL_SESSIONS_BEFORE_EXPIRY = 8
 THIN_BAR_PROBABILITY = 0.3
 NY = "America/New_York"
@@ -107,7 +108,7 @@ def _contracts(
 
 
 def generate(rng: np.random.Generator, start: date, end: date) -> SyntheticFutures:
-    """Every SYN_ES contract trading in the CMES sessions from ``start`` to ``end``."""
+    """Every SYN_NQ contract trading in the CMES sessions from ``start`` to ``end``."""
     cal = _calendar(start, end)
     labels = pd.DatetimeIndex(cal.sessions_in_range(pd.Timestamp(start), pd.Timestamp(end)))
     if len(labels) < 2:

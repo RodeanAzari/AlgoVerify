@@ -93,7 +93,7 @@ def test_no_bar_at_or_after_0930_on_the_last_session_for_any_seed() -> None:
 
 
 def test_a_holiday_third_friday_moves_the_last_session_back() -> None:
-    # 21 March 2008 was Good Friday; CME's March 2008 E-mini last traded on 20 March.
+    # 21 March 2008 was Good Friday; CME's March 2008 E-minis last traded on 20 March.
     c = generate(np.random.default_rng(0), date(2008, 3, 10), date(2008, 3, 20)).tables.contracts
     assert c.set_index("month").loc[200803, "last_trade"] == pd.Timestamp("2008-03-20")
 
@@ -141,12 +141,12 @@ def test_calendar_spread_is_the_carry_and_converges(data: SyntheticFutures) -> N
     labels = session_of.reindex(both["time"], method="ffill").to_numpy()
     days_h = _days(np.datetime64("2024-03-15"), labels)
     days_m = _days(np.datetime64("2024-06-21"), labels)
-    expected = [round(0.4 * m) - round(0.4 * h) for h, m in zip(days_h, days_m, strict=True)]
+    expected = [round(1.4 * m) - round(1.4 * h) for h, m in zip(days_h, days_m, strict=True)]
     assert len(both) > 1000
     assert list(both["close_m"] - both["close_h"]) == expected
     # On its last session the March contract has no carry left.
     last = both[labels == np.datetime64("2024-03-15")]
-    assert len(last) and (last["close_m"] - last["close_h"] == round(0.4 * 98)).all()
+    assert len(last) and (last["close_m"] - last["close_h"] == round(1.4 * 98)).all()
 
 
 def test_snapshot_records_its_seed_and_round_trips(tmp_path: Path) -> None:

@@ -1,5 +1,5 @@
 # Commands listed in CLAUDE.md. Targets for parts not built yet fail loudly.
-.PHONY: setup dev db test e2e lint typecheck audit secrets verify
+.PHONY: setup dev db test e2e lint typecheck audit secrets verify sample-futures
 
 setup:
 	uv sync
@@ -32,3 +32,8 @@ secrets:
 	git ls-files -z --cached --others --exclude-standard | xargs -0 uv run detect-secrets-hook --baseline .secrets.baseline
 
 verify: lint typecheck test audit secrets
+
+# Phase A0 exit test (docs/12): a synthetic futures backtest in the LEAN sandbox.
+# Needs Docker and the pinned LEAN image. Writes to a new temporary folder.
+sample-futures:
+	uv run python -m engine.futures_sample

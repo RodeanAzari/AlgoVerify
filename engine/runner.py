@@ -89,10 +89,21 @@ def lean_config(parameters: dict[str, str]) -> dict[str, Any]:
     }
 
 
+EQUITY_MOUNT = "/Lean/Data/equity/usa"
+FUTURES_CME_MOUNT = "/Lean/Data/future/cme"
+
+
 def docker_command(
-    *, data: Path, algorithm: Path, config: Path, results: Path, limits: Limits
+    *,
+    data: Path,
+    algorithm: Path,
+    config: Path,
+    results: Path,
+    limits: Limits,
+    data_mount: str = EQUITY_MOUNT,
 ) -> list[str]:
-    """The sandboxed ``docker run`` command. Paths must be absolute."""
+    """The sandboxed ``docker run`` command. Paths must be absolute. ``data`` is mounted
+    read-only at ``data_mount``, over the image's own data for that market."""
     uid = f"{os.getuid()}:{os.getgid()}"  # non-root; matches the owner of ``results``
     return [
         "docker", "run", "--rm",
@@ -108,7 +119,7 @@ def docker_command(
         "-e", "HOME=/tmp",
         "-e", "PYTHONDONTWRITEBYTECODE=1",
         # Our data hides the licensed sample data that ships in the image.
-        "-v", f"{data}:/Lean/Data/equity/usa:ro",
+        "-v", f"{data}:{data_mount}:ro",
         "-v", f"{algorithm}:/Algorithm:ro",
         "-v", f"{config}:/Run/config.json:ro",
         "-v", f"{results}:/Results:rw",
@@ -124,10 +135,12 @@ def run_backtest(
     parameters: dict[str, str],
     work: Path,
     limits: Limits | None = None,
+    data_mount: str = EQUITY_MOUNT,
 ) -> RunOutput:
     """Run ``algorithm/main.py`` (class ``Strategy``) on ``lean_data`` inside the sandbox.
 
-    ``lean_data`` is the ``equity/usa`` folder written by ``engine.lean_data``. ``work``
+    ``lean_data`` is the ``equity/usa`` folder written by ``engine.lean_data``, or with
+    ``data_mount=FUTURES_CME_MOUNT`` a ``future/cme`` folder (``engine.futures_sample``). ``work``
     must be a new, empty directory; it receives the config and LEAN's raw output.
     """
     limits = limits or Limits()
@@ -142,6 +155,7 @@ def run_backtest(
         config=config.resolve(),
         results=results.resolve(),
         limits=limits,
+        data_mount=data_mount,
     )
     try:
         proc = subprocess.run(  # noqa: S603 (fixed argument list, no shell)

@@ -68,6 +68,9 @@ ledger record per gate and the verdict in `run_finished`, all in one transaction
 Statistics module: `pipeline/stats/annualisation.py` (252 periods, zero risk-free, sample std,
 simple returns; decision 0013). Hand-computed tests; 11 injected bugs all caught on 30 Nov.
 
+Deflated Sharpe statistic: `pipeline/stats/deflated_sharpe.py` (decision 0014). Reproduces the
+paper's worked example; 13 injected bugs all caught. Gate 06 itself waits on how N and V are sourced.
+
 3. Gates for the exit gate first: 02 (random entries), 05 (PBO), 06 (deflated Sharpe),
    each from its paper with a worked-example test (docs/03 "Statistics"). Then 00, 03, 04, 07, 08.
    Gate 01's second independent build waits for the AI layer (phase 4); decide how it

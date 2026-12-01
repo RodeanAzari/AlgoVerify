@@ -43,6 +43,7 @@ class RefFill:
 class RefResult:
     fills: list[RefFill]
     final_equity: Decimal
+    closes: list[tuple[date, Decimal]]  # equity at each session's close while listed
 
 
 def simulate_sma_crossover(
@@ -90,6 +91,7 @@ def simulate_sma_crossover(
     pending: Decimal | None = None
     stopped = False
     fills: list[RefFill] = []
+    session_equity: list[tuple[date, Decimal]] = []
     close_px = Decimal(0)
 
     for day_ts, open_e4, close_e4 in zip(p["date"], p["open_e4"], p["close_e4"], strict=True):
@@ -115,6 +117,7 @@ def simulate_sma_crossover(
             pending = None
 
         close_px = Decimal(int(close_e4)) / E4
+        session_equity.append((day, money + held * close_px))
         if stopped:
             continue
         close = int(close_e4) / 10_000
@@ -135,4 +138,4 @@ def simulate_sma_crossover(
         money += held * close_px
         fills.append(RefFill(last_session + timedelta(days=1), -held, close_px))
         held = Decimal(0)
-    return RefResult(fills, money + held * close_px)
+    return RefResult(fills, money + held * close_px, session_equity)

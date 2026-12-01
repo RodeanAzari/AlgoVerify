@@ -28,11 +28,11 @@ from pipeline.ledger.store import append_event, load_chain, set_workspace
 from pipeline.marketdata.synthetic import SyntheticParams, build_snapshot
 from pipeline.runs import GateInputs, TrialResult, gate_payload, load_gate_results, run_trial
 from pipeline.spec.schema import GateId
-from tests.integration.conftest import Databases
+from tests.integration.conftest import Databases, session_close_times
 
 OUTPUT = RunOutput(
     fills=[Fill(1, "S0001", "2001-01-03T14:30:00Z", Decimal(10), Decimal("12.5"))],
-    equity=[(978480000, Decimal("100000"))],
+    equity=[(session_close_times(1)[0], Decimal("100000"))],
     log="",
 )
 

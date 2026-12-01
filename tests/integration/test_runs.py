@@ -38,11 +38,11 @@ from pipeline.runs import (
     result_payload,
     run_trial,
 )
-from tests.integration.conftest import Databases
+from tests.integration.conftest import Databases, session_close_times
 
 OUTPUT = RunOutput(
     fills=[Fill(1, "S0001", "2001-01-03T14:30:00Z", Decimal(10), Decimal("12.5"))],
-    equity=[(978480000, Decimal("100000"))],
+    equity=[(session_close_times(1)[0], Decimal("100000"))],
     log="",
 )
 PARAMS = {"ticker": "S0001", "fast": "5"}

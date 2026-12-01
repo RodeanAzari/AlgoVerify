@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import text
@@ -26,13 +27,12 @@ from pipeline.ledger.store import set_workspace
 from pipeline.marketdata.synthetic import SyntheticParams, build_snapshot
 from pipeline.runs import GateInputs, TrialHistory, TrialResult, run_trial, trial_sharpe
 from pipeline.stats.annualisation import sharpe_ratio
-from tests.integration.conftest import Databases
-
-DAY = 86_400
+from tests.integration.conftest import Databases, session_close_times
 
 
 def _output(equity: list[str]) -> RunOutput:
-    return RunOutput([], [(978_480_000 + i * DAY, Decimal(v)) for i, v in enumerate(equity)], "")
+    times = session_close_times(len(equity))
+    return RunOutput([], [(t, Decimal(v)) for t, v in zip(times, equity, strict=True)], "")
 
 
 RISING = _output(["100", "101", "100.5", "102", "103.1"])
@@ -201,3 +201,29 @@ def test_trial_sharpes_are_scoped_to_their_workspace(
         assert conn.execute(text("SELECT count(*) FROM trial_sharpes")).scalar_one() == 0
     with engine.begin() as conn:
         assert conn.execute(text("SELECT count(*) FROM trial_sharpes")).scalar_one() == 0
+
+
+def test_gates_and_sharpe_see_one_close_per_session(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    # LEAN's raw samples (decision 0018): midnight New York every calendar day, 16:00 on
+    # sessions. Tue 2 to Mon 8 January 2001; the session closes are RISING's equity.
+    ny = ZoneInfo("America/New_York")
+
+    def at(day: int, hour: int) -> int:
+        return int(datetime(2001, 1, day, hour, tzinfo=ny).timestamp())
+
+    raw = [(at(2, 16), "100"), (at(3, 0), "100"), (at(3, 16), "101"), (at(4, 0), "101"),
+           (at(4, 16), "100.5"), (at(5, 0), "100.5"), (at(5, 16), "102"), (at(6, 0), "102"),
+           (at(7, 0), "102"), (at(8, 0), "102"), (at(8, 16), "103.1")]  # fmt: skip
+    lean = RunOutput([], [(t, Decimal(v)) for t, v in raw], "")
+    seen: list[GateInputs] = []
+
+    def gates(inputs: GateInputs) -> list[Gate]:
+        seen.append(inputs)
+        return []
+
+    _run(dbs, ws, snapshot_dir, algorithm, tmp_path, lean, gates)
+    assert seen[0].output.equity == RISING.equity
+    assert seen[0].history.sharpes == (trial_sharpe(RISING)[0],)
+    assert trial_sharpe(lean) != trial_sharpe(RISING)  # the raw samples would differ

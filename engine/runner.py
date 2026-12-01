@@ -19,16 +19,20 @@ from it, through ``parse_results``.
 import json
 import os
 import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 LEAN_IMAGE = (
     "quantconnect/lean@sha256:4103ef14c396709d036aac5ab7e90540f74ba210fc7b0dd026e30ea30bf4d18b"
 )
 ALGORITHM_CLASS = "Strategy"
 _MAX_RESULT_BYTES = 50 * 1024 * 1024
+_NEW_YORK = ZoneInfo("America/New_York")
 
 
 class EngineError(RuntimeError):
@@ -56,7 +60,9 @@ class Fill:
 @dataclass(frozen=True)
 class RunOutput:
     fills: list[Fill]
-    equity: list[tuple[int, Decimal]]  # (unix seconds, closing equity)
+    # (unix seconds, equity): LEAN's samples from parse_results, or one close per
+    # session after session_closes.
+    equity: list[tuple[int, Decimal]]
     log: str
 
 
@@ -194,3 +200,42 @@ def parse_results(results: Path) -> RunOutput:
     if unfilled:
         raise EngineError(f"orders not filled: {unfilled}")
     return RunOutput(sorted(fills, key=lambda f: f.order_id), equity, log)
+
+
+def _day_closed(t: int) -> date:
+    """The New York day a LEAN equity sample closes: a midnight sample closes the day
+    before, any other sample its own day."""
+    local = datetime.fromtimestamp(t, UTC).astimezone(_NEW_YORK)
+    if (local.hour, local.minute, local.second, local.microsecond) == (0, 0, 0, 0):
+        return local.date() - timedelta(days=1)
+    return local.date()
+
+
+def session_closes(output: RunOutput, sessions: Sequence[date]) -> RunOutput:
+    """``output`` with one equity value per exchange session (decision 0018).
+
+    LEAN samples equity at midnight New York on every calendar day, weekends included,
+    and at 16:00 on sessions where data arrived. Each sample is the state after
+    everything before it, so a session's close is the last sample after its midnight
+    and up to the next one: the 16:00 sample, or the next midnight, which also holds a
+    delisting sale at the last close. Each close is stamped 16:00 New York.
+
+    The series runs from the first session with a sample to the last. A session in
+    between with no sample is an ``EngineError``: a gap would silently become a
+    two-session return. Samples on days that are not sessions repeat the last close.
+    """
+    last: dict[date, Decimal] = {}
+    for t, v in sorted(output.equity, key=lambda point: point[0]):
+        last[_day_closed(t)] = v  # the latest sample of the day wins
+    calendar = sorted(sessions)
+    days = [d for d in calendar if d in last]
+    if not days:
+        raise EngineError("LEAN reported no equity on any exchange session")
+    window = calendar[calendar.index(days[0]) : calendar.index(days[-1]) + 1]
+    if len(window) != len(days):
+        raise EngineError("LEAN reported no equity on an exchange session")
+    closes = [
+        (int(datetime(d.year, d.month, d.day, 16, tzinfo=_NEW_YORK).timestamp()), last[d])
+        for d in days
+    ]
+    return RunOutput(output.fills, closes, output.log)

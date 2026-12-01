@@ -5,10 +5,10 @@
 appends exactly one closing record:
 
 - ``run_finished`` with status ``completed``, the hash of the result (every fill and the
-  daily equity series), the mode and the verdict. It is committed in one transaction with
-  a ``robustness_run`` ledger record for every grid run, a ``gate_results`` row and a
-  ``gate_result`` ledger record for every gate, and a ``trial_sharpes`` row, so a run's
-  results are recorded completely or not at all;
+  equity at each session's close, decision 0018), the mode and the verdict. It is
+  committed in one transaction with a ``robustness_run`` ledger record for every grid
+  run, a ``gate_results`` row and a ``gate_result`` ledger record for every gate, and a
+  ``trial_sharpes`` row, so a run's results are recorded completely or not at all;
 - ``run_finished`` with status ``error`` if anything raised, after a ``robustness_run``
   record for each grid run that had finished, and the error is re-raised;
 - ``run_cancelled`` if the run was interrupted (``KeyboardInterrupt`` and the like).
@@ -35,7 +35,7 @@ from sqlalchemy import Connection, Engine, bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 
 from engine.lean_data import write_lean_data
-from engine.runner import LEAN_IMAGE, EngineError, RunOutput, run_backtest
+from engine.runner import LEAN_IMAGE, EngineError, RunOutput, run_backtest, session_closes
 from pipeline.gates.runner import Gate, GateResult, Mode, Outcome, Verdict, run_gates
 from pipeline.gates.thresholds import Op, Thresholds
 from pipeline.ledger.canonical import JSONValue, payload_hash, sha256_hex
@@ -367,8 +367,9 @@ def run_trial(
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
-    ``gates`` builds the gates from ``GateInputs``: the backtest's output, the strategy's
-    trial history and the grid runs. ``grid`` is gate 05's parameter sets
+    ``gates`` builds the gates from ``GateInputs``: the backtest's output, its equity
+    reduced to one close per session (decision 0018), the strategy's trial history and
+    the grid runs. ``grid`` is gate 05's parameter sets
     (``pipeline.gates.grid``), each backtested on the same data after the trial's own
     run. ``applies`` is the spec's
     declaration of which gates apply. The thresholds version is fixed when the trial
@@ -421,20 +422,27 @@ def run_trial(
         )
 
     grid_runs: list[GridRun] = []
+    sessions = [d.date() for d in snapshot.tables.sessions["date"]]
     try:
         write_lean_data(snapshot, work / "lean")
-        output = backtest(
-            lean_data=work / "lean/equity/usa",
-            algorithm=algorithm,
-            parameters=record.parameters,
-            work=work / "run",
-        )
-        for i, params in enumerate(grid):
-            grid_output = backtest(
+        output = session_closes(
+            backtest(
                 lean_data=work / "lean/equity/usa",
                 algorithm=algorithm,
-                parameters=dict(params),
-                work=work / "grid" / str(i),
+                parameters=record.parameters,
+                work=work / "run",
+            ),
+            sessions,
+        )
+        for i, params in enumerate(grid):
+            grid_output = session_closes(
+                backtest(
+                    lean_data=work / "lean/equity/usa",
+                    algorithm=algorithm,
+                    parameters=dict(params),
+                    work=work / "grid" / str(i),
+                ),
+                sessions,
             )
             grid_runs.append(GridRun(dict(params), grid_output))
         sharpe = trial_sharpe(output)

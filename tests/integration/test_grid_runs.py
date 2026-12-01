@@ -25,15 +25,15 @@ from pipeline.ledger.chain import EventKind, LedgerEntry, LedgerRecord, verify_c
 from pipeline.ledger.store import append_event, load_chain, next_trial_number, set_workspace
 from pipeline.marketdata.synthetic import SyntheticParams, build_snapshot
 from pipeline.runs import GateInputs, GridRun, TrialResult, robustness_payload, run_trial
-from tests.integration.conftest import Databases
+from tests.integration.conftest import Databases, session_close_times
 
 GRID = [{"fast": "5"}, {"fast": "10"}, {"fast": "15"}]
 
 
 def _output(p: dict[str, str]) -> RunOutput:
     step = Decimal(p.get("fast", "1"))
-    return RunOutput([], [(978_480_000 + i * 86_400, Decimal(100) + step * i * (-1) ** i)
-                          for i in range(6)], "")  # fmt: skip
+    return RunOutput([], [(t, Decimal(100) + step * i * (-1) ** i)
+                          for i, t in enumerate(session_close_times(6))], "")  # fmt: skip
 
 
 @pytest.fixture(scope="module")
@@ -68,7 +68,11 @@ class _Backtest:
         self.calls.append((parameters, work))
         if parameters == self.fail_on:
             raise RuntimeError("engine crashed")
-        return _output(parameters)
+        # As LEAN reports it (decision 0018): each 16:00 close is followed by a midnight
+        # sample repeating it. run_trial must reduce this to _output(parameters).
+        closes = _output(parameters).equity
+        samples = sorted(closes + [(t + 8 * 3600, v) for t, v in closes])
+        return RunOutput([], samples, "")
 
 
 def _run(

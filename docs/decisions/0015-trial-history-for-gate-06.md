@@ -6,7 +6,7 @@ Date: 2026-11-30. Status: accepted (owner chose the variance rule; the rest tech
 
 **Choices.**
 - N is the trial's own number: every `trial_started` for the strategy before it, crashed and cancelled runs included, plus itself. It is fixed when the trial starts, so the value is stable for the run.
-- Every completed backtest gets a `trial_sharpes` row (per-period Sharpe of its daily equity, decision 0013, and the number of returns), whichever gate it stopped at. Sharpe is null when undefined. The row is written in the `run_finished` transaction. A run that errored or crashed has no row; it still counts in N.
+- Every completed backtest gets a `trial_sharpes` row (per-period Sharpe of its session-close equity, decisions 0013 and 0018, and the number of returns), whichever gate it stopped at. Sharpe is null when undefined. The row is written in the `run_finished` transaction. A run that errored or crashed has no row; it still counts in N.
 - `run_trial` passes the gate builder a `TrialHistory`: N and the defined Sharpes of the strategy's earlier trials plus this one, in trial order, from this workspace only.
 - **V (owner, 30 Nov):** the sample variance of those Sharpes, never below 1/T, where T is this trial's number of returns. 1/T is the sampling variance of a Sharpe estimate when the true Sharpe is zero (Lo, 2002), so variation across zero-skill trials of this length is at least that much by chance. With one trial N = 1 and the bar is zero whatever V is.
 - Sharpe is stored as the exact decimal of the float's shortest representation, so it reads back bit for bit.

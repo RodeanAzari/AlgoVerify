@@ -7,9 +7,11 @@ cannot be reached the tests error; they are never skipped.
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import boto3
 import pytest
@@ -114,3 +116,16 @@ def storage() -> Storage:
     except EndpointConnectionError as exc:
         raise RuntimeError(f"Cannot reach test S3 at {S3_ENDPOINT}. Run `make db`.") from exc
     return Storage(client, bucket)
+
+
+# The first XNYS sessions of 2001 (New Year's Day, the weekend and Martin Luther King Day
+# are skipped), which every integration snapshot starts on. Fake backtests report equity
+# at 16:00 New York on consecutive sessions, the shape run_trial's session_closes keeps.
+_SESSIONS_2001 = [date(2001, 1, d) for d in (2, 3, 4, 5, 8, 9, 10, 11, 12, 16)]
+
+
+def session_close_times(n: int) -> list[int]:
+    """Unix seconds at 16:00 New York on the first ``n`` sessions of 2001."""
+    ny = ZoneInfo("America/New_York")
+    return [int(datetime(d.year, d.month, d.day, 16, tzinfo=ny).timestamp())
+            for d in _SESSIONS_2001[:n]]  # fmt: skip

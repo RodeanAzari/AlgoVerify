@@ -12,6 +12,7 @@ Needs Docker and the pinned LEAN image (about 42 GB). Marked ``lean``.
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -19,7 +20,7 @@ import pytest
 
 from engine.lean_data import write_lean_data
 from engine.reference import RefResult, simulate_sma_crossover
-from engine.runner import EngineError, run_backtest
+from engine.runner import EngineError, run_backtest, session_closes
 from pipeline.marketdata.snapshot import Snapshot, read_snapshot
 from pipeline.marketdata.synthetic import SyntheticParams, build_snapshot
 
@@ -109,6 +110,21 @@ def test_lean_matches_the_reference_exactly(market: Market, symbol: str, tmp_pat
     assert lean_fills == [(f.day, f.quantity, f.price) for f in ref.fills]
     assert len(lean_fills) >= 4
     assert out.equity[-1][1] == ref.final_equity
+
+    # Every session's close (decision 0018): the starting cash before the stock lists,
+    # then the reference's equity. LEAN ends the backtest when its only stock delists,
+    # so the series ends on the last listed session, whose close includes the sale.
+    sessions = [d.date() for d in market.snapshot.tables.sessions["date"]]
+    closes = session_closes(out, sessions).equity
+    days = [datetime.fromtimestamp(t, NEW_YORK).date() for t, _ in closes]
+    listed = dict(ref.closes)
+    first, last = ref.closes[0][0], ref.closes[-1][0]
+    assert days == [d for d in sessions if START <= d <= last]
+    for day, (_, value) in zip(days, closes, strict=True):
+        assert value == listed.get(day, Decimal(RULES["cash"])), day
+    if symbol == "S0001":
+        assert first > START  # lists late, so the cash-only start is covered
+    assert closes[-1][1] == ref.final_equity
 
 
 def test_an_algorithm_that_crashes_is_an_error(market: Market, tmp_path: Path) -> None:

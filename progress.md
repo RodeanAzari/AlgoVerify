@@ -69,9 +69,15 @@ Statistics module: `pipeline/stats/annualisation.py` (252 periods, zero risk-fre
 simple returns; decision 0013). Hand-computed tests; 11 injected bugs all caught on 30 Nov.
 
 Deflated Sharpe statistic: `pipeline/stats/deflated_sharpe.py` (decision 0014). Reproduces the
-paper's worked example; 13 injected bugs all caught. Gate 06 itself waits on how N and V are sourced.
+paper's worked example.
 
-3. Gates for the exit gate first: 02 (random entries), 05 (PBO), 06 (deflated Sharpe),
+Gate 06 measure: `pipeline/gates/significance.py` (`gate_06`). Every completed run records its
+Sharpe in `trial_sharpes` (migration 0004); `run_trial` passes gate builders a `TrialHistory`.
+V = sample variance of trial Sharpes, floor 1/T (owner, decision 0015). Tested: best of 300
+zero-skill trials fails at the 0.95 mark on every seed tried. Not built: gate 06's permutation
+test (docs/03 table), and nothing in production builds the gate list yet.
+
+3. Gates for the exit gate first: 02 (random entries), 05 (PBO), then 06's permutation test,
    each from its paper with a worked-example test (docs/03 "Statistics"). Then 00, 03, 04, 07, 08.
    Gate 01's second independent build waits for the AI layer (phase 4); decide how it
    applies to hand-written strategies when it comes up.

@@ -41,7 +41,7 @@ from pipeline.gates.thresholds import Op, Thresholds
 from pipeline.ledger.canonical import JSONValue, payload_hash, sha256_hex
 from pipeline.ledger.chain import EventKind, LedgerEntry, Sha256Hex, UtcDatetime
 from pipeline.ledger.store import append_event, next_trial_number, set_workspace
-from pipeline.marketdata.snapshot import read_snapshot
+from pipeline.marketdata.snapshot import SnapshotTables, read_snapshot
 from pipeline.spec.schema import GateId
 from pipeline.stats.annualisation import sharpe_ratio, simple_returns
 
@@ -97,11 +97,14 @@ class GridRun:
 
 @dataclass(frozen=True)
 class GateInputs:
-    """What a gate builder gets: the trial's output, its history and its grid runs."""
+    """What a gate builder gets: the trial's output, its history, its grid runs, the
+    snapshot it ran on and its recorded seed, from which gates draw randomness."""
 
     output: RunOutput
     history: TrialHistory
     grid: tuple[GridRun, ...]
+    tables: SnapshotTables
+    seed: int
 
 
 @dataclass(frozen=True)
@@ -451,7 +454,7 @@ def run_trial(
             prior = _prior_sharpes(conn, record)
         own = [] if sharpe[0] is None else [sharpe[0]]
         history = TrialHistory(record.trial_number, tuple(prior + own))
-        inputs = GateInputs(output, history, tuple(grid_runs))
+        inputs = GateInputs(output, history, tuple(grid_runs), snapshot.tables, record.seed)
         verdict = run_gates(gates(inputs), thresholds, mode=mode, applies=applies)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,

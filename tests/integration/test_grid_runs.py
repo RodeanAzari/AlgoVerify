@@ -110,6 +110,9 @@ def test_grid_runs_are_backtested_and_given_to_the_gates(
     assert [p for p, _ in bt.calls] == [{"fast": "7"}, *GRID]
     assert len({w for _, w in bt.calls}) == 4  # each run in its own work folder
     assert seen[0].grid == tuple(GridRun(p, _output(p)) for p in GRID)
+    # Gate 02 reprices trades from the snapshot and draws from the recorded seed.
+    assert seen[0].seed == 0
+    assert set(seen[0].tables.prices["security_id"]) == {"SYN0001", "SYN0002", "SYN0003"}
 
 
 def test_grid_runs_are_ledger_records_but_not_trials(

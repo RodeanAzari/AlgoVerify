@@ -135,11 +135,9 @@ Plan, each step on synthetic data until the owner picks markets and a vendor: (1
 snapshot format, done (`pipeline/marketdata/futures.py`, decision 0022); (2) synthetic
 multi-contract generator, done (`synthetic_futures.py`, root SYN_ES, true most-active contract
 recorded; NQ-shaped since 0023); (3) explicit roll rules, done (`rolls.py`, decision 0024);
-(4) LEAN converter for every contract, rolls tested against LEAN; (5) futures spec and a
+(4) LEAN converter for every contract, done (`engine/lean_futures.py`, decision 0025: owner chose
+trade bars + stated slippage; quote/OI files written empty; late fills must be reported); (5) futures spec and a
 hand-coded textbook strategy with every run logged (A1 exit test). Vendor adapter waits for
 the owner's choice.
 
-Open for step 4: how our roll rule reaches LEAN (our own map files for a continuous
-contract, or the algorithm trading individual contracts from our roll schedule). Check LEAN's
-open-source code for the map-file format; never read the image's licensed data.
 `make verify` 1 Dec: 579 passed (LEAN included).

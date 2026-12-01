@@ -108,6 +108,7 @@ One JSON file per version in `pipeline/gates/thresholds/` (`decisions/0009-gate-
 ## Trial accounting
 
 - A trial is any spec, variant or parameter set that is run. Changing one parameter is a new trial.
+- Runs the pipeline makes to test a trial are not trials: gate 04's neighbouring values and gate 05's configuration grid. Each is logged as a `robustness_run` ledger record tied to the trial that ordered it (`decisions/0017-gate-05-grid.md`). A user who submits a different parameter set starts a new trial.
 - The count belongs to the strategy (the family). The workspace total is also shown.
 - The `trial_started` record is written before the run. Cancelled, crashed and errored runs count.
 - Drafts that never run are not trials.
@@ -122,7 +123,7 @@ Append-only and hash-chained. It stores hashes and metadata, never strategy cont
 | Field | Meaning |
 |---|---|
 | `seq` | Per-workspace sequence number |
-| `kind` | `trial_started`, `gate_result`, `run_finished`, `run_cancelled`, `holdout_read`, `threshold_change`, `report_published`, `content_erased`, `reconciliation_run` |
+| `kind` | `trial_started`, `gate_result`, `run_finished`, `run_cancelled`, `holdout_read`, `threshold_change`, `report_published`, `content_erased`, `reconciliation_run`, `robustness_run` |
 | `strategy_id`, `trial_number`, `run_id` | What the event is about |
 | `payload_hash` | SHA-256 of the canonical JSON payload |
 | `spec_hash`, `code_hash`, `data_snapshot_id`, `thresholds_version`, `engine_version`, `seed` | Reproducibility inputs |

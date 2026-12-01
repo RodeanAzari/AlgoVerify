@@ -186,11 +186,21 @@ def _validate_contracts(
         raise _fail(
             "contracts", "first_trade is after last_trade", c[c["first_trade"] > c["last_trade"]]
         )
+    # A contract listed before the snapshot's first session, or expiring after its last,
+    # is normal: its dates come from the contract terms. Inside the covered range they
+    # must be sessions, and the contract's life must overlap the range.
     known = pd.MultiIndex.from_frame(sessions[["calendar", "date"]])
     cal = roots.loc[c["root"], "calendar"].to_numpy()
+    span = sessions.groupby("calendar")["date"].agg(["min", "max"])
+    lo = span["min"].reindex(cal).to_numpy()
+    hi = span["max"].reindex(cal).to_numpy()
+    disjoint = (c["last_trade"].to_numpy() < lo) | (c["first_trade"].to_numpy() > hi)
+    if disjoint.any():
+        raise _fail("contracts", "trading life does not overlap the sessions", c[disjoint])
     for col in ("first_trade", "last_trade"):
-        keys = pd.MultiIndex.from_arrays([cal, c[col].to_numpy()])
-        missing = ~keys.isin(known)
+        d = c[col].to_numpy()
+        keys = pd.MultiIndex.from_arrays([cal, d])
+        missing = ~keys.isin(known) & (d >= lo) & (d <= hi)
         if missing.any():
             raise _fail("contracts", f"{col} is not a session of the root's calendar", c[missing])
 

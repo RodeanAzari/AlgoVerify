@@ -173,8 +173,9 @@ BROKEN: list[tuple[str, Callable[[], FuturesTables], str]] = [
     ("month 13", lambda: _set("contracts", 1, "month", 202413), "YYYYMM"),
     ("life reversed", lambda: _set("contracts", 1, "first_trade", pd.Timestamp("2024-01-05")),
      "first_trade is after last_trade"),
-    ("not a session", lambda: _set("contracts", 0, "last_trade", pd.Timestamp("2024-01-06")),
-     "not a session"),
+    # Drop the 3 January session: ES 202406's first_trade is inside the range but no session.
+    ("not a session", lambda: _edit("sessions", lambda d: d.drop(index=1).reset_index(drop=True)),
+     "first_trade is not a session"),
     ("unknown contract", lambda: _set("bars", 5, "month", 202409), "unknown contract"),
     ("seconds", lambda: _set("bars", 1, "time", pd.Timestamp("2024-01-02 14:30:30", tz="UTC")),
      "whole minute"),
@@ -209,6 +210,29 @@ def test_bars_after_the_last_trading_session_are_refused() -> None:
 
     with pytest.raises(SnapshotError, match="trading life"):
         validate(_edit("contracts", shorten))  # ES 202403 still has a bar on 4 January
+
+
+def test_contract_dates_outside_the_snapshot_need_not_be_sessions() -> None:
+    def widen(d: pd.DataFrame) -> pd.DataFrame:
+        d.loc[0, "first_trade"] = pd.Timestamp("2023-03-17")  # listed before the data
+        d.loc[1, "last_trade"] = pd.Timestamp("2024-06-21")  # expires after it
+        return d
+
+    validate(_edit("contracts", widen))
+
+
+def test_a_contract_wholly_outside_the_snapshot_is_refused() -> None:
+    def expired(d: pd.DataFrame) -> pd.DataFrame:
+        d.loc[1, "first_trade"] = pd.Timestamp("2023-06-01")
+        d.loc[1, "last_trade"] = pd.Timestamp("2023-12-15")
+        return d
+
+    def no_bars(d: pd.DataFrame) -> pd.DataFrame:
+        return d[d["month"] == 202403].reset_index(drop=True)
+
+    t = _edit("contracts", expired)
+    with pytest.raises(SnapshotError, match="does not overlap"):
+        validate(replace(t, bars=no_bars(t.bars.copy())))
 
 
 def test_errors_never_carry_prices() -> None:

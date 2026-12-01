@@ -135,3 +135,24 @@ def write_lean_futures(
         f"date,initial,maintenance\n20000101,{initial},{maintenance}\n"
     )
     return cme
+
+
+def contracts_parameter(
+    tables: FuturesTables, root: str, schedule: pd.DataFrame, start: date, end: date
+) -> str:
+    """The roll schedule from ``start`` to ``end`` as the algorithm parameter
+    ``contracts``: ``first-session:expiry`` for the contract held on ``start`` and for
+    each roll after it, comma-separated. LEAN identifies a contract by its expiry."""
+    expiry = (
+        tables.contracts[tables.contracts["root"] == root]
+        .set_index("month")["last_trade"]
+        .to_dict()
+    )
+    window = schedule[(schedule["date"].dt.date >= start) & (schedule["date"].dt.date <= end)]
+    if window.empty:
+        raise ConversionError("the schedule has no session in the backtest window")
+    changes = window[window["month"] != window["month"].shift()]
+    return ",".join(
+        f"{d.strftime('%Y-%m-%d')}:{expiry[m].strftime('%Y-%m-%d')}"
+        for d, m in zip(changes["date"], changes["month"], strict=True)
+    )

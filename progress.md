@@ -3,12 +3,17 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-01 (session 2).
+Last updated: 2026-12-01 (session 3).
 
 ## Where we are
 
-**Phase 2, Validation pipeline** (`docs/08-roadmap.md`). Exit gate: random-entry and deliberately
-overfit strategies are rejected every time. Phase 1 table below kept for reference.
+**Track A, phase A0 Setup** (`docs/12-owner-first.md`, owner's direction change of 1 Dec).
+A0 exit test: a sample futures backtest runs from one command. Track B (customer product,
+`docs/08-roadmap.md`) is paused: workspace isolation/RLS already built stays, not extended.
+Decisions 0001-0019 stand (0020). Built so far, by Track A phase:
+A0 LEAN sandbox (stocks only, no futures yet); A1 ledger, spec v1 (stock-shaped), stock
+snapshot format, run logging; A2 gate runner, thresholds, stats, gates 02/05/06 (stock repricing).
+The old phase 1/2 notes below are kept for reference.
 
 | Phase 1 item | State |
 |---|---|
@@ -97,6 +102,10 @@ Trades are repriced from the snapshot; 10,000 draws move each entry date; p on t
 overlap, strategy trades don't, so the gate is conservative); look-ahead gets p <= 0.001.
 Not built: scaling in/out of positions (gate errors), factor check, benchmark comparison.
 The gate builder must seed gate 02's generator from `inputs.seed`; no production builder yet.
+
+Track A order (owner, 1 Dec): A0 sample futures backtest from one command (owner: IBKR paper
+account and futures data choice, docs/10 "Needed for Track A"); A1 futures intraday adapter with
+every contract and explicit roll rules, futures spec. The items below are A2 and wait.
 
 3. Gates for the exit gate next: 06's permutation test,
    each from its paper with a worked-example test (docs/03 "Statistics"). Then 00, 03, 04, 07, 08.

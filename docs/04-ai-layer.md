@@ -37,6 +37,16 @@ applicable_gates: all            # or a list, each with a reason
 design_choices: []               # every answer to a gap question
 ```
 
+A futures spec (Track A, `decisions/0024-roll-rules.md`, `0025`) names one root and states its roll rule; there is no default roll:
+
+```yaml
+universe: {root: NQ, roll: {rule: sessions_before_last_trade, sessions: 8}}   # or {rule: volume_crossover}
+costs: {slippage_ticks: 1, commission_per_contract: 2.25}   # per side
+index_changes: not_applicable
+```
+
+A stock universe needs stock costs and a futures universe futures costs. Changing the roll rule changes the spec hash, so it is a new trial.
+
 Validate the spec with a schema. A field that came from the user's text, a default, or an answer is labelled as such, because the review screen shows it.
 
 ## Fidelity checks

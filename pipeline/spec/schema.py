@@ -9,6 +9,8 @@ The format is described in docs/04-ai-layer.md; decision 0002 records the choice
 - Every content section carries a provenance label, because the review screen
   shows where each one came from. A spec with an unanswered gap cannot be
   represented: drafts are not specs.
+- A spec is for stocks (``Universe``, ``Costs``) or for one futures root
+  (``FuturesUniverse`` with its stated roll rule, ``FuturesCosts``), never a mix.
 - Numbers are integers or decimals, never floats, so ``spec_hash`` follows the
   canonical JSON rules of decision 0001. Equal values hash equally: ``5.0`` is
   stored as ``5`` and ``0.50`` as ``0.5``.
@@ -145,6 +147,39 @@ class Costs(_Closed):
     per_side_bps: Annotated[Number, Field(ge=0)]
 
 
+class SessionsBeforeLastTradeRoll(_Closed):
+    """Hold the nearest contract with more than ``sessions`` sessions left (decision 0024)."""
+
+    rule: Literal["sessions_before_last_trade"]
+    sessions: Annotated[int, Field(ge=0, le=60)]
+
+
+class VolumeCrossoverRoll(_Closed):
+    """Roll once the next contract outtraded the held one in the previous session (0024)."""
+
+    rule: Literal["volume_crossover"]
+
+
+RollSpec = Annotated[SessionsBeforeLastTradeRoll | VolumeCrossoverRoll, Field(discriminator="rule")]
+
+
+class FuturesUniverse(_Closed):
+    """One futures root, every contract kept, and the stated roll rule (no default).
+
+    ``root`` is the snapshot's root name (decision 0022)."""
+
+    root: Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]{0,15}$")]
+    roll: RollSpec
+
+
+class FuturesCosts(_Closed):
+    """Fills at the trade bar plus slippage in ticks per side, and a commission per
+    contract per side, in dollars (decision 0025)."""
+
+    slippage_ticks: Annotated[int, Field(ge=0, le=100)]
+    commission_per_contract: Annotated[Number, Field(ge=0)]
+
+
 class Parameter(_Closed):
     """A free parameter: its chosen value and the range gate 04 explores."""
 
@@ -186,13 +221,13 @@ class Spec(_Closed):
     schema_version: Literal[1]
     name: Annotated[str, Field(min_length=1, max_length=200)]
     source: Source
-    universe: Universe
+    universe: Universe | FuturesUniverse
     signal: RuleSection
     entry: RuleSection
     exit: RuleSection
     weighting: RuleSection
     index_changes: SnakeName
-    costs: Costs
+    costs: Costs | FuturesCosts
     parameters: dict[SnakeName, Parameter]
     rationale: Text
     expected_behaviour: ExpectedBehaviour
@@ -202,6 +237,8 @@ class Spec(_Closed):
 
     @model_validator(mode="after")
     def _checks(self) -> Self:
+        if isinstance(self.universe, FuturesUniverse) != isinstance(self.costs, FuturesCosts):
+            raise ValueError("a futures universe needs futures costs, and only it")
         missing = set(Section) - set(self.provenance)
         if missing:
             raise ValueError(f"provenance missing for: {', '.join(sorted(missing))}")

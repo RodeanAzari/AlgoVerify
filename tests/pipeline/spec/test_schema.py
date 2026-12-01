@@ -15,7 +15,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from pipeline.spec.schema import Section, Spec, spec_hash
+from pipeline.spec.schema import Section, Spec, Universe, spec_hash
 
 
 def example() -> dict[str, Any]:
@@ -120,7 +120,8 @@ def test_symbols_universe() -> None:
     data = with_change(
         "universe", {"symbols": ["SPY"], "point_in_time": True, "include_delisted": False}
     )
-    assert Spec.model_validate(data).universe.symbols == ["SPY"]
+    universe = Spec.model_validate(data).universe
+    assert isinstance(universe, Universe) and universe.symbols == ["SPY"]
 
 
 def test_listed_gates_only_apply() -> None:
@@ -215,3 +216,73 @@ def test_parameter_round_trip_property(value: Decimal, width: Decimal) -> None:
     reloaded = Spec.model_validate_json(json.dumps(spec.model_dump(mode="json")))
     assert spec_hash(reloaded) == spec_hash(spec)
     assert reloaded.parameters["lookback_days"].value == value
+
+
+def futures_example() -> dict[str, Any]:
+    """The A1 exit strategy (decision 0026) as a spec: NQ opening-range breakout."""
+    data = example()
+    data["name"] = "NQ 30-minute opening-range breakout"
+    data["universe"] = {
+        "root": "SYN_NQ",
+        "roll": {"rule": "sessions_before_last_trade", "sessions": 8},
+    }
+    data["signal"] = {"range_minutes": 30, "breakout": "close_outside_range"}
+    data["entry"] = {"first_break_after": "10:00", "last_entry": "15:30", "contracts": 1}
+    data["exit"] = {"at": "15:45"}
+    data["weighting"] = {"scheme": "fixed_contracts"}
+    data["index_changes"] = "not_applicable"
+    data["costs"] = {"slippage_ticks": 1, "commission_per_contract": "2.25"}
+    data["parameters"] = {"range_minutes": {"value": 30, "range": [15, 60]}}
+    return data
+
+
+def test_futures_spec_validates_with_its_roll_rule() -> None:
+    spec = Spec.model_validate(futures_example())
+    assert spec.universe.model_dump() == {
+        "root": "SYN_NQ",
+        "roll": {"rule": "sessions_before_last_trade", "sessions": 8},
+    }
+    assert spec.costs.model_dump(mode="json") == {
+        "slippage_ticks": 1,
+        "commission_per_contract": "2.25",
+    }
+    volume = futures_example()
+    volume["universe"]["roll"] = {"rule": "volume_crossover"}
+    Spec.model_validate(volume)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda d: d["universe"].pop("roll"), "roll"),  # no default roll rule
+        (lambda d: d["universe"].update(roll={"rule": "open_interest"}), "rule"),
+        (lambda d: d["universe"]["roll"].pop("sessions"), "sessions"),
+        (lambda d: d["universe"]["roll"].update(sessions=-1), "sessions"),
+        (lambda d: d["universe"]["roll"].update(extra=1), "extra"),
+        (lambda d: d["universe"].update(root="nq"), "root"),
+        (lambda d: d["universe"].update(contract="202403"), "contract"),  # closed envelope
+        (lambda d: d.update(costs={"per_side_bps": 10}), "futures"),  # stock costs
+        (lambda d: d["costs"].update(slippage_ticks=-1), "slippage_ticks"),
+        (lambda d: d["costs"].update(commission_per_contract="-1"), "commission"),
+    ],
+)
+def test_bad_futures_specs_are_refused(change: Any, message: str) -> None:
+    data = futures_example()
+    change(data)
+    with pytest.raises(ValidationError, match=message):
+        Spec.model_validate(data)
+
+
+def test_stock_universe_with_futures_costs_is_refused() -> None:
+    with pytest.raises(ValidationError, match="futures"):
+        Spec.model_validate(
+            with_change("costs", {"slippage_ticks": 1, "commission_per_contract": 2})
+        )
+
+
+def test_changing_the_roll_rule_is_a_new_trial() -> None:
+    a = futures_example()
+    b = futures_example()
+    b["universe"]["roll"]["sessions"] = 9
+    assert spec_hash(Spec.model_validate(a)) != spec_hash(Spec.model_validate(b))
+    assert spec_hash(Spec.model_validate(a)) == spec_hash(Spec.model_validate(futures_example()))

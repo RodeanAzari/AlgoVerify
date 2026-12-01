@@ -26,7 +26,7 @@ from pipeline.ledger.canonical import payload_hash
 from pipeline.ledger.chain import EventKind, LedgerEntry, LedgerRecord, verify_chain
 from pipeline.ledger.store import append_event, load_chain, set_workspace
 from pipeline.marketdata.synthetic import SyntheticParams, build_snapshot
-from pipeline.runs import TrialResult, gate_payload, load_gate_results, run_trial
+from pipeline.runs import TrialHistory, TrialResult, gate_payload, load_gate_results, run_trial
 from pipeline.spec.schema import GateId
 from tests.integration.conftest import Databases
 
@@ -52,10 +52,10 @@ def algorithm(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
-def _gates(trades: str, p_value: str) -> Callable[[RunOutput], list[Gate]]:
+def _gates(trades: str, p_value: str) -> Callable[[RunOutput, TrialHistory], list[Gate]]:
     """Gates 00, 02 and 08 measuring fixed values, as thresholds version 2 names them."""
 
-    def build(output: RunOutput) -> list[Gate]:
+    def build(output: RunOutput, history: TrialHistory) -> list[Gate]:
         assert output == OUTPUT  # gates are built from the backtest's own output
         return [
             Gate("00", lambda: Measurement("independent_trades", Decimal(trades))),
@@ -74,7 +74,7 @@ def _gates(trades: str, p_value: str) -> Callable[[RunOutput], list[Gate]]:
 
 def _run(
     dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path,
-    gates: Callable[[RunOutput], list[Gate]], mode: Mode = Mode.STANDARD,
+    gates: Callable[[RunOutput, TrialHistory], list[Gate]], mode: Mode = Mode.STANDARD,
     applies: Callable[[GateId], bool] = lambda _g: True,
 ) -> TrialResult:  # fmt: skip
     ticks = itertools.count()
@@ -190,7 +190,7 @@ def test_a_diagnostic_run_records_results_after_rejection(
 def test_gates_that_cannot_be_built_make_the_run_an_error_with_no_gate_rows(
     dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
 ) -> None:
-    def broken(output: RunOutput) -> list[Gate]:
+    def broken(output: RunOutput, history: TrialHistory) -> list[Gate]:
         raise KeyError("no such column")
 
     with pytest.raises(KeyError):
@@ -221,6 +221,8 @@ def test_gate_results_and_the_closing_record_commit_together(
     # Nothing from the failed transaction remains; the trial itself still counts.
     assert [r.kind for r in _chain(dbs, ws)] == [EventKind.TRIAL_STARTED]
     assert _in(dbs, ws)(lambda c: c.execute(text("SELECT count(*) FROM gate_results"))
+                        .scalar_one()) == 0  # fmt: skip
+    assert _in(dbs, ws)(lambda c: c.execute(text("SELECT count(*) FROM trial_sharpes"))
                         .scalar_one()) == 0  # fmt: skip
 
 

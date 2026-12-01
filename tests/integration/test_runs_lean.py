@@ -53,7 +53,7 @@ def test_textbook_run_is_logged_and_reproduces(dbs: Databases, tmp_path: Path) -
         dbs.app, workspace_id=ws, strategy_id="sma-crossover", algorithm=ALGORITHM,
         snapshot_dir=snap, parameters=parameters, seed=0,
         pipeline_version=git_pipeline_version(REPO), work=tmp_path / "run1", clock=clock,
-        thresholds=load_thresholds(2), mode=Mode.STANDARD, gates=lambda _o: [],
+        thresholds=load_thresholds(2), mode=Mode.STANDARD, gates=lambda _o, _h: [],
         applies=lambda _g: True,
     )  # fmt: skip
 
@@ -74,7 +74,7 @@ def test_textbook_run_is_logged_and_reproduces(dbs: Databases, tmp_path: Path) -
         dbs.app, workspace_id=ws, strategy_id=recorded.strategy_id, algorithm=ALGORITHM,
         snapshot_dir=snap, parameters=recorded.parameters, seed=recorded.seed,
         pipeline_version=recorded.pipeline_version, work=tmp_path / "run2", clock=clock,
-        thresholds=load_thresholds(2), mode=Mode.STANDARD, gates=lambda _o: [],
+        thresholds=load_thresholds(2), mode=Mode.STANDARD, gates=lambda _o, _h: [],
         applies=lambda _g: True,
     )  # fmt: skip
 

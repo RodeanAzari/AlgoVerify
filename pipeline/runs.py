@@ -6,8 +6,8 @@ appends exactly one closing record:
 
 - ``run_finished`` with status ``completed``, the hash of the result (every fill and the
   daily equity series), the mode and the verdict. It is committed in one transaction with
-  a ``gate_results`` row and a ``gate_result`` ledger record for every gate, so a run's
-  gate results are recorded completely or not at all;
+  a ``gate_results`` row and a ``gate_result`` ledger record for every gate, and a
+  ``trial_sharpes`` row, so a run's results are recorded completely or not at all;
 - ``run_finished`` with status ``error`` if anything raised, and the error is re-raised;
 - ``run_cancelled`` if the run was interrupted (``KeyboardInterrupt`` and the like).
 
@@ -23,6 +23,7 @@ import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
@@ -40,6 +41,7 @@ from pipeline.ledger.chain import EventKind, LedgerEntry, Sha256Hex, UtcDatetime
 from pipeline.ledger.store import append_event, next_trial_number, set_workspace
 from pipeline.marketdata.snapshot import read_snapshot
 from pipeline.spec.schema import GateId
+from pipeline.stats.annualisation import sharpe_ratio, simple_returns
 
 
 class Backtest(Protocol):
@@ -67,6 +69,19 @@ class RunRecord(BaseModel):
     pipeline_version: str = Field(min_length=1)
     thresholds_version: str | None
     mode: Mode | None  # None only for runs from before gates existed
+
+
+@dataclass(frozen=True)
+class TrialHistory:
+    """What gate 06 needs from the strategy's other trials (decision 0015).
+
+    ``n_trials`` is this trial's number: every trial started before it, crashed and
+    cancelled ones included, plus itself. ``sharpes`` holds the per-period Sharpe of each
+    completed trial up to and including this one, in trial order, where it is defined.
+    """
+
+    n_trials: int
+    sharpes: tuple[float, ...]
 
 
 @dataclass(frozen=True)
@@ -190,6 +205,12 @@ _INSERT_GATE = text(
 ).bindparams(bindparam("details", type_=JSONB))
 
 
+_INSERT_SHARPE = text(
+    "INSERT INTO trial_sharpes (workspace_id, run_id, sharpe, n_returns, created_at)"
+    " VALUES (:workspace_id, :run_id, :sharpe, :n_returns, :created_at)"
+)
+
+
 def _close(
     db: Engine,
     record: RunRecord,
@@ -197,8 +218,9 @@ def _close(
     payload: dict[str, JSONValue],
     clock: Callable[[], datetime],
     gate_results: Sequence[GateResult] = (),
+    sharpe: tuple[float | None, int] | None = None,
 ) -> None:
-    """Append the closing record, after any gate results, in one transaction."""
+    """Append the closing record, after any gate results and trial Sharpe, in one transaction."""
 
     def entry(kind: EventKind, payload_hash_: str, thresholds_version: str | None) -> LedgerEntry:
         return LedgerEntry(
@@ -225,6 +247,12 @@ def _close(
                 "after_rejection": r.after_rejection, "created_at": e.created_at,
             })  # fmt: skip
             append_event(conn, e)
+        if sharpe is not None:
+            conn.execute(_INSERT_SHARPE, {
+                "workspace_id": record.workspace_id, "run_id": record.run_id,
+                "sharpe": None if sharpe[0] is None else Decimal(repr(sharpe[0])),
+                "n_returns": sharpe[1], "created_at": clock(),
+            })  # fmt: skip
         closing = payload_hash({**payload, "run_id": record.run_id})
         append_event(conn, entry(kind, closing, record.thresholds_version))
 
@@ -251,6 +279,32 @@ def load_gate_results(conn: Connection, workspace_id: str, run_id: str) -> list[
     ]  # fmt: skip
 
 
+def trial_sharpe(output: RunOutput) -> tuple[float | None, int]:
+    """Per-period Sharpe of the daily equity and the number of returns.
+
+    None when Sharpe is undefined (too few points, flat or non-positive equity).
+    """
+    values = [float(v) for _, v in output.equity]
+    n_returns = max(len(values) - 1, 0)
+    try:
+        return sharpe_ratio(simple_returns(values)), n_returns
+    except ValueError:
+        return None, n_returns
+
+
+def _prior_sharpes(conn: Connection, record: RunRecord) -> list[float]:
+    rows = conn.execute(
+        text(
+            "SELECT t.sharpe FROM trial_sharpes t JOIN runs r"
+            " ON r.workspace_id = t.workspace_id AND r.run_id = t.run_id"
+            " WHERE t.workspace_id = :w AND r.strategy_id = :s AND r.trial_number < :n"
+            " AND t.sharpe IS NOT NULL ORDER BY r.trial_number"
+        ),
+        {"w": record.workspace_id, "s": record.strategy_id, "n": record.trial_number},
+    ).scalars()
+    return [float(v) for v in rows]
+
+
 def _describe(exc: Exception) -> str:
     # EngineError messages are written to carry no strategy content (decision 0007).
     return f"EngineError: {exc}" if isinstance(exc, EngineError) else type(exc).__name__
@@ -270,14 +324,15 @@ def run_trial(
     clock: Callable[[], datetime],
     thresholds: Thresholds,
     mode: Mode,
-    gates: Callable[[RunOutput], Sequence[Gate]],
+    gates: Callable[[RunOutput, TrialHistory], Sequence[Gate]],
     applies: Callable[[GateId], bool],
     spec_hash: str | None = None,
     backtest: Backtest = run_backtest,
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
-    ``gates`` builds the gates from the backtest's output; ``applies`` is the spec's
+    ``gates`` builds the gates from the backtest's output and the strategy's trial
+    history (``TrialHistory``); ``applies`` is the spec's
     declaration of which gates apply. The thresholds version is fixed when the trial
     starts and recorded with it, so the run keeps the version it started with.
 
@@ -335,7 +390,13 @@ def run_trial(
             parameters=record.parameters,
             work=work / "run",
         )
-        verdict = run_gates(gates(output), thresholds, mode=mode, applies=applies)
+        sharpe = trial_sharpe(output)
+        with db.begin() as conn:
+            set_workspace(conn, workspace_id)
+            prior = _prior_sharpes(conn, record)
+        own = [] if sharpe[0] is None else [sharpe[0]]
+        history = TrialHistory(record.trial_number, tuple(prior + own))
+        verdict = run_gates(gates(output, history), thresholds, mode=mode, applies=applies)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,
                {"status": "error", "error": _describe(exc)}, clock)  # fmt: skip
@@ -351,5 +412,5 @@ def run_trial(
         "mode": mode.value,
         "first_failed": verdict.first_failed,
     }
-    _close(db, record, EventKind.RUN_FINISHED, finished, clock, verdict.results)
+    _close(db, record, EventKind.RUN_FINISHED, finished, clock, verdict.results, sharpe)
     return TrialResult(record, output, result_hash, verdict)

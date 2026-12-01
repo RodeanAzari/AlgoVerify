@@ -31,6 +31,7 @@ from pipeline.marketdata.synthetic import SyntheticParams, build_snapshot
 from pipeline.runs import (
     Backtest,
     RunRecord,
+    TrialHistory,
     TrialResult,
     load_run,
     record_payload,
@@ -91,7 +92,7 @@ def _run(
     work: Path,
     backtest: Backtest,
     strategy_id: str = "strategy-a",
-    gates: Callable[[RunOutput], list[Gate]] = lambda _output: [],
+    gates: Callable[[RunOutput, TrialHistory], list[Gate]] = lambda _output, _history: [],
     mode: Mode = Mode.STANDARD,
 ) -> TrialResult:
     return run_trial(

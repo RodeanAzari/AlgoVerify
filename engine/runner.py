@@ -253,3 +253,37 @@ def session_closes(output: RunOutput, sessions: Sequence[date]) -> RunOutput:
         for d in days
     ]
     return RunOutput(output.fills, closes, output.log)
+
+
+def futures_session_closes(
+    output: RunOutput, sessions: Sequence[tuple[date, datetime]]
+) -> RunOutput:
+    """``output`` with one equity value per futures session, stamped at its close.
+
+    ``sessions`` holds each session's label and its close (tz-aware), in order. CME
+    sessions end at 17:00 New York and the next one opens at 18:00, so a midnight sample
+    can already belong to the next session; the stock rule (``session_closes``, decision
+    0018) does not apply. A session's close is the last sample after the previous
+    session's close and at or before its own. For a minute-data run LEAN samples equity
+    every few minutes of regular hours plus each midnight (tests/engine/test_session_closes.py).
+
+    The series runs from the first session with a sample to the last; a session in
+    between with no sample is an ``EngineError``.
+    """
+    points = sorted(output.equity, key=lambda point: point[0])
+    ends = [(d, int(close.timestamp())) for d, close in sorted(sessions)]
+    closes: list[tuple[int, Decimal] | None] = []
+    i = 0
+    for _, end in ends:
+        value = None
+        while i < len(points) and points[i][0] <= end:  # samples since the last close
+            value = points[i][1]
+            i += 1
+        closes.append(None if value is None else (end, value))
+    present = [k for k, c in enumerate(closes) if c is not None]
+    if not present:
+        raise EngineError("LEAN reported no equity on any exchange session")
+    window = closes[present[0] : present[-1] + 1]
+    if any(c is None for c in window):
+        raise EngineError("LEAN reported no equity on an exchange session")
+    return RunOutput(output.fills, [c for c in window if c is not None], output.log)

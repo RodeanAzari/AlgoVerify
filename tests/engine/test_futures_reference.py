@@ -20,7 +20,7 @@ import pytest
 
 from engine.futures_reference import early_closes, simulate
 from engine.lean_futures import LEAN_FUTURES, contracts_parameter, write_lean_futures
-from engine.runner import FUTURES_CME_MOUNT, run_backtest
+from engine.runner import FUTURES_CME_MOUNT, futures_session_closes, run_backtest
 from pipeline.marketdata.futures import FuturesTables
 from pipeline.marketdata.rolls import SessionsBeforeLastTrade, roll_schedule
 from pipeline.marketdata.synthetic_futures import generate
@@ -160,3 +160,10 @@ def test_lean_agrees_with_the_reference_fill_for_fill(
     assert got == want
     pnl = sum((-r.quantity * r.price * 20 for r in ref), Decimal(0))
     assert out.equity[-1][1] == 1_000_000 + pnl - fees
+    # One equity close per CME session of the window, the last one the final equity.
+    s = tables.sessions
+    window = s[(s["date"].dt.date >= start) & (s["date"].dt.date <= end)]
+    sessions = [(d.date(), c) for d, c in zip(window["date"], window["close"], strict=True)]
+    closes = futures_session_closes(out, sessions).equity
+    assert [t for t, _ in closes] == [int(c.timestamp()) for _, c in sessions]
+    assert closes[-1][1] == out.equity[-1][1]

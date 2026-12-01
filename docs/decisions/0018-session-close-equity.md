@@ -13,3 +13,6 @@ Date: 2026-12-01. Status: accepted (technical; owner agreed to fix it before gat
 - `parse_results` still returns LEAN's raw samples. The conversion needs the snapshot's calendar, which the parser does not have.
 
 **Consequences.** `RunOutput.equity` after `run_trial` holds one value per session, and `result_hash` covers that series. Nothing real has been run yet, so no stored verdict changes. The LEAN known-answer test now checks every session's close against `engine/reference.py`, not just the final equity. If a LEAN upgrade changes how it samples, those tests fail.
+
+**Futures (1 December 2026, phase A1).** CME sessions run 18:00 to 17:00 New York, so a midnight sample can already belong to the next session. `engine.runner.futures_session_closes` takes each session's close from the snapshot and uses the last sample after the previous session's close and at or before its own, stamped at that close. Observed in LEAN for a minute-data NQ run: a sample every 14 minutes from 09:31 to 16:59, one at midnight each calendar day, and a 17:00 sample on the last day. Checked on that run (one close per session, the last equal to final equity) and by five tests; five injected bugs were caught.
+

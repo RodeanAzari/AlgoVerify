@@ -19,10 +19,10 @@ These belong to the owner. When work depends on one, ask. Do not choose silently
 
 | Decision | Default until decided | Why it matters |
 |---|---|---|
-| Pass marks for gates 00 to 10 | The illustrative values in `03-validation-pipeline.md`, flagged as unpublished | They must be fixed before the first real run |
-| Data vendor for the owner's research | Norgate daily US equities, personal use | Sets the data adapter |
+| Pass marks for gates 09 and 10 | Gates 00 to 08 decided (`decisions/0010-pass-marks.md`, reconfirmed in 0020) | They must be fixed before those gates run |
+| Data vendor for the owner's research | Futures first: see "Needed for Track A" above. Daily US stocks: free sources while building, Norgate only if stock strategies are wanted (`decisions/0011-free-data-while-building.md`) | Sets the data adapter |
 | Holdout window length | The most recent three years | Longer is safer and leaves less history to test on |
-| Annualisation and risk-free convention | 252 periods, zero risk-free rate, stated on every report | Every Sharpe depends on it |
+| Annualisation and risk-free convention | Decided: 252 periods, zero risk-free rate (`decisions/0013-annualisation.md`, reconfirmed in 0020) | Every Sharpe depends on it |
 | Hosting provider and region | Not chosen. Use local Docker only. | Data location is a privacy statement |
 
 ## Needed before phase 2 ends
@@ -95,5 +95,5 @@ These belong to the owner. When work depends on one, ask. Do not choose silently
 ## Standing questions
 
 - Solo build, or a contractor for part of it? Every estimate assumes one developer.
-- How much can be spent before revenue? Commercial data alone is about $30,000 a year.
+- How much can be spent before revenue? Commercial data alone is about $30,000 a year. Owner, 26 Nov 2026, reconfirmed 1 Dec: nothing until a cost is unavoidable; take the cheapest tier that works.
 - Is a larger player likely to copy trial counting and gates? The defences are independence, the public report and being engine-agnostic.

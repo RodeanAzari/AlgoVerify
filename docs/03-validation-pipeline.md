@@ -31,7 +31,7 @@ Both modes use the same code for each gate. The mode only decides whether the ru
 
 ## The gates
 
-Pass marks below are the illustrative values used in the designs. **The owner sets the real ones before the first run.** They live in the thresholds config, never in code.
+Pass marks below are the illustrative values used in the designs. The owner's marks for gates 00 to 08 are in `decisions/0010-pass-marks.md`. They live in the thresholds config, never in code.
 
 | # | Gate | What runs | Statistic | Illustrative mark | Stops if |
 |---|---|---|---|---|---|
@@ -102,6 +102,7 @@ gates:
 - The `trial_started` record is written before the run. Cancelled, crashed and errored runs count.
 - Drafts that never run are not trials.
 - A research run counts as one trial. Every combination in a parameter sweep counts as one trial. A rerun with the same code hash, parameters and data snapshot does not count again. Rules are in `12-owner-first.md`.
+- Runs the pipeline makes to test a trial are not trials: gate 04's neighbouring values and gate 05's configuration grid. Each is logged as a `robustness_run` ledger record tied to the trial (`decisions/0017-gate-05-grid.md`, reconfirmed in 0020). A sweep the owner runs to choose parameters is not this: every one of its combinations counts.
 - For trade logs the user declares how many versions they tried. The report labels the count "self-declared" everywhere it appears.
 - The report states that the count covers runs on AlgoVerify only.
 
@@ -112,7 +113,7 @@ Append-only and hash-chained. It stores hashes and metadata, never strategy cont
 | Field | Meaning |
 |---|---|
 | `seq` | Per-workspace sequence number |
-| `kind` | `trial_started`, `gate_result`, `run_finished`, `run_cancelled`, `holdout_read`, `threshold_change`, `report_published`, `content_erased`, `reconciliation_run`, `exploration_run`, `sweep_started`, `notebook_session`, `live_override` |
+| `kind` | `trial_started`, `gate_result`, `run_finished`, `run_cancelled`, `holdout_read`, `threshold_change`, `report_published`, `content_erased`, `reconciliation_run`, `robustness_run`, `exploration_run`, `sweep_started`, `notebook_session`, `live_override` |
 | `strategy_id`, `trial_number`, `run_id` | What the event is about |
 | `payload_hash` | SHA-256 of the canonical JSON payload |
 | `spec_hash`, `code_hash`, `data_snapshot_id`, `thresholds_version`, `engine_version`, `seed` | Reproducibility inputs |

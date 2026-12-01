@@ -154,6 +154,8 @@ Implement from the original papers, not from memory or a blog post, and cite the
 - Purged and embargoed cross-validation: Lopez de Prado, *Advances in Financial Machine Learning* (2018).
 - Multiple-testing thresholds: Harvey, Liu and Zhu (2016).
 
+Gate 06 takes N from the ledger's trial count and V, the variance of Sharpe across trials, from every completed trial of the strategy, never below 1/T (`decisions/0015-trial-history-for-gate-06.md`).
+
 Each has a test that reproduces a worked example from its source. Where the trade-log path lacks an input a formula needs, such as the variance of Sharpe ratios across trials, use a documented conservative assumption and print it on the report.
 
 ## Tests the pipeline must always pass

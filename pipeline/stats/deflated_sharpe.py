@@ -25,8 +25,6 @@ from statistics import NormalDist
 import numpy as np
 from numpy.typing import NDArray
 
-from pipeline.stats.annualisation import sharpe_ratio
-
 _EULER_MASCHERONI = 0.5772156649015329
 _Z = NormalDist()
 
@@ -74,17 +72,3 @@ def skewness_kurtosis(returns: Sequence[float] | NDArray[np.float64]) -> tuple[f
     if m2 == 0.0:
         raise ValueError("returns have no variation; moments are undefined")
     return float(np.mean(d**3)) / m2**1.5, float(np.mean(d**4)) / m2**2
-
-
-def deflated_sharpe(
-    returns: Sequence[float] | NDArray[np.float64], n_trials: int, sharpe_variance: float
-) -> float:
-    """Deflated Sharpe Ratio of the selected trial's per-period returns, eq. (2).
-
-    The probability that its true Sharpe exceeds the expected maximum of ``n_trials``
-    trials with zero true Sharpe.
-    """
-    sharpe = sharpe_ratio(returns)
-    skew, kurt = skewness_kurtosis(returns)
-    benchmark = expected_max_sharpe(n_trials, sharpe_variance)
-    return probabilistic_sharpe(sharpe, benchmark, len(returns), skew, kurt)

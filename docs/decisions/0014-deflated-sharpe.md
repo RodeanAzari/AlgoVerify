@@ -11,5 +11,6 @@ Date: 2026-11-30. Status: accepted (technical). Code: `pipeline/stats/deflated_s
 - Every trial counts as independent. Appendix A.3 shows this overstates N for correlated trials, which raises SR_0, so the error is conservative.
 - The normal distribution comes from the standard library (`statistics.NormalDist`), so no SciPy dependency.
 - Input that makes the statistic undefined raises, so the gate reports `error`.
+- The gate (`pipeline/gates/significance.py`) composes the pieces itself so its details can show every input; there is no single `deflated_sharpe()` function.
 
-**Not decided here.** Where gate 06 gets N and V[{SR_n}] for a strategy, and what to assume when there are too few trials to estimate V (docs/03, "Statistics"). That is the next step and needs the owner.
+**Not decided here.** Where gate 06 gets N and V[{SR_n}] for a strategy, and what to assume when there are too few trials to estimate V (docs/03, "Statistics"). Decided in 0015 (owner, 30 Nov).

@@ -14,9 +14,7 @@ import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from pipeline.stats.annualisation import sharpe_ratio
 from pipeline.stats.deflated_sharpe import (
-    deflated_sharpe,
     expected_max_sharpe,
     probabilistic_sharpe,
     skewness_kurtosis,
@@ -68,16 +66,6 @@ def test_moments_hand_computed() -> None:
     skew, kurt = skewness_kurtosis([1.0, 2.0, 3.0, 10.0])
     assert skew == pytest.approx(45 / 12.5**1.5, rel=1e-12)
     assert kurt == pytest.approx(1394 / 625, rel=1e-12)
-
-
-def test_deflated_sharpe_from_returns_uses_all_parts() -> None:
-    rng = np.random.default_rng(20261130)
-    r = rng.standard_t(5, 750) * 0.01 + 0.0008
-    skew, kurt = skewness_kurtosis(r)
-    expected = probabilistic_sharpe(
-        sharpe_ratio(r), expected_max_sharpe(30, 0.002), len(r), skew, kurt
-    )
-    assert deflated_sharpe(r, 30, 0.002) == pytest.approx(expected, rel=1e-12)
 
 
 @pytest.mark.parametrize(

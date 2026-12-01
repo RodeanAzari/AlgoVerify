@@ -7,7 +7,7 @@ Last updated: 2026-12-01 (session 3).
 
 ## Where we are
 
-**Track A, phase A0 Setup** (`docs/12-owner-first.md`, owner's direction change of 1 Dec).
+**Track A, phase A1 Foundation** (A0 exit test met 1 Dec on synthetic data, decision 0021; owner's A0 tasks still open) (`docs/12-owner-first.md`, owner's direction change of 1 Dec).
 A0 exit test: a sample futures backtest runs from one command. Track B (customer product,
 `docs/08-roadmap.md`) is paused: workspace isolation/RLS already built stays, not extended.
 Decisions 0001-0019 stand (0020). Built so far, by Track A phase:
@@ -134,3 +134,12 @@ every contract and explicit roll rules, futures spec. The items below are A2 and
 - Data: free sources (Yahoo, Stooq) while building; Norgate Platinum just before going public
   (decision 0011). Free data is survivorship-biased: pipeline smoke runs only, never verdicts or
   the audit library. Gate correctness is tested on synthetic data.
+
+## A1 (started 1 Dec)
+
+Plan, each step on synthetic data until the owner picks markets and a vendor: (1) futures
+snapshot format, done (`pipeline/marketdata/futures.py`, decision 0022); (2) synthetic
+multi-contract generator; (3) explicit roll rules giving the contract to trade each session;
+(4) LEAN converter for every contract, rolls tested against LEAN; (5) futures spec and a
+hand-coded textbook strategy with every run logged (A1 exit test). Vendor adapter waits for
+the owner's choice.

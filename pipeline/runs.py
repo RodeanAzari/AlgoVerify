@@ -6,9 +6,11 @@ appends exactly one closing record:
 
 - ``run_finished`` with status ``completed``, the hash of the result (every fill and the
   daily equity series), the mode and the verdict. It is committed in one transaction with
-  a ``gate_results`` row and a ``gate_result`` ledger record for every gate, and a
-  ``trial_sharpes`` row, so a run's results are recorded completely or not at all;
-- ``run_finished`` with status ``error`` if anything raised, and the error is re-raised;
+  a ``robustness_run`` ledger record for every grid run, a ``gate_results`` row and a
+  ``gate_result`` ledger record for every gate, and a ``trial_sharpes`` row, so a run's
+  results are recorded completely or not at all;
+- ``run_finished`` with status ``error`` if anything raised, after a ``robustness_run``
+  record for each grid run that had finished, and the error is re-raised;
 - ``run_cancelled`` if the run was interrupted (``KeyboardInterrupt`` and the like).
 
 A process that dies mid-run leaves ``trial_started`` without a closing record. It still
@@ -82,6 +84,24 @@ class TrialHistory:
 
     n_trials: int
     sharpes: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class GridRun:
+    """One configuration of the gate 05 grid and its backtest. Part of the trial, not a
+    trial (decision 0017)."""
+
+    parameters: dict[str, str]
+    output: RunOutput
+
+
+@dataclass(frozen=True)
+class GateInputs:
+    """What a gate builder gets: the trial's output, its history and its grid runs."""
+
+    output: RunOutput
+    history: TrialHistory
+    grid: tuple[GridRun, ...]
 
 
 @dataclass(frozen=True)
@@ -211,6 +231,17 @@ _INSERT_SHARPE = text(
 )
 
 
+def robustness_payload(run_id: str, index: int, run: GridRun) -> dict[str, JSONValue]:
+    """A ``robustness_run`` payload: hashes only, since parameters are strategy content."""
+    return {
+        "run_id": run_id,
+        "purpose": "gate_05_grid",
+        "index": index,
+        "parameters_hash": payload_hash(dict(run.parameters)),
+        "result_hash": payload_hash(result_payload(run.output)),
+    }
+
+
 def _close(
     db: Engine,
     record: RunRecord,
@@ -219,8 +250,9 @@ def _close(
     clock: Callable[[], datetime],
     gate_results: Sequence[GateResult] = (),
     sharpe: tuple[float | None, int] | None = None,
+    grid: Sequence[GridRun] = (),
 ) -> None:
-    """Append the closing record, after any gate results and trial Sharpe, in one transaction."""
+    """Append grid runs, gate results, trial Sharpe and the closing record in one transaction."""
 
     def entry(kind: EventKind, payload_hash_: str, thresholds_version: str | None) -> LedgerEntry:
         return LedgerEntry(
@@ -236,6 +268,9 @@ def _close(
 
     with db.begin() as conn:
         set_workspace(conn, record.workspace_id)
+        for i, run in enumerate(grid):
+            payload_hash_ = payload_hash(robustness_payload(record.run_id, i, run))
+            append_event(conn, entry(EventKind.ROBUSTNESS_RUN, payload_hash_, None))
         for r in gate_results:
             e = entry(EventKind.GATE_RESULT, payload_hash(gate_payload(record.run_id, r)),
                       r.thresholds_version)  # fmt: skip
@@ -324,15 +359,18 @@ def run_trial(
     clock: Callable[[], datetime],
     thresholds: Thresholds,
     mode: Mode,
-    gates: Callable[[RunOutput, TrialHistory], Sequence[Gate]],
+    gates: Callable[[GateInputs], Sequence[Gate]],
     applies: Callable[[GateId], bool],
     spec_hash: str | None = None,
     backtest: Backtest = run_backtest,
+    grid: Sequence[dict[str, str]] = (),
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
-    ``gates`` builds the gates from the backtest's output and the strategy's trial
-    history (``TrialHistory``); ``applies`` is the spec's
+    ``gates`` builds the gates from ``GateInputs``: the backtest's output, the strategy's
+    trial history and the grid runs. ``grid`` is gate 05's parameter sets
+    (``pipeline.gates.grid``), each backtested on the same data after the trial's own
+    run. ``applies`` is the spec's
     declaration of which gates apply. The thresholds version is fixed when the trial
     starts and recorded with it, so the run keeps the version it started with.
 
@@ -382,6 +420,7 @@ def run_trial(
             ),
         )
 
+    grid_runs: list[GridRun] = []
     try:
         write_lean_data(snapshot, work / "lean")
         output = backtest(
@@ -390,19 +429,29 @@ def run_trial(
             parameters=record.parameters,
             work=work / "run",
         )
+        for i, params in enumerate(grid):
+            grid_output = backtest(
+                lean_data=work / "lean/equity/usa",
+                algorithm=algorithm,
+                parameters=dict(params),
+                work=work / "grid" / str(i),
+            )
+            grid_runs.append(GridRun(dict(params), grid_output))
         sharpe = trial_sharpe(output)
         with db.begin() as conn:
             set_workspace(conn, workspace_id)
             prior = _prior_sharpes(conn, record)
         own = [] if sharpe[0] is None else [sharpe[0]]
         history = TrialHistory(record.trial_number, tuple(prior + own))
-        verdict = run_gates(gates(output, history), thresholds, mode=mode, applies=applies)
+        inputs = GateInputs(output, history, tuple(grid_runs))
+        verdict = run_gates(gates(inputs), thresholds, mode=mode, applies=applies)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,
-               {"status": "error", "error": _describe(exc)}, clock)  # fmt: skip
+               {"status": "error", "error": _describe(exc)}, clock, grid=grid_runs)  # fmt: skip
         raise
     except BaseException:
-        _close(db, record, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock)
+        _close(db, record, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock,
+               grid=grid_runs)  # fmt: skip
         raise
 
     result_hash = payload_hash(result_payload(output))
@@ -412,5 +461,5 @@ def run_trial(
         "mode": mode.value,
         "first_failed": verdict.first_failed,
     }
-    _close(db, record, EventKind.RUN_FINISHED, finished, clock, verdict.results, sharpe)
+    _close(db, record, EventKind.RUN_FINISHED, finished, clock, verdict.results, sharpe, grid_runs)
     return TrialResult(record, output, result_hash, verdict)

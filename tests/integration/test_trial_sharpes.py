@@ -24,7 +24,7 @@ from pipeline.gates.runner import Gate, Mode
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.store import set_workspace
 from pipeline.marketdata.synthetic import SyntheticParams, build_snapshot
-from pipeline.runs import TrialHistory, TrialResult, run_trial, trial_sharpe
+from pipeline.runs import GateInputs, TrialHistory, TrialResult, run_trial, trial_sharpe
 from pipeline.stats.annualisation import sharpe_ratio
 from tests.integration.conftest import Databases
 
@@ -66,14 +66,14 @@ class _Recorder:
     def __init__(self) -> None:
         self.seen: list[TrialHistory] = []
 
-    def __call__(self, output: RunOutput, history: TrialHistory) -> list[Gate]:
-        self.seen.append(history)
+    def __call__(self, inputs: GateInputs) -> list[Gate]:
+        self.seen.append(inputs.history)
         return []
 
 
 def _run(
     dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path,
-    output: RunOutput | Exception, gates: Callable[[RunOutput, TrialHistory], list[Gate]],
+    output: RunOutput | Exception, gates: Callable[[GateInputs], list[Gate]],
     strategy_id: str = "s",
 ) -> TrialResult:  # fmt: skip
     ticks = itertools.count()

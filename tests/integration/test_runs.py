@@ -30,8 +30,8 @@ from pipeline.ledger.store import load_chain, set_workspace
 from pipeline.marketdata.synthetic import SyntheticParams, build_snapshot
 from pipeline.runs import (
     Backtest,
+    GateInputs,
     RunRecord,
-    TrialHistory,
     TrialResult,
     load_run,
     record_payload,
@@ -92,7 +92,7 @@ def _run(
     work: Path,
     backtest: Backtest,
     strategy_id: str = "strategy-a",
-    gates: Callable[[RunOutput, TrialHistory], list[Gate]] = lambda _output, _history: [],
+    gates: Callable[[GateInputs], list[Gate]] = lambda _inputs: [],
     mode: Mode = Mode.STANDARD,
 ) -> TrialResult:
     return run_trial(

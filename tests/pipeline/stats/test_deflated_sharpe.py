@@ -1,0 +1,149 @@
+"""Deflated Sharpe against the worked example in Bailey and Lopez de Prado (2014), pp. 9-10.
+
+Why it matters: gate 06 passes a strategy only if its Deflated Sharpe clears 0.95. The
+paper's example is the one independent check that the threshold SR_0 (eq. 1) and the
+non-normality correction (eq. 2) are both right. Its inputs are annualised with 250
+observations a year (the paper's choice, used here only to reproduce its numbers).
+Printed values are to four decimals, so the tolerance is half the last digit.
+"""
+
+import math
+
+import numpy as np
+import pytest
+from hypothesis import assume, given
+from hypothesis import strategies as st
+
+from pipeline.stats.annualisation import sharpe_ratio
+from pipeline.stats.deflated_sharpe import (
+    deflated_sharpe,
+    expected_max_sharpe,
+    probabilistic_sharpe,
+    skewness_kurtosis,
+)
+
+PAPER_DAYS = 250
+PAPER_SHARPE = 2.5 / math.sqrt(PAPER_DAYS)  # annualised 2.5, non-annualised
+PAPER_VARIANCE = 0.5 / PAPER_DAYS  # V[{SR_n}] = 1/2 annualised
+PAPER_T = 1250
+PRINTED = 5e-5
+
+
+def _paper_dsr(n_trials: int, skew: float, kurt: float) -> float:
+    sr0 = expected_max_sharpe(n_trials, PAPER_VARIANCE)
+    return probabilistic_sharpe(PAPER_SHARPE, sr0, PAPER_T, skew, kurt)
+
+
+def test_paper_expected_max_sharpe() -> None:
+    assert expected_max_sharpe(100, PAPER_VARIANCE) == pytest.approx(0.1132, abs=PRINTED)
+
+
+def test_paper_deflated_sharpe_100_trials() -> None:
+    assert _paper_dsr(100, -3.0, 10.0) == pytest.approx(0.9004, abs=PRINTED)
+
+
+def test_paper_deflated_sharpe_46_trials() -> None:
+    assert _paper_dsr(46, -3.0, 10.0) == pytest.approx(0.9505, abs=PRINTED)
+
+
+def test_paper_deflated_sharpe_normal_returns_88_trials() -> None:
+    assert _paper_dsr(88, 0.0, 3.0) == pytest.approx(0.9505, abs=PRINTED)
+
+
+def test_one_trial_threshold_is_zero() -> None:
+    # Expected maximum of a single draw is its mean; eq. (1) is undefined at N = 1.
+    assert expected_max_sharpe(1, PAPER_VARIANCE) == 0.0
+
+
+def test_no_variance_across_trials_threshold_is_zero() -> None:
+    assert expected_max_sharpe(500, 0.0) == 0.0
+
+
+def test_psr_at_its_own_benchmark_is_one_half() -> None:
+    assert probabilistic_sharpe(0.1, 0.1, 1000, -1.0, 6.0) == pytest.approx(0.5)
+
+
+def test_moments_hand_computed() -> None:
+    # [1, 2, 3, 10]: mean 4, m2 = 25/2, m3 = 45, m4 = 697/2 (exact fractions).
+    skew, kurt = skewness_kurtosis([1.0, 2.0, 3.0, 10.0])
+    assert skew == pytest.approx(45 / 12.5**1.5, rel=1e-12)
+    assert kurt == pytest.approx(1394 / 625, rel=1e-12)
+
+
+def test_deflated_sharpe_from_returns_uses_all_parts() -> None:
+    rng = np.random.default_rng(20261130)
+    r = rng.standard_t(5, 750) * 0.01 + 0.0008
+    skew, kurt = skewness_kurtosis(r)
+    expected = probabilistic_sharpe(
+        sharpe_ratio(r), expected_max_sharpe(30, 0.002), len(r), skew, kurt
+    )
+    assert deflated_sharpe(r, 30, 0.002) == pytest.approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("n_trials", "variance"),
+    [(0, 0.001), (-3, 0.001), (10, -0.001), (10, float("nan")), (10, float("inf"))],
+)
+def test_bad_threshold_inputs_raise(n_trials: int, variance: float) -> None:
+    with pytest.raises(ValueError):
+        expected_max_sharpe(n_trials, variance)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        (0.1, 0.0, 1, 0.0, 3.0),
+        (float("nan"), 0.0, 100, 0.0, 3.0),
+        (0.1, 0.0, 100, float("inf"), 3.0),
+        (2.0, 0.0, 100, 2.0, 1.0),  # impossible moments: spread 1 - 4 + 0 < 0
+        (1.0, 0.0, 100, 2.0, 5.0),  # two-point distribution: spread 1 - 2 + 1 = 0
+    ],
+    ids=["one-return", "nan-sharpe", "inf-skew", "impossible-moments", "zero-spread"],
+)
+def test_bad_psr_inputs_raise(args: tuple[float, float, int, float, float]) -> None:
+    with pytest.raises(ValueError, match="PSR"):
+        probabilistic_sharpe(*args)
+
+
+@pytest.mark.parametrize(
+    "returns", [[0.01], [0.01, 0.01, 0.01], [0.01, float("nan"), 0.0]], ids=["one", "flat", "nan"]
+)
+def test_bad_moment_inputs_raise(returns: list[float]) -> None:
+    with pytest.raises(ValueError):
+        skewness_kurtosis(returns)
+
+
+_sharpe = st.floats(min_value=-0.3, max_value=0.3)
+_variance = st.floats(min_value=1e-6, max_value=0.05)
+_trials = st.integers(min_value=1, max_value=100_000)
+
+
+@given(_sharpe, _variance, _trials, _trials)
+def test_more_trials_never_raise_dsr(sr: float, v: float, a: int, b: int) -> None:
+    # docs/07: the Deflated Sharpe does not rise when the trial count rises.
+    lo, hi = sorted((a, b))
+    dsr = [probabilistic_sharpe(sr, expected_max_sharpe(n, v), 500, -0.5, 5.0) for n in (lo, hi)]
+    assert dsr[1] <= dsr[0]
+
+
+@given(_sharpe, _variance, _variance, st.integers(min_value=2, max_value=100_000))
+def test_more_variance_never_raises_dsr(sr: float, v1: float, v2: float, n: int) -> None:
+    lo, hi = sorted((v1, v2))
+    dsr = [probabilistic_sharpe(sr, expected_max_sharpe(n, v), 500, -0.5, 5.0) for v in (lo, hi)]
+    assert dsr[1] <= dsr[0]
+
+
+@given(_sharpe, _sharpe, st.integers(min_value=2, max_value=5000))
+def test_higher_sharpe_never_lowers_psr_normal(s1: float, s2: float, t: int) -> None:
+    lo, hi = sorted((s1, s2))
+    assert probabilistic_sharpe(hi, 0.0, t, 0.0, 3.0) >= probabilistic_sharpe(lo, 0.0, t, 0.0, 3.0)
+
+
+@given(st.lists(st.floats(min_value=-0.5, max_value=0.5), min_size=3, max_size=200))
+def test_sample_moments_always_give_a_defined_psr(r: list[float]) -> None:
+    # Any sample has kurtosis >= 1 + skewness^2, so the PSR denominator stays positive.
+    assume(float(np.std(r)) > 1e-6)
+    skew, kurt = skewness_kurtosis(r)
+    assert kurt >= 1 + skew**2 - 1e-9
+    for sr in (-0.5, 0.0, 0.5):
+        assert 0.0 <= probabilistic_sharpe(sr, 0.0, len(r), skew, kurt) <= 1.0

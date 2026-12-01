@@ -27,12 +27,6 @@ The old phase 1/2 notes below are kept for reference.
 | Data adapters (as-traded vs adjusted, delisted, point-in-time membership, snapshots) | Snapshot format, adjustment, synthetic generator (`pipeline/marketdata/`) and LEAN converter (`engine/lean_data.py`) done (decisions 0004, 0006, 0007). Vendor adapter waits for phase 2. |
 | Reproducibility record on every run; every run logged | Done, `pipeline/runs.py` `run_trial`, `runs` table (migration 0002, decision 0008). LEAN rerun from the stored record gives the same result hash. |
 
-## Commits so far
-
-- `c4f5880` ledger canonical JSON, hash chain, chain check; uv, ruff, mypy, pytest, CI, pre-commit.
-- `e33fc90` spec schema v1 with provenance labels and stable `spec_hash`.
-- `207dc94` owner's design refresh of 18 Nov (tokens, all pages, docs/05).
-
 ## Environment notes
 
 - Python 3.12 via `uv`. Venv at `.venv`. Run tools as `uv run ...` or `.venv/bin/...`;

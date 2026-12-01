@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-11-30.
+Last updated: 2026-12-01.
 
 ## Where we are
 
@@ -77,7 +77,15 @@ V = sample variance of trial Sharpes, floor 1/T (owner, decision 0015). Tested: 
 zero-skill trials fails at the 0.95 mark on every seed tried. Not built: gate 06's permutation
 test (docs/03 table), and nothing in production builds the gate list yet.
 
-3. Gates for the exit gate first: 02 (random entries), 05 (PBO), then 06's permutation test,
+Gate 05 measure: `pipeline/gates/overfitting.py` (`gate_05`), PBO by CSCV in
+`pipeline/stats/overfitting.py` (decision 0016). The configurations are a grid from the declared
+ranges (`pipeline/gates/grid.py`, ~50 runs), run inside `run_trial` (`grid=`); grid runs are
+`robustness_run` ledger records, not trials (decision 0017, migration 0005). S = 16, oldest days
+dropped. Gate builders now take `GateInputs`. Known: PBO alone passes no-edge configurations at
+the 0.3 mark ~7-13% of the time (decision 0016); gate 06 still rejects them. PBO takes 2-8 s per
+gate; gate 05 tests add ~20 s to `make test`. Not built: walk-forward and purged CV (docs/03 05).
+
+3. Gates for the exit gate first: 02 (random entries), then 06's permutation test,
    each from its paper with a worked-example test (docs/03 "Statistics"). Then 00, 03, 04, 07, 08.
    Gate 01's second independent build waits for the AI layer (phase 4); decide how it
    applies to hand-written strategies when it comes up.

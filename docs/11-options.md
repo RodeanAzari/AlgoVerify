@@ -1,5 +1,8 @@
 # Options
 
+In the owner-first build this is phase A6 of `12-owner-first.md`, on personal-use data.
+
+
 By the end of phase 6 the engine tests options strategies with the same rigour as stock strategies: put selling, covered calls and the wheel, credit spreads and iron condors, earnings straddles, calendars, and same-day index options.
 
 Options do not get a separate pipeline. They get the same twelve gates with options-specific data, simulator settings and statistics. Read `03-validation-pipeline.md` first; this file lists only what differs.

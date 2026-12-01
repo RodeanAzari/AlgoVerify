@@ -53,6 +53,13 @@ Phase 5. A customer's coding agent can submit a strategy and read results.
 - **Webhooks (phase 6).** This is the one exception to "never fetch a URL supplied by a user", and it needs every safeguard: HTTPS only; resolve the host and refuse private, loopback and link-local addresses; no redirects; a short timeout; sent from a worker with no access to internal services; payload signed with a per-workspace secret and holding ids and state only.
 - **Customer model keys.** Not built unless the owner decides so. If built, a key is stored like a broker credential: in the secrets store, never returned, never logged, deleted on disconnect.
 
+## Track A, the local build
+
+- The viewer and API bind to localhost only. There is no sign-in, so they must never be exposed to a network.
+- Broker and data-vendor credentials live in a local secrets store, outside the repo. They are never logged.
+- `live/` can place orders. Nothing in `api/`, `pipeline/` or `ai/` may import it, and a test enforces that.
+- Risk limits and the kill switch in `12-owner-first.md` are checked in code before every order, not left to the strategy.
+
 ## Authorisation and tenant isolation
 
 - Every tenant table has `workspace_id` and a Postgres row-level security policy. The API sets the workspace on the connection for each request.
@@ -82,9 +89,7 @@ Phase 5. A customer's coding agent can submit a strategy and read results.
 
 - Secrets come from the environment or a secrets manager. None in the repo, in images, in logs or in the browser bundle.
 - Separate credentials per service, with the least privilege that works. Only `holdout-runner` holds the holdout bucket credential. Only `worker` can start sandboxes.
-- The application database role cannot UPDATE or DELETE the ledger table and cannot alter schema. Migrations run under a different role (`algoverify_owner`; the app role is `algoverify_app`). Triggers refuse ledger changes even for the owner. See `decisions/0003-ledger-table.md`.
-- The ledger anchor bucket uses object lock in compliance mode. Its writer holds put-only access and the checker read-only access, separate from database credentials. See `decisions/0005-ledger-anchors.md`.
-- Row-level security is forced on tenant tables and reads `app.workspace_id`, set per transaction. Unset means no rows.
+- The application database role cannot UPDATE or DELETE the ledger table and cannot alter schema. Migrations run under a different role.
 - Rotate on a schedule and on any suspicion. A secret scan runs in pre-commit and in CI.
 
 ## Encryption

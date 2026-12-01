@@ -39,14 +39,14 @@ Every tenant table carries `workspace_id` and has a row-level security policy.
 | `strategies` | A named family of trials | The unit the trial count and holdout belong to. |
 | `specs` | Structured strategy definitions, versioned | Content in object storage; the row holds a hash and a pointer. |
 | `trials` | One attempt: spec version, parameters, source | Created only together with a `trial_started` ledger record. |
-| `runs` | Execution of a trial: the eight reproducibility inputs | Reproducible from its recorded inputs. Status comes from the ledger. Holds parameters too while one trial is one run (`decisions/0008-run-logging.md`). |
-| `gate_results` | One row per gate per run: value, mark, result, details | Result is `pass`, `fail`, `error`, `reported`, `not_run` or `not_applicable`. Written with the `gate_result` ledger records and `run_finished`, all or nothing (`decisions/0012-gate-results.md`). |
-| `trial_sharpes` | Per-period Sharpe and return count of every completed run | Null Sharpe when undefined. Feeds gate 06's variance across trials, rejected trials included. Written with `run_finished`, all or nothing (`decisions/0015-trial-history-for-gate-06.md`). |
+| `runs` | Execution of a trial: status, seed, snapshot, versions | Reproducible from its recorded inputs. |
+| `gate_results` | One row per gate per run: value, mark, result, details | Result is `pass`, `fail`, `error`, `reported` or `not_run`. |
 | `ledger` | Append-only, hash-chained event log | Insert and select only. See `03-validation-pipeline.md`. |
 | `thresholds` | Published threshold versions | Immutable once published. |
 | `data_snapshots` | Which data, as of when, with what adjustments | A run pins one snapshot. |
 | `reports` | Public verified reports: frozen snapshot plus forward record | The publisher cannot edit the numbers. |
 | `monitors`, `monitor_observations` | Live monitoring and its readings | Broker credentials live in a secrets store, not here. |
+| `sweeps` | A declared parameter grid, its combination count and the full result surface | Every cell is a trial. The best cell is never stored as a recommendation. |
 | `reconciliations` | A rerun of an unchanged build over live dates, with the trade-by-trade comparison against broker fills | Not a trial. Refused if the code hash differs from the monitored run. |
 | `uploads` | Trade logs and papers | Scanned and parsed in the worker. |
 
@@ -61,11 +61,11 @@ Every tenant table carries `workspace_id` and has a row-level security policy.
 
 ## Reproducibility
 
-Every run records: spec hash, code hash, parameters, random seed, data snapshot ID, engine version, pipeline version and thresholds version. Re-running with the same eight values must reproduce every gate value within the documented tolerance. Add a test that does this for a fixed strategy. The record is a `runs` row inserted with the `trial_started` ledger record, whose payload hash covers it (`decisions/0008-run-logging.md`).
+Every run records: spec hash, code hash, parameters, random seed, data snapshot ID, engine version, pipeline version and thresholds version. Re-running with the same eight values must reproduce every gate value within the documented tolerance. Add a test that does this for a fixed strategy.
 
 ## Engines
 
-- **Primary:** LEAN in Docker, driven by a generated project folder and a config file. Image pinned by digest, data format, sandbox flags and the known-answer test are in `decisions/0007-lean-engine-and-exit-gate.md`.
+- **Primary:** LEAN in Docker, driven by a generated project folder and a config file.
 - **Second engine (gate 10):** independent of LEAN's fill and calendar logic. Which one is an open decision. It only needs to cover daily US equities at first.
 - Headline statistics are never taken from an engine's own report. The pipeline recomputes them from the equity curve and trade list.
 
@@ -74,7 +74,6 @@ Every run records: spec hash, code hash, parameters, random seed, data snapshot 
 - Phase 1 and 2 use the owner's personal-use data for the owner's own research.
 - No customer may see output derived from vendor data until a commercial licence covers it (phase 5). The trade-log path is exempt because it uses only the customer's data.
 - Keep as-traded and adjusted prices separately. Signals computed on split-adjusted prices see the future.
-- Snapshots store as-traded prices and corporate actions only; adjusted prices are derived on demand. The format, for synthetic and vendor data alike, is in `decisions/0006-data-snapshot-format.md`.
 - The universe includes delisted names, with point-in-time index membership.
 - The holdout slice is cut by date, stored in a separate bucket, and never downloaded to a developer machine.
 

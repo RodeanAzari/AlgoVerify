@@ -1,0 +1,94 @@
+# Owner-first build (Track A)
+
+Decided on 1 December 2026. AlgoVerify is built for the owner's own trading first, as a local, single-user engine. The product for customers (Track B, `08-roadmap.md`) starts only when the owner says so. No commercial data licence, lawyer, hosting or billing is bought before then.
+
+The owner trades futures, options and intraday. Track A is ordered for that.
+
+## What Track A is
+
+- One user, one machine. Everything runs in Docker on the owner's computer. The local web viewer binds to localhost only and has no sign-in.
+- The same pipeline, ledger, thresholds and holdout lock as the product. Nothing in `03-validation-pipeline.md` is relaxed for the owner.
+- Three things the product does not have yet: research mode, a counted optimiser, and paper and live trading through the owner's own broker account.
+- Cheap personal-use data. Results made on it are for the owner only and are never shown to anyone else.
+
+## What waits for Track B
+
+Accounts, workspaces and row-level security; billing; the public pages; the trade-log upload flow for strangers; per-customer sandbox isolation; commercial data; legal review; verified public reports; the agent connection. Write Track A code so these can be added without a rewrite: keep `workspace_id` on every table with a single local workspace, and keep customer-facing code paths out of the pipeline.
+
+## Phases
+
+Effort is a rough estimate for one developer. Build only the current phase, named in `CLAUDE.md`.
+
+| Phase | What is built | Rough effort | Exit test |
+|---|---|---|---|
+| A0 Setup | IBKR paper account, data subscriptions, LEAN running in Docker | 1 to 2 weeks | A sample futures backtest runs from one command |
+| A1 Foundation | Futures intraday data adapter with every individual contract and explicit roll rules; spec format; ledger; reproducibility record | 4 to 6 weeks | A hand-coded textbook futures strategy behaves as expected, every run logged |
+| A2 Pipeline, research mode, viewer | Gates 00 to 08; research mode; counted optimiser; local results viewer | 9 to 13 weeks | Random-entry and deliberately overfit strategies are rejected every time, including ones found by the optimiser |
+| A3 Holdout and portfolio | Gate 09 with the holdout lock; portfolio view | 3 to 5 weeks | A second read of the holdout is refused; two strategies show combined drawdown and correlation |
+| A4 Paper and live trading | Paper trading on IBKR, then live; monitoring and reconciliation (gate 11) | 4 to 6 weeks | Thirty days of paper trading reconcile with a rerun over the same dates |
+| A5 AI layer | Plain English, a paper or Pine Script to an approved spec and a checked build | 7 to 10 weeks | AI builds of the owner's hand-coded strategies give matching trade lists |
+| A6 Options | Steps 6a, 6b and 6c in `11-options.md` | 8 to 12 weeks for 6a | 6a reproduces Cboe's PutWrite and BuyWrite indices from raw data |
+
+The owner can test futures ideas properly at the end of A2, roughly 14 to 21 weeks in. A5 and A6 can be swapped. Gate 10, the second engine, moves to Track B unless the owner asks for it earlier.
+
+## Research mode
+
+A place to try an idea quickly. It replaces "no sandbox" with "nothing uncounted".
+
+- A research run is a backtest with realistic costs and its statistics. It does not run the gates.
+- It sees development data only. The holdout window is not mounted and cannot be requested.
+- Every research run writes `exploration_run` to the ledger before it starts and counts as one trial for its strategy.
+- A rerun with the same code hash, parameters and data snapshot is not a new trial. Any change to rules or parameters is.
+- The viewer shows the running trial count and the Sharpe that gate 06 will now require, on every screen.
+- Notebooks use LEAN's research environment on development data. A notebook session cannot be counted run by run, so each session writes `notebook_session` to the ledger and reports state that notebook access was used.
+
+## Counted optimiser
+
+A parameter sweep that reports the whole surface and pays for its own search.
+
+- The parameter ranges are declared in the spec before the sweep runs. The ledger records `sweep_started` with the number of combinations.
+- Every combination counts as a trial. Before the sweep starts, show how many trials it adds and the Sharpe gate 06 will require afterwards.
+- The output is the full surface as a heatmap, never only the best cell.
+- The suggested setting is the centre of the widest stable region, chosen by the average of each cell and its neighbours. The single best cell is never suggested.
+- The owner picks the setting. The choice is recorded and then goes through the gates like any other trial.
+- The spread of Sharpe ratios across the sweep feeds the Deflated Sharpe calculation at gate 06, in place of an assumed value.
+
+## Results viewer
+
+Local web pages built from the reference designs: the audit report, the strategies list and the ledger. Research runs add an equity curve, a drawdown chart, the trade list, and a per-trade chart of entry and exit on the price bars.
+
+## Portfolio view
+
+- Correlation of daily returns between every pair of strategies, on overlapping dates only.
+- Combined equity and drawdown at stated weights, with the bootstrapped drawdown range from gate 08 applied to the combination.
+- Margin used together, for futures and options.
+- A new strategy's report shows what it adds to the existing set: the change in combined Sharpe and drawdown. Reported, no pass mark.
+
+## Paper and live trading
+
+Owner only. This code is never part of the customer product.
+
+- It lives in its own module, `live/`, which nothing in `api/` or `pipeline/` imports.
+- Broker: the owner's IBKR account, through LEAN's open-source Interactive Brokers plugin. API access needs an IBKR Pro account. The local connection asks for re-authentication every Sunday; a missed one stops trading, so alert on it.
+- Order: paper first. A strategy goes live only after it has passed gates 00 to 09 and completed the paper period in config (default 30 trading days) with reconciliation inside tolerance. An override by the owner is allowed and is written to the ledger.
+- Risk limits are config, checked before every order: maximum position per instrument, maximum daily loss, maximum open orders. A breach flattens and stops the strategy.
+- A kill switch stops all strategies with one command and is tested in paper before any live run.
+- Broker credentials stay in the local secrets store. They are never logged.
+- Gate 11 monitoring and reconciliation run on the live fills from day one.
+
+## Data, kept cheap
+
+Personal-use subscriptions. Prices were read on 1 December 2026 and should be checked before buying.
+
+| Need | Cheapest reasonable source | Cost found | Limits |
+|---|---|---|---|
+| Futures history, intraday | Databento pay-as-you-go historical, or a one-time FirstRate Data bundle of 1-minute bars back to 2008 | Not confirmed; neither page showed a price for this | Databento ended usage-based pricing for live CME data in April 2025; historical stays pay-as-you-go |
+| Options history | ThetaData Options Value, or Standard | $40 a month for 6 years at 1-minute; $80 for 10 years at tick level; $160 for 14 years | Six or ten years does not reach 2008. Reports must flag missing crash coverage |
+| Live and paper prices | Market data subscriptions on the owner's IBKR account | Depends on the exchanges chosen | Without a subscription, local trading can run on delayed data only |
+| Daily US stocks | Norgate, only if stock strategies are wanted | Not needed at the start | |
+
+IBKR is not a source of backtest history. Its API does not return expired options at all, and returns expired futures for only two years after expiry.
+
+## Open choices for Track A
+
+Recorded in `10-open-decisions.md`: whether to pay for a QuantConnect organisation tier so the LEAN CLI can be used, or run the open-source engine directly; which futures markets first; which options data tier; the paper period and the risk limits.

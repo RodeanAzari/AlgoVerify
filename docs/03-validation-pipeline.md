@@ -31,7 +31,7 @@ Both modes use the same code for each gate. The mode only decides whether the ru
 
 ## The gates
 
-Pass marks below are the illustrative values used in the designs. The owner's marks for gates 00 to 08 are in `decisions/0010-pass-marks.md`. They live in the thresholds config, never in code.
+Pass marks below are the illustrative values used in the designs. **The owner sets the real ones before the first run.** They live in the thresholds config, never in code.
 
 | # | Gate | What runs | Statistic | Illustrative mark | Stops if |
 |---|---|---|---|---|---|
@@ -81,25 +81,15 @@ Rules for the prop-firm simulation:
 
 ## Thresholds config
 
-One JSON file per version in `pipeline/gates/thresholds/` (`decisions/0009-gate-runner-and-thresholds.md`). Marks are decimal strings, never JSON numbers.
-
-```json
-{
-  "version": 3,
-  "published": true,
-  "published_at": "2027-01-15",
-  "note": "...",
-  "gates": {
-    "00": {"statistic": "independent_trades", "op": ">=", "mark": "300"},
-    "03": {"statistic": "sharpe_at_2x_cost", "op": ">", "mark": "0"},
-    "06": {"statistic": "deflated_sharpe", "op": ">=", "mark": "0.95"},
-    "08": {"statistic": "drawdown_p05_p95", "op": "report"}
-  }
-}
+```yaml
+version: 3
+published_at: 2027-01-15
+gates:
+  "00": {statistic: independent_trades, op: ">=", mark: 300}
+  "03": {statistic: sharpe_at_2x_cost, op: ">", mark: 0}
+  "06": {statistic: deflated_sharpe, op: ">=", mark: 0.95}
+  "08": {statistic: drawdown_p05_p95, op: report}
 ```
-
-- Version 1 holds the illustrative marks above. Version 2 holds the owner's marks (`decisions/0010-pass-marks.md`). Both are unpublished until publishing and its ledger event are built; a run on an unpublished version records `thresholds_version` as, for example, `2-draft`.
-- A gate only measures its statistic. The runner compares it with the mark (`pipeline/gates/runner.py`).
 
 - Published versions are immutable. A change creates a new version and a `threshold_change` ledger event.
 - A gate returns a structured result: `value`, `mark`, `op`, `result`, `details`, `thresholds_version`.
@@ -108,11 +98,10 @@ One JSON file per version in `pipeline/gates/thresholds/` (`decisions/0009-gate-
 ## Trial accounting
 
 - A trial is any spec, variant or parameter set that is run. Changing one parameter is a new trial.
-- Runs the pipeline makes to test a trial are not trials: gate 04's neighbouring values and gate 05's configuration grid. Each is logged as a `robustness_run` ledger record tied to the trial that ordered it (`decisions/0017-gate-05-grid.md`). A user who submits a different parameter set starts a new trial.
 - The count belongs to the strategy (the family). The workspace total is also shown.
 - The `trial_started` record is written before the run. Cancelled, crashed and errored runs count.
 - Drafts that never run are not trials.
-- Every run is a trial, including a rerun of identical inputs. The trial number is the strategy's `trial_started` count plus one, assigned under the workspace's ledger lock. Each run ends with one `run_finished` (completed or error) or `run_cancelled`; a run with no closing record crashed, and still counts. See `decisions/0008-run-logging.md`.
+- A research run counts as one trial. Every combination in a parameter sweep counts as one trial. A rerun with the same code hash, parameters and data snapshot does not count again. Rules are in `12-owner-first.md`.
 - For trade logs the user declares how many versions they tried. The report labels the count "self-declared" everywhere it appears.
 - The report states that the count covers runs on AlgoVerify only.
 
@@ -123,7 +112,7 @@ Append-only and hash-chained. It stores hashes and metadata, never strategy cont
 | Field | Meaning |
 |---|---|
 | `seq` | Per-workspace sequence number |
-| `kind` | `trial_started`, `gate_result`, `run_finished`, `run_cancelled`, `holdout_read`, `threshold_change`, `report_published`, `content_erased`, `reconciliation_run`, `robustness_run` |
+| `kind` | `trial_started`, `gate_result`, `run_finished`, `run_cancelled`, `holdout_read`, `threshold_change`, `report_published`, `content_erased`, `reconciliation_run`, `exploration_run`, `sweep_started`, `notebook_session`, `live_override` |
 | `strategy_id`, `trial_number`, `run_id` | What the event is about |
 | `payload_hash` | SHA-256 of the canonical JSON payload |
 | `spec_hash`, `code_hash`, `data_snapshot_id`, `thresholds_version`, `engine_version`, `seed` | Reproducibility inputs |
@@ -131,12 +120,9 @@ Append-only and hash-chained. It stores hashes and metadata, never strategy cont
 | `prev_hash` | Hash of the previous record in this workspace |
 | `hash` | SHA-256 of `prev_hash` plus the canonical record |
 
-- The application database role has INSERT and SELECT on this table and nothing else. Triggers also refuse UPDATE, DELETE and TRUNCATE for every role, and forced row-level security limits each transaction to one workspace. See `decisions/0003-ledger-table.md`.
-- A record exists once its transaction commits. The `trial_started` record is committed before the run starts.
+- The application database role has INSERT and SELECT on this table and nothing else.
 - A scheduled job re-computes the chain and alerts on any mismatch. The "Check the chain" button runs the same code.
 - Canonical JSON means sorted keys, no insignificant whitespace, UTF-8. Write it once and test it with fixed vectors.
-- Floats are refused in canonical JSON; non-integer numbers are hashed as decimal strings. The exact hash formula and genesis value are in `decisions/0001-ledger-hash-format.md`.
-- A hash chain cannot detect a consistent rewrite of its newest record. Every 5 minutes, each workspace's head (`seq`, `hash`) is copied to an object-lock bucket in compliance mode, and the chain check also requires every stored copy to match the chain. See `decisions/0005-ledger-anchors.md`.
 - Deleting a strategy erases its content and writes `content_erased`. The trial count and hashes remain.
 
 ## The holdout lock
@@ -154,10 +140,6 @@ Implement from the original papers, not from memory or a blog post, and cite the
 - Probability of backtest overfitting and combinatorially symmetric cross-validation: Bailey, Borwein, Lopez de Prado and Zhu (2017).
 - Purged and embargoed cross-validation: Lopez de Prado, *Advances in Financial Machine Learning* (2018).
 - Multiple-testing thresholds: Harvey, Liu and Zhu (2016).
-
-Gate 02 compares the strategy's total net P&L with 10,000 draws that move each trade's entry date at random, keeping its symbol, direction, value and holding period; trades are repriced from the snapshot (`decisions/0019-gate-02-random-entries.md`).
-
-Gate 06 takes N from the ledger's trial count and V, the variance of Sharpe across trials, from every completed trial of the strategy, never below 1/T (`decisions/0015-trial-history-for-gate-06.md`).
 
 Each has a test that reproduces a worked example from its source. Where the trade-log path lacks an input a formula needs, such as the variance of Sharpe ratios across trials, use a documented conservative assumption and print it on the report.
 

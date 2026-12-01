@@ -2,12 +2,27 @@
 
 These belong to the owner. When work depends on one, ask. Do not choose silently. When one is settled, move it to `docs/decisions/` with the date and the reason.
 
+## Needed for Track A, the owner-first build
+
+| Decision | Default until decided | Why it matters |
+|---|---|---|
+| LEAN CLI on a paid QuantConnect tier, or the open-source engine run directly | Run the engine directly | The CLI needs a paid organisation tier; the engine and the IBKR plugin are open source |
+| Futures markets first | Not chosen. Start with the two or three the owner trades most. | Sets the first data purchase and the roll rules |
+| Futures history source | Not chosen: Databento pay-as-you-go or a one-time FirstRate bundle | Price not confirmed for either |
+| Options data tier | ThetaData Standard, $80 a month, when phase A6 starts | Ten years of history misses 2008 |
+| Paper period before live | 30 trading days | Sets how soon real money is at risk |
+| Risk limits for live trading | Not set. No live trading until they are. | Checked before every order |
+| Build the second engine (gate 10) in Track A? | No | Large effort for one user |
+| Offer research mode and the optimiser to customers later? | Undecided | Helps retention; must stay counted |
+
 ## Needed before or during phase 1
 
 | Decision | Default until decided | Why it matters |
 |---|---|---|
-| Pass marks for gates 09 and 10 | Gates 00 to 08 decided (`decisions/0010-pass-marks.md`) | They must be fixed before those gates run |
+| Pass marks for gates 00 to 10 | The illustrative values in `03-validation-pipeline.md`, flagged as unpublished | They must be fixed before the first real run |
+| Data vendor for the owner's research | Norgate daily US equities, personal use | Sets the data adapter |
 | Holdout window length | The most recent three years | Longer is safer and leaves less history to test on |
+| Annualisation and risk-free convention | 252 periods, zero risk-free rate, stated on every report | Every Sharpe depends on it |
 | Hosting provider and region | Not chosen. Use local Docker only. | Data location is a privacy statement |
 
 ## Needed before phase 2 ends
@@ -80,5 +95,5 @@ These belong to the owner. When work depends on one, ask. Do not choose silently
 ## Standing questions
 
 - Solo build, or a contractor for part of it? Every estimate assumes one developer.
-- How much can be spent before revenue? Commercial data alone is about $30,000 a year. Owner, 26 Nov 2026: nothing until a cost is unavoidable; take the cheapest tier that works.
+- How much can be spent before revenue? Commercial data alone is about $30,000 a year.
 - Is a larger player likely to copy trial counting and gates? The defences are independence, the public report and being engine-agnostic.

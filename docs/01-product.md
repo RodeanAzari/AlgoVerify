@@ -6,7 +6,9 @@ An independent audit that tells a trader, and anyone the trader shows it to, whe
 
 Under the audit is a full testing engine. It runs a historical backtest on the LEAN engine and then the whole battery: Monte Carlo resampling and noise tests, parameter sensitivity, walk-forward, cross-validation, cost and regime stress, permutation tests, a locked holdout, replication on a second engine and paper trading. `03-validation-pipeline.md` maps each test to its gate.
 
-What it is not is a free sandbox. Every run is recorded as a trial, and there is no way to try a variant without it counting.
+It has a research mode and a parameter optimiser, and both count. Every run, quick or full, is recorded as a trial, and there is no way to try a variant without it counting. See `12-owner-first.md`.
+
+The first user is the owner, on a local build (Track A). Everything below about plans, prices and customers is Track B and starts later.
 
 Three things make it different from a backtester:
 

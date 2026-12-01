@@ -47,6 +47,12 @@ If a feature request needs any of the above, stop and ask the owner.
 
 - Check the licence of every dependency. Do not copy code from AGPL or GPL projects into the product without the owner's decision. The open-source Pine Script engine published by QuantPad is AGPL-3.0.
 
+## Personal-use data in Track A
+
+- Track A data subscriptions are personal licences. Nothing produced from them is shown, sent or sold to anyone but the owner.
+- When Track B starts, every result meant for customers is rerun on commercially licensed data.
+- The owner trading their own account with their own software is not a service to others. Offering execution to customers is a different matter and stays out of the product.
+
 ## The word "Verified"
 
 - Used only for a strategy that passed gates 00 to 10 on the full pipeline.

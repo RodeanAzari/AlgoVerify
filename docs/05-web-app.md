@@ -1,6 +1,19 @@
 # Web app
 
-The first web work is phase 3. Before that, the pipeline is used from the command line.
+In Track A the web app is a local results viewer: the audit report, strategies list and ledger pages, plus research-run and portfolio pages, with no sign-in and no public pages. Four Track A screens have reference designs, added on 1 December 2026:
+
+| Page | Route | Design file | Phase |
+|---|---|---|---|
+| Research mode | `/app/research/{strategy}` | `design/app-research.html` | A2 |
+| Optimiser | `/app/optimiser/{sweep}` | `design/app-optimiser.html` | A2 |
+| Portfolio | `/app/portfolio` | `design/app-portfolio.html` | A3 |
+| Paper and live trading | `/app/live` | `design/app-live-trading.html` | A4 |
+
+These four carry the Track A sidebar: Strategies, Research, Optimiser, Research ledger, Portfolio, Live trading, Settings. Use that sidebar on every page of the local build. The older app designs still show the product sidebar (New audit, Monitoring, Verified reports); in Track A, monitoring lives inside Live trading and New audit becomes "Send to full audit" from Research.
+
+Not designed: the sweep planning step before a sweep runs (ranges and the cost preview), the notebook launcher, the risk-limits editor and the override confirmation.
+
+For Track B the first web work is phase 3.
 
 ## Pages
 

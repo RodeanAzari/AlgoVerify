@@ -1,8 +1,10 @@
 # Roadmap
 
+**This file is Track B, the product for customers. It is not started.** The owner-first build, Track A, comes first and is set out in `12-owner-first.md`. Track B begins only when the owner decides to sell. Anything Track A has already built (the pipeline, the ledger, futures, options, the AI layer) is reused, not rebuilt, so the efforts below will shrink.
+
 Build the pipeline first, release a free trade-log audit third, and add the AI layer only after people have paid for something. Effort figures are rough estimates for one experienced Python developer.
 
-Build only the current phase. The current phase is named in `CLAUDE.md`.
+Build only the current phase. The current phase is named in `CLAUDE.md`. Before Track B starts, the owner decides whether research mode and the counted optimiser are offered to customers.
 
 ## Phase 0: Benchmark and discovery (3 to 5 weeks, owner's work, no code)
 
@@ -13,7 +15,7 @@ Build only the current phase. The current phase is named in `CLAUDE.md`.
 
 ## Phase 1: Foundation (4 to 6 weeks)
 
-- LEAN running in Docker, inside a sandbox, on synthetic daily US equity data that contains delistings, splits, dividends and index changes (`decisions/0004-phase-1-synthetic-data.md`). Real survivorship-free data (Norgate) is bought just before going public; until then free sources are used while building (`decisions/0011-free-data-while-building.md`).
+- LEAN running in Docker on survivorship-free daily US equity data, inside a sandbox.
 - Data adapters: as-traded and adjusted prices kept apart, delisted names, point-in-time index membership, data snapshots.
 - The spec format and its schema.
 - The ledger: append-only table, hash chain, canonical JSON, chain check, erasable content design.

@@ -25,6 +25,10 @@ These files are a reference. Do not import them into the app or copy their inlin
 | `verified-report.html` | Public verified report | `/r/{report_id}` | 5 |
 | `request.html` | Request a verification, as the trader sees it | `/request/{token}` | 5 |
 | `library.html` | Audit library (every result is a placeholder) | `/library` | 5 |
+| `app-research.html` | Owner build: research mode | `/app/research/{strategy}` | A2 |
+| `app-optimiser.html` | Owner build: counted optimiser, sweep result | `/app/optimiser/{sweep}` | A2 |
+| `app-portfolio.html` | Owner build: portfolio view | `/app/portfolio` | A3 |
+| `app-live-trading.html` | Owner build: paper and live trading | `/app/live` | A4 |
 
 Links between the files work, so you can click through the set.
 
@@ -44,6 +48,7 @@ Pages with no design yet are listed in `docs/05-web-app.md`: terms and privacy p
 
 - The diagnostic run mode. The audit report needs a way to show results labelled "diagnostic, after rejection".
 - The factor check in gate 02 and the capacity estimate in gate 08.
+- The sweep planning step, the notebook launcher, the risk-limits editor and the live override confirmation (Track A).
 - The forward record on the public verified report.
 - The prop-firm challenge simulation, futures cost inputs, platform-source upload, the usage estimate before a build, extra-usage settings and the agent connection. `docs/05-web-app.md` lists each with its route.
 - The parameter count on the audit report, alert settings and the reconciliation panel on Monitoring, and the badge for verified reports.

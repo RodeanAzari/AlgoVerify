@@ -241,6 +241,7 @@ def test_repricing_equals_a_lean_run_at_twice_the_costs(raw: FuturesTables, tmp_
     def run(slippage: str, fee: str, name: str) -> RunOutput:
         params = {
             "start": start.isoformat(), "end": end.isoformat(), "cash": "1000000",
+        "range_minutes": "30",
             "slippage_ticks": slippage, "commission": fee,
             "contracts": contracts_parameter(raw, ROOT, schedule, start, end),
             "skip": ",".join(d.isoformat() for d in early_closes(raw, "CMES") if start <= d <= end),

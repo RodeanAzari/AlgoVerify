@@ -77,13 +77,16 @@ def opening_range_spec(root: str = "SYN_NQ") -> Spec:
                 "root": root,
                 "roll": {"rule": "sessions_before_last_trade", "sessions": 8},
             },
-            "signal": {"range": "bars_ending_0931_to_1000", "breakout": "close_outside_range"},
-            "entry": {"window": "bars_ending_1001_to_1530", "contracts": 1, "per_session": 1},
+            "signal": {
+                "range": "bars_ending_0931_to_0930_plus_range_minutes",
+                "breakout": "close_outside_range",
+            },
+            "entry": {"window": "bars_after_the_range_to_1530", "contracts": 1, "per_session": 1},
             "exit": {"at": "15:45"},
             "weighting": {"scheme": "fixed_contracts"},
             "index_changes": "not_applicable",
             "costs": {"slippage_ticks": 1, "commission_per_contract": "2.25"},
-            "parameters": {},
+            "parameters": {"range_minutes": {"value": 30, "range": [10, 60]}},
             "rationale": "Textbook intraday breakout, used to test the engine.",
             "expected_behaviour": {
                 "positions": 1,
@@ -118,6 +121,7 @@ def opening_range_parameters(
         "skip": ",".join(
             d.isoformat() for d in early_closes(tables, calendar) if start <= d <= end
         ),
+        "range_minutes": str(spec.parameters["range_minutes"].value),
         "root": root,
         "lean_future": lean_future,
         "margin_initial": str(margin[0]),
@@ -139,7 +143,8 @@ def reference_fills(
     schedule = roll_schedule(tables, spec.universe.root, roll_rule(spec))
     return simulate(tables, spec.universe.root, schedule, start=start, end=end,
                     slippage_ticks=spec.costs.slippage_ticks,
-                    commission=Decimal(spec.costs.commission_per_contract))  # fmt: skip
+                    commission=Decimal(spec.costs.commission_per_contract),
+                    range_minutes=int(spec.parameters["range_minutes"].value))  # fmt: skip
 
 
 def sample_engines(admin_url: str = ADMIN_URL) -> tuple[Engine, Engine]:

@@ -98,6 +98,22 @@ def test_no_entry_after_1530_and_only_one_entry(tables: FuturesTables) -> None:
     assert [f[1] for f in _one_day(twice)] == [1, -1]  # one entry and its exit
 
 
+def test_range_minutes_sets_where_the_range_ends(tables: FuturesTables) -> None:
+    # 09:50 closes above everything before it. With a 15-minute range (09:31 to 09:45)
+    # it is a breakout; with the textbook 30 it is inside the range and widens it.
+    t = _designed(tables, 202403, DAY, {time(9, 40): BASE + 4, time(9, 50): BASE + 9,
+                                        time(10, 20): BASE + 10})  # fmt: skip
+    schedule = roll_schedule(t, ROOT, SessionsBeforeLastTrade(8))
+
+    def entry(minutes: int) -> tuple[str, Decimal]:
+        fills, _ = simulate(t, ROOT, schedule, start=DAY, end=DAY, slippage_ticks=0,
+                            commission=Decimal(0), range_minutes=minutes)  # fmt: skip
+        return fills[0].time_utc.tz_convert(NY).strftime("%H:%M"), fills[0].price
+
+    assert entry(15) == ("09:50", Decimal("17002.25"))
+    assert entry(30) == ("10:20", Decimal("17002.50"))
+
+
 def test_commission_is_per_contract_per_fill(tables: FuturesTables) -> None:
     t = _designed(tables, 202403, DAY, {time(10, 5): BASE + 1})
     schedule = roll_schedule(t, ROOT, SessionsBeforeLastTrade(8))
@@ -134,8 +150,9 @@ def test_contracts_parameter_lists_the_held_contract_and_each_roll(tables: Futur
 
 
 @pytest.mark.lean
+@pytest.mark.parametrize("minutes", [30, 15])
 def test_lean_agrees_with_the_reference_fill_for_fill(
-    tables: FuturesTables, tmp_path: Path
+    tables: FuturesTables, tmp_path: Path, minutes: int
 ) -> None:
     start, end = date(2024, 2, 13), date(2024, 3, 21)  # the March roll and Presidents' Day
     schedule = roll_schedule(tables, ROOT, SessionsBeforeLastTrade(8))
@@ -144,6 +161,7 @@ def test_lean_agrees_with_the_reference_fill_for_fill(
     )
     params = {
         "start": start.isoformat(), "end": end.isoformat(), "cash": "1000000",
+        "range_minutes": str(minutes),
         "slippage_ticks": "1", "commission": "2.25",
         "contracts": contracts_parameter(tables, ROOT, schedule, start, end),
         "skip": ",".join(d.isoformat() for d in early_closes(tables, "CMES") if start <= d <= end),
@@ -151,7 +169,7 @@ def test_lean_agrees_with_the_reference_fill_for_fill(
     out = run_backtest(lean_data=cme, algorithm=ALGORITHM, parameters=params,
                        work=tmp_path / "run", data_mount=FUTURES_CME_MOUNT)  # fmt: skip
     ref, fees = simulate(tables, ROOT, schedule, start=start, end=end, slippage_ticks=1,
-                         commission=Decimal("2.25"))  # fmt: skip
+                         commission=Decimal("2.25"), range_minutes=minutes)  # fmt: skip
     expiry = {202403: "NQ15H24", 202406: "NQ21M24"}
     got = [(pd.Timestamp(f.time_utc), f.symbol, f.quantity, f.price) for f in out.fills]
     want = [(r.time_utc, expiry[r.month], Decimal(r.quantity), r.price) for r in ref]

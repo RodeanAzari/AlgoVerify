@@ -5,15 +5,16 @@ the LEAN algorithm, so agreement fill for fill shows LEAN traded the contracts, 
 times and costs we meant (the stock equivalent is ``engine/reference.py``).
 
 Rules, as in the algorithm's header: per regular session not skipped, on the scheduled
-contract, the opening range is the high and low of the bars ending 09:31 to 10:00 New
-York; the first bar ending 10:01 to 15:30 whose close breaks the range enters one
+contract, the opening range is the high and low of the bars ending 09:31 to 09:30 plus
+``range_minutes`` (10:00 at the textbook 30) New York; the first bar ending after the
+range and up to 15:30 whose close breaks the range enters one
 contract at that close plus or minus the slippage; the position closes at 15:45 at the
 close of the last bar ending at or before 15:45, less or plus the slippage. Each
 contract traded pays the commission.
 """
 
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -22,7 +23,7 @@ import pandas as pd
 from pipeline.marketdata.futures import FuturesTables
 
 NY = ZoneInfo("America/New_York")
-RANGE_START, RANGE_END, LAST_ENTRY, EXIT = time(9, 30), time(10, 0), time(15, 30), time(15, 45)
+RANGE_START, LAST_ENTRY, EXIT = time(9, 30), time(15, 30), time(15, 45)
 REGULAR_CLOSE = time(17, 0)
 
 
@@ -50,8 +51,10 @@ def simulate(
     end: date,
     slippage_ticks: int,
     commission: Decimal,
+    range_minutes: int = 30,
 ) -> tuple[list[RefFill], Decimal]:
     """Fills and total commission of the opening-range breakout from ``start`` to ``end``."""
+    range_end = (datetime.combine(date.min, RANGE_START) + timedelta(minutes=range_minutes)).time()
     roots = tables.roots.set_index("root")
     tick = Decimal(str(roots.loc[root, "tick_size"]))
     slip = tick * slippage_ticks
@@ -66,11 +69,11 @@ def simulate(
         if not start <= day <= end or day in skip:
             continue
         b = bars[(bars["month"] == month) & (bars["day"] == day)]
-        opening = b[(b["at"] > RANGE_START) & (b["at"] <= RANGE_END)]
+        opening = b[(b["at"] > RANGE_START) & (b["at"] <= range_end)]
         if opening.empty:
             continue
         high, low = int(opening["high"].max()), int(opening["low"].min())
-        later = b[(b["at"] > RANGE_END) & (b["at"] <= LAST_ENTRY)]
+        later = b[(b["at"] > range_end) & (b["at"] <= LAST_ENTRY)]
         trigger = later[(later["close"] > high) | (later["close"] < low)]
         if trigger.empty:
             continue

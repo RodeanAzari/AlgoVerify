@@ -46,6 +46,7 @@ from pipeline.spec.schema import Spec
 from tests.integration.conftest import Databases
 
 START, END = date(2024, 2, 13), date(2024, 3, 21)
+PEEK = Path(__file__).resolve().parents[2] / "engine/algorithms/nq_opening_range_peek"
 
 
 @pytest.fixture(scope="module")
@@ -281,11 +282,34 @@ def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_p
     first = run_sample(tmp_path / "a", dbs.app)
     assert first.matches_reference and first.reconciles and first.chain_ok
     assert first.n_fills > 200
-    # Gate 02 accepts LEAN's own fills: every one matches a bar close plus slippage.
-    [gate] = first.result.verdict.results
-    assert gate.gate == "02" and gate.result in (Outcome.PASS, Outcome.FAIL)
-    assert gate.details["n_trades"] == first.n_fills // 2
+    # Gate 00 fails on six months, but the strategy reads no future data: its look-ahead
+    # reruns in LEAN agree fill for fill. Gate 02 accepts LEAN's own fills, every one a
+    # bar close plus slippage, and reports after the rejection (diagnostic mode).
+    g00, g02 = first.result.verdict.results
+    assert (g00.gate, g00.result) == ("00", Outcome.FAIL)
+    assert g00.value == Decimal(first.n_fills // 2)  # one entry a session
+    checks = g00.details["checks"]
+    assert isinstance(checks, dict)
+    assert checks["lookahead_trade_match"] == {"value": "1", "op": ">=", "mark": "1",
+                                               "result": "pass"}  # fmt: skip
+    years = checks["full_calendar_years"]
+    assert isinstance(years, dict) and years["value"] == "0"
+    assert g02.gate == "02" and g02.result in (Outcome.PASS, Outcome.FAIL)
+    assert g02.after_rejection and g02.details["n_trades"] == first.n_fills // 2
     second = run_sample(tmp_path / "b", dbs.app)
     # Every run is a new trial of the same strategy.
     assert second.result.record.trial_number == first.result.record.trial_number + 1
     assert second.chain_ok
+
+
+@pytest.mark.lean
+def test_a_planted_look_ahead_is_caught_by_gate_00(dbs: Databases, tmp_path: Path) -> None:
+    # The strategy reads the last close in the data folder at start-up (decision 0029).
+    outcome = run_sample(tmp_path / "peek", dbs.app, algorithm=PEEK)
+    g00 = outcome.result.verdict.results[0]
+    checks = g00.details["checks"]
+    assert isinstance(checks, dict)
+    match = checks["lookahead_trade_match"]
+    assert isinstance(match, dict)
+    assert match["result"] == "fail" and Decimal(str(match["value"])) < 1
+    assert outcome.result.verdict.first_failed == "00"

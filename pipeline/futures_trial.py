@@ -9,8 +9,10 @@ It uses its own local database, ``algoverify_sample``, created and migrated on f
 so synthetic trials never enter the owner's real ledger. Every run of the command is a
 new trial of the same strategy, and the trial number shows it.
 
-The gates built so far for futures run on it (``pipeline.gates.futures``; gate 02 since
-decision 0028). Gates not built yet are absent, so no verdict here is a pass.
+The gates built so far for futures run on it (``pipeline.gates.futures``: 00 with its
+look-ahead reruns, decision 0029; 02, decision 0028) in diagnostic mode, so each reports
+even after gate 00 fails, as it must on six months of data. Gates not built yet are
+absent, so no verdict here is a pass.
 """
 
 import argparse
@@ -168,8 +170,10 @@ class SampleOutcome:
     n_fills: int
 
 
-def run_sample(out: Path, app: Engine) -> SampleOutcome:
-    """Build the synthetic snapshot under ``out`` and run the A1 exit trial on it."""
+def run_sample(out: Path, app: Engine, algorithm: Path = ALGORITHM) -> SampleOutcome:
+    """Build the synthetic snapshot under ``out`` and run the A1 exit trial on it, with
+    gate 00's look-ahead reruns, in diagnostic mode so every gate built so far reports.
+    ``algorithm`` is replaced only by tests (a planted look-ahead)."""
     snapshot_dir = out / "snapshot"
     build_futures_snapshot(snapshot_dir, seed=SEED, start=DATA_START, end=DATA_END)
     tables = read_futures_snapshot(snapshot_dir).tables
@@ -177,12 +181,12 @@ def run_sample(out: Path, app: Engine) -> SampleOutcome:
     params = opening_range_parameters(tables, spec, start=START, end=END, cash=CASH,
                                       margin=MARGIN, lean_future="NQ")  # fmt: skip
     result = run_trial(
-        app, workspace_id=WORKSPACE, strategy_id=STRATEGY, algorithm=ALGORITHM,
+        app, workspace_id=WORKSPACE, strategy_id=STRATEGY, algorithm=algorithm,
         snapshot_dir=snapshot_dir, parameters=params, seed=SEED,
         pipeline_version=git_pipeline_version(REPO), work=out / "trial",
         clock=lambda: datetime.now(UTC), thresholds=load_thresholds(THRESHOLDS_VERSION),
-        mode=Mode.STANDARD, gates=futures_gates(spec, params), applies=spec.applies,
-        spec_hash=spec_hash(spec), market=Market.FUTURES,
+        mode=Mode.DIAGNOSTIC, gates=futures_gates(spec, params), applies=spec.applies,
+        spec_hash=spec_hash(spec), market=Market.FUTURES, lookahead=True,
     )  # fmt: skip
     ref, fees = reference_fills(tables, spec, START, END)
     got = [(pd.Timestamp(f.time_utc), f.quantity, f.price) for f in result.output.fills]
@@ -216,8 +220,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"strategy {STRATEGY}: trial {r.record.trial_number}, run {r.record.run_id}")
     print(f"fills: {outcome.n_fills}  final equity: {r.output.equity[-1][1]}")
     for g in r.verdict.results:
-        print(f"gate {g.gate}: {g.result.value} {g.statistic or ''} {g.value or ''}".rstrip())
-    print("gates not yet built for futures are absent, so this is not a pass")
+        after = " (diagnostic, after rejection)" if g.after_rejection else ""
+        print(f"gate {g.gate}: {g.result.value} {g.statistic or ''} {g.value or ''}{after}")
+        checks = g.details.get("checks")
+        if isinstance(checks, dict):
+            for name, c in checks.items():
+                if isinstance(c, dict):
+                    print(f"  {name}: {c.get('value')} ({c.get('result')})")
+    print(f"verdict: first failed gate {r.verdict.first_failed or 'none'}")
+    print("six months of synthetic data cannot pass gate 00; gates not yet built for futures")
+    print("are absent, so no result here is a pass")
     checks = {
         "fills match the independent reference": outcome.matches_reference,
         "final equity equals cash plus P&L less commission": outcome.reconciles,

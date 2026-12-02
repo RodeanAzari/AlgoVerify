@@ -5,7 +5,8 @@ argument of ``run_trial``. Everything a gate needs comes from the spec (roll rul
 costs), the trial's parameters (root, LEAN ticker), the snapshot the trial ran on and
 its recorded seed, so a rerun from the run record builds the same gates.
 
-Gates built so far: 02 (decision 0028). The rest arrive in the A2 order in progress.md.
+Gates built so far: 00 (decision 0029; the trial must be run with ``lookahead=True``)
+and 02 (decision 0028). The rest arrive in the A2 order in progress.md.
 """
 
 from collections.abc import Callable, Sequence
@@ -13,6 +14,7 @@ from decimal import Decimal
 
 import numpy as np
 
+from pipeline.gates.audit import gate_00_futures
 from pipeline.gates.baseline_futures import gate_02_futures
 from pipeline.gates.runner import Gate
 from pipeline.marketdata.futures import FuturesTables
@@ -45,12 +47,16 @@ def futures_gates(spec: Spec, parameters: dict[str, str]) -> Callable[[GateInput
     if parameters.get("root") != root:
         raise ValueError("the trial's root is not the spec's")
     lean_future = parameters["lean_future"]
+    n_parameters = len(spec.parameters)
 
     def build(inputs: GateInputs) -> Sequence[Gate]:
         if not isinstance(inputs.tables, FuturesTables):
             raise ValueError("a futures trial needs a futures snapshot")
         rng = np.random.default_rng(inputs.seed)
-        return [gate_02_futures(inputs.output, inputs.tables, root, rule, lean_future,
-                                slippage, commission, rng)]  # fmt: skip
+        return [
+            gate_00_futures(inputs.output, inputs.lookahead, inputs.tables, root, n_parameters),
+            gate_02_futures(inputs.output, inputs.tables, root, rule, lean_future, slippage,
+                            commission, rng),
+        ]  # fmt: skip
 
     return build

@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-01 (session 3, end).
+Last updated: 2026-12-01 (session 4).
 
 ## Where we are
 
@@ -28,6 +28,8 @@ including ones found by the optimiser.
   `2-draft`: publishing with a `threshold_change` event is not built). Gate results recorded with
   each run (0012). Gate 02 random entries (0019, stocks only), gate 05 PBO with a grid of
   robustness runs (0016, 0017), gate 06 deflated Sharpe with trial history (0014, 0015).
+  Futures: gate builder `pipeline/gates/futures.py` (`futures_gates(spec, parameters)`,
+  holds `roll_rule`); gate 02 on futures (0028: same time of day, held contract, net $ P&L).
   Statistics: annualisation 252 periods, zero risk-free (0013).
 - Stock data: snapshot format (0006), synthetic generator (0004), LEAN converter (0007),
   reference simulator `engine/reference.py`, session closes (0018).
@@ -54,8 +56,8 @@ including ones found by the optimiser.
 
 ## A2 plan (proposed 1 Dec; build in this order)
 
-1. Gate builder for futures trials, and gate 02 on futures (random entries repriced from the
-   futures snapshot, same contract and holding time; the trade's contract from the roll schedule).
+1. DONE 1 Dec (0028): gate builder for futures trials, gate 02 on futures; wired into
+   `make sample-nq-trial`.
 2. Gate 00: independent trades >= 300, parameter count reported; look-ahead checks.
 3. Gate 03: costs at 2x and 3x, entries and exits one bar late, break-even cost (robustness runs).
 4. Gate 04: neighbouring parameter values >= 70% profitable; price noise.
@@ -89,7 +91,7 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 1 Dec: 642 passed (LEAN included), lint, mypy, audit, secrets.
+- `make verify` on 1 Dec (session 4): 685 passed (LEAN included), lint, mypy, audit, secrets.
 
 ## Open questions for the owner
 

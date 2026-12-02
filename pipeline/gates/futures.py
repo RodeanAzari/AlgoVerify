@@ -1,0 +1,56 @@
+"""The gate builder for futures trials (phase A2, docs/12-owner-first.md).
+
+``futures_gates`` turns a futures spec and the trial's parameters into the ``gates``
+argument of ``run_trial``. Everything a gate needs comes from the spec (roll rule,
+costs), the trial's parameters (root, LEAN ticker), the snapshot the trial ran on and
+its recorded seed, so a rerun from the run record builds the same gates.
+
+Gates built so far: 02 (decision 0028). The rest arrive in the A2 order in progress.md.
+"""
+
+from collections.abc import Callable, Sequence
+from decimal import Decimal
+
+import numpy as np
+
+from pipeline.gates.baseline_futures import gate_02_futures
+from pipeline.gates.runner import Gate
+from pipeline.marketdata.futures import FuturesTables
+from pipeline.marketdata.rolls import (
+    RollRule,
+    SessionsBeforeLastTrade,
+    VolumeCrossover,
+)
+from pipeline.runs import GateInputs
+from pipeline.spec.schema import FuturesCosts, FuturesUniverse, SessionsBeforeLastTradeRoll, Spec
+
+
+def roll_rule(spec: Spec) -> RollRule:
+    """The spec's stated roll rule as a ``pipeline.marketdata.rolls`` rule."""
+    if not isinstance(spec.universe, FuturesUniverse):
+        raise ValueError("not a futures spec")
+    roll = spec.universe.roll
+    if isinstance(roll, SessionsBeforeLastTradeRoll):
+        return SessionsBeforeLastTrade(roll.sessions)
+    return VolumeCrossover()
+
+
+def futures_gates(spec: Spec, parameters: dict[str, str]) -> Callable[[GateInputs], Sequence[Gate]]:
+    """A gate builder for a futures trial of ``spec`` run with ``parameters``."""
+    if not isinstance(spec.universe, FuturesUniverse) or not isinstance(spec.costs, FuturesCosts):
+        raise ValueError("not a futures spec")
+    root, rule = spec.universe.root, roll_rule(spec)
+    slippage = spec.costs.slippage_ticks
+    commission = Decimal(spec.costs.commission_per_contract)
+    if parameters.get("root") != root:
+        raise ValueError("the trial's root is not the spec's")
+    lean_future = parameters["lean_future"]
+
+    def build(inputs: GateInputs) -> Sequence[Gate]:
+        if not isinstance(inputs.tables, FuturesTables):
+            raise ValueError("a futures trial needs a futures snapshot")
+        rng = np.random.default_rng(inputs.seed)
+        return [gate_02_futures(inputs.output, inputs.tables, root, rule, lean_future,
+                                slippage, commission, rng)]  # fmt: skip
+
+    return build

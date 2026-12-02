@@ -9,8 +9,8 @@ It uses its own local database, ``algoverify_sample``, created and migrated on f
 so synthetic trials never enter the owner's real ledger. Every run of the command is a
 new trial of the same strategy, and the trial number shows it.
 
-No gates run: futures gates arrive in phase A2. The run is recorded as completed with no
-gate results, which is not a pass.
+The gates built so far for futures run on it (``pipeline.gates.futures``; gate 02 since
+decision 0028). Gates not built yet are absent, so no verdict here is a pass.
 """
 
 import argparse
@@ -30,24 +30,19 @@ from sqlalchemy.pool import NullPool
 
 from engine.futures_reference import RefFill, early_closes, simulate
 from engine.lean_futures import contracts_parameter
+from pipeline.gates.futures import futures_gates, roll_rule
 from pipeline.gates.runner import Mode
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.chain import verify_chain
 from pipeline.ledger.store import load_chain, set_workspace
 from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
-from pipeline.marketdata.rolls import (
-    RollRule,
-    SessionsBeforeLastTrade,
-    VolumeCrossover,
-    roll_schedule,
-)
+from pipeline.marketdata.rolls import roll_schedule
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
 from pipeline.runs import Market, TrialResult, git_pipeline_version, run_trial
 from pipeline.spec.schema import (
     FuturesCosts,
     FuturesUniverse,
     Section,
-    SessionsBeforeLastTradeRoll,
     Spec,
     spec_hash,
 )
@@ -67,16 +62,6 @@ START, END = date(2024, 1, 3), date(2024, 6, 27)
 CASH = 1_000_000
 MARGIN = (20_000, 18_000)  # stated for the synthetic sample; real margins are the owner's
 THRESHOLDS_VERSION = 2
-
-
-def roll_rule(spec: Spec) -> RollRule:
-    """The spec's stated roll rule as a ``pipeline.marketdata.rolls`` rule."""
-    if not isinstance(spec.universe, FuturesUniverse):
-        raise ValueError("not a futures spec")
-    roll = spec.universe.roll
-    if isinstance(roll, SessionsBeforeLastTradeRoll):
-        return SessionsBeforeLastTrade(roll.sessions)
-    return VolumeCrossover()
 
 
 def opening_range_spec(root: str = "SYN_NQ") -> Spec:
@@ -196,7 +181,7 @@ def run_sample(out: Path, app: Engine) -> SampleOutcome:
         snapshot_dir=snapshot_dir, parameters=params, seed=SEED,
         pipeline_version=git_pipeline_version(REPO), work=out / "trial",
         clock=lambda: datetime.now(UTC), thresholds=load_thresholds(THRESHOLDS_VERSION),
-        mode=Mode.STANDARD, gates=lambda _inputs: [], applies=spec.applies,
+        mode=Mode.STANDARD, gates=futures_gates(spec, params), applies=spec.applies,
         spec_hash=spec_hash(spec), market=Market.FUTURES,
     )  # fmt: skip
     ref, fees = reference_fills(tables, spec, START, END)
@@ -230,7 +215,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"Synthetic data, not market data. Output in {out}")
     print(f"strategy {STRATEGY}: trial {r.record.trial_number}, run {r.record.run_id}")
     print(f"fills: {outcome.n_fills}  final equity: {r.output.equity[-1][1]}")
-    print("gates: none run (futures gates arrive in phase A2); this is not a pass")
+    for g in r.verdict.results:
+        print(f"gate {g.gate}: {g.result.value} {g.statistic or ''} {g.value or ''}".rstrip())
+    print("gates not yet built for futures are absent, so this is not a pass")
     checks = {
         "fills match the independent reference": outcome.matches_reference,
         "final equity equals cash plus P&L less commission": outcome.reconciles,

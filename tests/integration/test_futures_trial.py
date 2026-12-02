@@ -21,10 +21,10 @@ from engine.runner import FUTURES_CME_MOUNT, RunOutput
 from pipeline.futures_trial import (
     opening_range_parameters,
     opening_range_spec,
-    roll_rule,
     run_sample,
 )
-from pipeline.gates.runner import Mode
+from pipeline.gates.futures import roll_rule
+from pipeline.gates.runner import Mode, Outcome
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.chain import EventKind
 from pipeline.ledger.store import load_chain, set_workspace
@@ -178,6 +178,10 @@ def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_p
     first = run_sample(tmp_path / "a", dbs.app)
     assert first.matches_reference and first.reconciles and first.chain_ok
     assert first.n_fills > 200
+    # Gate 02 accepts LEAN's own fills: every one matches a bar close plus slippage.
+    [gate] = first.result.verdict.results
+    assert gate.gate == "02" and gate.result in (Outcome.PASS, Outcome.FAIL)
+    assert gate.details["n_trades"] == first.n_fills // 2
     second = run_sample(tmp_path / "b", dbs.app)
     # Every run is a new trial of the same strategy.
     assert second.result.record.trial_number == first.result.record.trial_number + 1

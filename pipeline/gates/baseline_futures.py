@@ -144,7 +144,7 @@ def _net(
     return priced, net
 
 
-def _contract(m: Market, lean_future: str, symbol: str) -> int:
+def contract_index(m: Market, lean_future: str, symbol: str) -> int:
     """The contract index of a LEAN futures symbol such as NQ15H24 (expiry day, month
     code, two-digit year), checked against the contract's last trading day."""
     found = re.fullmatch(rf"{re.escape(lean_future)}(\d\d)([{_MONTH_CODES}])(\d\d)", symbol)
@@ -161,6 +161,19 @@ def _contract(m: Market, lean_future: str, symbol: str) -> int:
     return hits[0]
 
 
+def next_bar_close(m: Market, contract: int, session: int, offset: int) -> tuple[int, int] | None:
+    """(minutes after the open, close in ticks) of the contract's first bar ending after
+    ``offset`` minutes after the session's open, in the same session; None if none."""
+    at = int(m.opens[session]) + offset
+    i = int(np.searchsorted(m.keys, contract * _KEY + at, "right"))
+    if i == len(m.keys) or m.keys[i] // _KEY != contract:
+        return None
+    end = int(m.keys[i] % _KEY)
+    if end > m.closes[session]:
+        return None
+    return end - int(m.opens[session]), int(m.bar_closes[i])
+
+
 def _session(m: Market, minute: int) -> int:
     """The session with open < minute <= close."""
     i = int(np.searchsorted(m.opens, minute, "left")) - 1
@@ -169,7 +182,7 @@ def _session(m: Market, minute: int) -> int:
     return i
 
 
-def _point(m: Market, fill: Fill, contract: int, slippage_ticks: int) -> tuple[int, int]:
+def fill_point(m: Market, fill: Fill, contract: int, slippage_ticks: int) -> tuple[int, int]:
     ns = pd.Timestamp(fill.time_utc).value
     if ns % _NS_PER_MINUTE:
         raise ValueError("a fill is not at a minute boundary")
@@ -194,8 +207,8 @@ def trades_from_fills(
     for fill in ordered:
         if fill.quantity != fill.quantity.to_integral_value() or fill.quantity == 0:
             raise ValueError("a fill is not a whole number of contracts")
-        contract = _contract(m, lean_future, fill.symbol)
-        point = _point(m, fill, contract, slippage_ticks)
+        contract = contract_index(m, lean_future, fill.symbol)
+        point = fill_point(m, fill, contract, slippage_ticks)
         qty = int(fill.quantity)
         if contract in open_:
             sign, held, entry = open_.pop(contract)

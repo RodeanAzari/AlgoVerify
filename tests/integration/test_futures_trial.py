@@ -285,7 +285,7 @@ def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_p
     # Gate 00 fails on six months, but the strategy reads no future data: its look-ahead
     # reruns in LEAN agree fill for fill. Gate 02 accepts LEAN's own fills, every one a
     # bar close plus slippage, and reports after the rejection (diagnostic mode).
-    g00, g02 = first.result.verdict.results
+    g00, g02, g03 = first.result.verdict.results
     assert (g00.gate, g00.result) == ("00", Outcome.FAIL)
     assert g00.value == Decimal(first.n_fills // 2)  # one entry a session
     checks = g00.details["checks"]
@@ -296,6 +296,9 @@ def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_p
     assert isinstance(years, dict) and years["value"] == "0"
     assert g02.gate == "02" and g02.result in (Outcome.PASS, Outcome.FAIL)
     assert g02.after_rejection and g02.details["n_trades"] == first.n_fills // 2
+    # Gate 03 reprices LEAN's fills at 2x and 3x the costs and one bar late.
+    assert g03.gate == "03" and g03.result in (Outcome.PASS, Outcome.FAIL)
+    assert g03.after_rejection and g03.details["n_fills"] == first.n_fills
     second = run_sample(tmp_path / "b", dbs.app)
     # Every run is a new trial of the same strategy.
     assert second.result.record.trial_number == first.result.record.trial_number + 1

@@ -54,7 +54,7 @@ def test_builds_gate_02_seeded_from_the_run() -> None:
 
     def p(seed: int) -> Decimal | None:
         gates = build(_inputs(seed, tables, out))
-        assert [g.id for g in gates] == ["00", "02"]
+        assert [g.id for g in gates] == ["00", "02", "03"]
         return gates[1].measure().value
 
     assert p(3) == p(3)
@@ -65,7 +65,7 @@ def test_a_run_with_no_fills_or_reruns_is_an_error_never_a_pass() -> None:
     tables = generate(np.random.default_rng(1), date(2024, 2, 12), date(2024, 2, 23)).tables
     gates = futures_gates(opening_range_spec(), PARAMS)(_inputs(3, tables))
     verdict = run_gates(gates, load_thresholds(2), mode=Mode.STANDARD, applies=lambda _g: True)
-    assert [r.result for r in verdict.results] == [Outcome.ERROR, Outcome.NOT_RUN]
+    assert [r.result for r in verdict.results] == [Outcome.ERROR, *[Outcome.NOT_RUN] * 2]
 
 
 def test_refuses_a_root_other_than_the_specs() -> None:

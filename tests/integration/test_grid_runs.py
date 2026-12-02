@@ -17,12 +17,13 @@ import pytest
 from sqlalchemy import Connection, text
 
 import pipeline.runs as runs
-from engine.runner import RunOutput
+from engine.runner import EQUITY_MOUNT, RunOutput
 from pipeline.gates.runner import Gate, Mode
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.canonical import payload_hash
 from pipeline.ledger.chain import EventKind, LedgerEntry, LedgerRecord, verify_chain
 from pipeline.ledger.store import append_event, load_chain, next_trial_number, set_workspace
+from pipeline.marketdata.snapshot import SnapshotTables
 from pipeline.marketdata.synthetic import SyntheticParams, build_snapshot
 from pipeline.runs import GateInputs, GridRun, TrialResult, robustness_payload, run_trial
 from tests.integration.conftest import Databases, session_close_times
@@ -64,7 +65,7 @@ class _Backtest:
         self.fail_on = fail_on
 
     def __call__(self, *, lean_data: Path, algorithm: Path, parameters: dict[str, str],
-                 work: Path) -> RunOutput:  # fmt: skip
+                 work: Path, data_mount: str = EQUITY_MOUNT) -> RunOutput:  # fmt: skip
         self.calls.append((parameters, work))
         if parameters == self.fail_on:
             raise RuntimeError("engine crashed")
@@ -112,7 +113,9 @@ def test_grid_runs_are_backtested_and_given_to_the_gates(
     assert seen[0].grid == tuple(GridRun(p, _output(p)) for p in GRID)
     # Gate 02 reprices trades from the snapshot and draws from the recorded seed.
     assert seen[0].seed == 0
-    assert set(seen[0].tables.prices["security_id"]) == {"SYN0001", "SYN0002", "SYN0003"}
+    tables = seen[0].tables
+    assert isinstance(tables, SnapshotTables)
+    assert set(tables.prices["security_id"]) == {"SYN0001", "SYN0002", "SYN0003"}
 
 
 def test_grid_runs_are_ledger_records_but_not_trials(

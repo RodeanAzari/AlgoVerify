@@ -21,7 +21,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError, NoResultFound
 
-from engine.runner import LEAN_IMAGE, EngineError, Fill, RunOutput
+from engine.runner import EQUITY_MOUNT, LEAN_IMAGE, EngineError, Fill, RunOutput
 from pipeline.gates.runner import Gate, Mode
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.canonical import JSONValue, payload_hash
@@ -70,7 +70,7 @@ def _clock() -> Callable[[], datetime]:
 
 def _returns(output: RunOutput) -> Backtest:
     def backtest(*, lean_data: Path, algorithm: Path, parameters: dict[str, str],
-                 work: Path) -> RunOutput:  # fmt: skip
+                 work: Path, data_mount: str = EQUITY_MOUNT) -> RunOutput:  # fmt: skip
         return output
 
     return backtest
@@ -78,7 +78,7 @@ def _returns(output: RunOutput) -> Backtest:
 
 def _raises(exc: BaseException) -> Backtest:
     def backtest(*, lean_data: Path, algorithm: Path, parameters: dict[str, str],
-                 work: Path) -> RunOutput:  # fmt: skip
+                 work: Path, data_mount: str = EQUITY_MOUNT) -> RunOutput:  # fmt: skip
         raise exc
 
     return backtest
@@ -124,7 +124,7 @@ def test_trial_is_committed_before_the_engine_starts(
     seen: list[LedgerRecord] = []
 
     def backtest(*, lean_data: Path, algorithm: Path, parameters: dict[str, str],
-                 work: Path) -> RunOutput:  # fmt: skip
+                 work: Path, data_mount: str = EQUITY_MOUNT) -> RunOutput:  # fmt: skip
         # A separate connection sees only committed rows.
         seen.extend(_chain(dbs.app, ws))
         assert (lean_data / "daily").is_dir()  # the snapshot was converted for LEAN

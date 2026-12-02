@@ -50,7 +50,8 @@ exists (phase 3 accounts).
 
 The package is `pipeline/marketdata`, not `data`: `.gitignore` excludes every `data/` folder.
 Generated snapshots go outside the repo. `exchange_calendars` emits pandas 4 deprecation
-warnings from its own code (20 per test run); harmless until pandas 4.
+warnings from its own code (about 800 per run now that futures tests build many calendars);
+harmless until pandas 4.
 
 ## Next steps
 
@@ -137,7 +138,8 @@ multi-contract generator, done (`synthetic_futures.py`, root SYN_ES, true most-a
 recorded; NQ-shaped since 0023); (3) explicit roll rules, done (`rolls.py`, decision 0024);
 (4) LEAN converter for every contract, done (`engine/lean_futures.py`, decision 0025: owner chose
 trade bars + stated slippage; quote/OI files written empty; late fills must be reported); (5) futures spec and a
-hand-coded textbook strategy with every run logged (A1 exit test). Vendor adapter waits for
+hand-coded textbook strategy with every run logged (A1 exit test): done on synthetic data,
+`make sample-nq-trial` (decision 0026; own database `algoverify_sample`). Vendor adapter waits for
 the owner's choice.
 
 `make verify` 1 Dec: 579 passed (LEAN included).

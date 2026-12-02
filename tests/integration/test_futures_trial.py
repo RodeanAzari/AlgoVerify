@@ -1,0 +1,184 @@
+"""A futures trial is logged like any other: the A1 exit test (docs/12-owner-first.md).
+
+Why it matters: "every run logged" holds for futures too (CLAUDE.md rule 1). A futures
+trial must record the futures snapshot's id and the parameters that rebuild its LEAN
+data (root, LEAN ticker, margins), mount the data where LEAN looks for CME futures, and
+reduce equity to one close per CME session. Bad inputs are refused before anything is
+recorded, since nothing ran. The LEAN-marked test runs the whole A1 command flow: LEAN
+must match the independent reference and the ledger chain must verify.
+"""
+
+import itertools
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+
+from engine.runner import FUTURES_CME_MOUNT, RunOutput
+from pipeline.futures_trial import (
+    opening_range_parameters,
+    opening_range_spec,
+    roll_rule,
+    run_sample,
+)
+from pipeline.gates.runner import Mode
+from pipeline.gates.thresholds import load_thresholds
+from pipeline.ledger.chain import EventKind
+from pipeline.ledger.store import load_chain, set_workspace
+from pipeline.marketdata.futures import read_futures_snapshot
+from pipeline.marketdata.rolls import SessionsBeforeLastTrade, VolumeCrossover
+from pipeline.marketdata.synthetic_futures import build_futures_snapshot
+from pipeline.runs import Market, TrialResult, load_run, run_trial
+from pipeline.spec.schema import Spec
+from tests.integration.conftest import Databases
+
+START, END = date(2024, 2, 13), date(2024, 3, 21)
+
+
+@pytest.fixture(scope="module")
+def snapshot_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("fut") / "s"
+    build_futures_snapshot(root, seed=1, start=date(2024, 2, 12), end=date(2024, 3, 22))
+    return root
+
+
+@pytest.fixture(scope="module")
+def algorithm(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("algo")
+    (root / "main.py").write_text("# stand-in; the engine is replaced in these tests\n")
+    return root
+
+
+@pytest.fixture
+def ws() -> str:
+    return f"ws-{uuid4()}"
+
+
+def _clock() -> Callable[[], datetime]:
+    ticks = itertools.count()
+    return lambda: datetime(2026, 12, 1, 12, tzinfo=UTC) + timedelta(seconds=next(ticks))
+
+
+def _params(snapshot_dir: Path) -> dict[str, str]:
+    tables = read_futures_snapshot(snapshot_dir).tables
+    spec = opening_range_spec()
+    return opening_range_parameters(tables, spec, start=START, end=END, cash=1_000_000,
+                                    margin=(20_000, 18_000), lean_future="NQ")  # fmt: skip
+
+
+class _Backtest:
+    """Stands in for LEAN: samples at 16:59 New York and at midnight, as LEAN does."""
+
+    def __init__(self, sessions: list[datetime]) -> None:
+        self.sessions = sessions
+        self.calls: list[tuple[Path, str]] = []
+
+    def __call__(self, *, lean_data: Path, algorithm: Path, parameters: dict[str, str],
+                 work: Path, data_mount: str = "") -> RunOutput:  # fmt: skip
+        self.calls.append((lean_data, data_mount))
+        samples = []
+        for k, close in enumerate(self.sessions):
+            samples.append((int((close - timedelta(minutes=1)).timestamp()), Decimal(100 + k)))
+            samples.append((int((close + timedelta(hours=7)).timestamp()), Decimal(100 + k)))
+        return RunOutput([], samples, "")
+
+
+def _run(dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, work: Path,
+         backtest: _Backtest, params: dict[str, str],
+         grid: tuple[dict[str, str], ...] = ()) -> TrialResult:  # fmt: skip
+    return run_trial(
+        dbs.app, workspace_id=ws, strategy_id="nq", algorithm=algorithm,
+        snapshot_dir=snapshot_dir, parameters=params, seed=0, pipeline_version="test",
+        work=work / uuid4().hex, clock=_clock(), thresholds=load_thresholds(2),
+        mode=Mode.STANDARD, gates=lambda _i: [], applies=lambda _g: True,
+        backtest=backtest, market=Market.FUTURES, grid=grid,
+    )  # fmt: skip
+
+
+def _window_closes(snapshot_dir: Path) -> list[datetime]:
+    s = read_futures_snapshot(snapshot_dir).tables.sessions
+    return [c.to_pydatetime() for c in s["close"]]
+
+
+def test_futures_trial_is_recorded_and_mounted_as_cme_futures(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    closes = _window_closes(snapshot_dir)
+    bt = _Backtest(closes)
+    result = _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, _params(snapshot_dir))
+
+    lean_data, mount = bt.calls[0]
+    assert mount == FUTURES_CME_MOUNT
+    assert (lean_data / "minute/nq").is_dir() and (lean_data / "margins/NQ.csv").is_file()
+    snapshot_id = read_futures_snapshot(snapshot_dir).snapshot_id
+    assert result.record.data_snapshot_id == snapshot_id
+    # One close per CME session, stamped at the session's close; midnights dropped.
+    assert [t for t, _ in result.output.equity] == [int(c.timestamp()) for c in closes]
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        kinds = [r.kind for r in load_chain(conn, ws)]
+        stored = load_run(conn, ws, result.record.run_id)
+    assert kinds == [EventKind.TRIAL_STARTED, EventKind.RUN_FINISHED]
+    assert stored.parameters["root"] == "SYN_NQ"
+    assert stored.parameters["margin_initial"] == "20000"
+
+
+def test_grid_runs_use_the_same_futures_data(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    bt = _Backtest(_window_closes(snapshot_dir))
+    params = _params(snapshot_dir)
+    _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, params, grid=({**params, "cash": "2"},))
+    assert len(bt.calls) == 2
+    assert bt.calls[1] == bt.calls[0]  # same LEAN folder, same CME futures mount
+
+
+@pytest.mark.parametrize("drop", ["root", "lean_future", "margin_initial", "margin_maintenance"])
+def test_missing_futures_data_parameters_are_refused_before_recording(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path, drop: str
+) -> None:
+    params = _params(snapshot_dir)
+    del params[drop]
+    with pytest.raises(ValueError, match=drop):
+        _run(dbs, ws, snapshot_dir, algorithm, tmp_path, _Backtest([]), params)
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        assert load_chain(conn, ws) == []
+
+
+def test_unknown_lean_ticker_or_root_is_refused(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    for key, value in (("lean_future", "ES"), ("root", "SYN_ES")):
+        params = {**_params(snapshot_dir), key: value}
+        with pytest.raises(ValueError, match=key):
+            _run(dbs, ws, snapshot_dir, algorithm, tmp_path, _Backtest([]), params)
+
+
+def test_spec_roll_rule_and_parameters() -> None:
+    spec = opening_range_spec()
+    assert roll_rule(spec) == SessionsBeforeLastTrade(8)
+    data = spec.model_dump(mode="json")
+    data["universe"]["roll"] = {"rule": "volume_crossover"}
+    assert roll_rule(Spec.model_validate(data)) == VolumeCrossover()
+
+
+def test_parameters_come_from_the_spec_and_snapshot(snapshot_dir: Path) -> None:
+    p = _params(snapshot_dir)
+    assert p["contracts"] == "2024-02-13:2024-03-15,2024-03-05:2024-06-21"
+    assert p["skip"] == "2024-02-19"  # Presidents' Day early close
+    assert (p["slippage_ticks"], p["commission"]) == ("1", "2.25")
+
+
+@pytest.mark.lean
+def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_path: Path) -> None:
+    first = run_sample(tmp_path / "a", dbs.app)
+    assert first.matches_reference and first.reconciles and first.chain_ok
+    assert first.n_fills > 200
+    second = run_sample(tmp_path / "b", dbs.app)
+    # Every run is a new trial of the same strategy.
+    assert second.result.record.trial_number == first.result.record.trial_number + 1
+    assert second.chain_ok

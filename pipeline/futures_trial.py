@@ -1,0 +1,245 @@
+"""Phase A1 exit test: a textbook futures strategy as a logged trial (docs/12-owner-first.md).
+
+``make sample-nq-trial`` builds a synthetic NQ-shaped snapshot (decision 0022), runs the
+opening-range breakout (decision 0026) through ``run_trial`` so the trial is written to
+the ledger before it starts, then checks that LEAN's fills match the independent
+reference and that the workspace's ledger chain verifies.
+
+It uses its own local database, ``algoverify_sample``, created and migrated on first use,
+so synthetic trials never enter the owner's real ledger. Every run of the command is a
+new trial of the same strategy, and the trial number shows it.
+
+No gates run: futures gates arrive in phase A2. The run is recorded as completed with no
+gate results, which is not a pass.
+"""
+
+import argparse
+import os
+import tempfile
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pandas as pd
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Engine, create_engine, make_url, text
+from sqlalchemy.pool import NullPool
+
+from engine.futures_reference import RefFill, early_closes, simulate
+from engine.lean_futures import contracts_parameter
+from pipeline.gates.runner import Mode
+from pipeline.gates.thresholds import load_thresholds
+from pipeline.ledger.chain import verify_chain
+from pipeline.ledger.store import load_chain, set_workspace
+from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
+from pipeline.marketdata.rolls import (
+    RollRule,
+    SessionsBeforeLastTrade,
+    VolumeCrossover,
+    roll_schedule,
+)
+from pipeline.marketdata.synthetic_futures import build_futures_snapshot
+from pipeline.runs import Market, TrialResult, git_pipeline_version, run_trial
+from pipeline.spec.schema import (
+    FuturesCosts,
+    FuturesUniverse,
+    Section,
+    SessionsBeforeLastTradeRoll,
+    Spec,
+    spec_hash,
+)
+
+REPO = Path(__file__).resolve().parents[1]
+ALGORITHM = REPO / "engine/algorithms/nq_opening_range"
+ALEMBIC_INI = REPO / "alembic.ini"
+ADMIN_URL = os.environ.get(
+    "ALGOVERIFY_ADMIN_URL", "postgresql+psycopg://postgres@127.0.0.1:54329/postgres"
+)
+SAMPLE_DATABASE = "algoverify_sample"
+WORKSPACE = "local"
+STRATEGY = "nq-opening-range-synthetic"
+SEED = 0
+DATA_START, DATA_END = date(2024, 1, 2), date(2024, 6, 28)  # the March and June rolls
+START, END = date(2024, 1, 3), date(2024, 6, 27)
+CASH = 1_000_000
+MARGIN = (20_000, 18_000)  # stated for the synthetic sample; real margins are the owner's
+THRESHOLDS_VERSION = 2
+
+
+def roll_rule(spec: Spec) -> RollRule:
+    """The spec's stated roll rule as a ``pipeline.marketdata.rolls`` rule."""
+    if not isinstance(spec.universe, FuturesUniverse):
+        raise ValueError("not a futures spec")
+    roll = spec.universe.roll
+    if isinstance(roll, SessionsBeforeLastTradeRoll):
+        return SessionsBeforeLastTrade(roll.sessions)
+    return VolumeCrossover()
+
+
+def opening_range_spec(root: str = "SYN_NQ") -> Spec:
+    """The A1 exit strategy as a spec: 1 tick slippage, $2.25 commission per contract."""
+    return Spec.model_validate(
+        {
+            "schema_version": 1,
+            "name": "NQ 30-minute opening-range breakout (synthetic data)",
+            "source": "code",
+            "universe": {
+                "root": root,
+                "roll": {"rule": "sessions_before_last_trade", "sessions": 8},
+            },
+            "signal": {"range": "bars_ending_0931_to_1000", "breakout": "close_outside_range"},
+            "entry": {"window": "bars_ending_1001_to_1530", "contracts": 1, "per_session": 1},
+            "exit": {"at": "15:45"},
+            "weighting": {"scheme": "fixed_contracts"},
+            "index_changes": "not_applicable",
+            "costs": {"slippage_ticks": 1, "commission_per_contract": "2.25"},
+            "parameters": {},
+            "rationale": "Textbook intraday breakout, used to test the engine.",
+            "expected_behaviour": {
+                "positions": 1,
+                "holding_days": "0.2",
+                "turnover_per_week": 5,
+                "trades_per_year": 250,
+            },
+            "applicable_gates": "all",
+            "design_choices": [],
+            "provenance": {s.value: "user_text" for s in Section},
+        }
+    )
+
+
+def opening_range_parameters(
+    tables: FuturesTables, spec: Spec, *, start: date, end: date, cash: int,
+    margin: tuple[int, int], lean_future: str,
+) -> dict[str, str]:  # fmt: skip
+    """The algorithm's parameters, all derived from the spec and the snapshot."""
+    if not isinstance(spec.universe, FuturesUniverse) or not isinstance(spec.costs, FuturesCosts):
+        raise ValueError("not a futures spec")
+    root = spec.universe.root
+    calendar = str(tables.roots.set_index("root").loc[root, "calendar"])
+    schedule = roll_schedule(tables, root, roll_rule(spec))
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "cash": str(cash),
+        "slippage_ticks": str(spec.costs.slippage_ticks),
+        "commission": format(Decimal(spec.costs.commission_per_contract), "f"),
+        "contracts": contracts_parameter(tables, root, schedule, start, end),
+        "skip": ",".join(
+            d.isoformat() for d in early_closes(tables, calendar) if start <= d <= end
+        ),
+        "root": root,
+        "lean_future": lean_future,
+        "margin_initial": str(margin[0]),
+        "margin_maintenance": str(margin[1]),
+    }
+
+
+def _futures_root(spec: Spec) -> str:
+    if not isinstance(spec.universe, FuturesUniverse):
+        raise ValueError("not a futures spec")
+    return spec.universe.root
+
+
+def reference_fills(
+    tables: FuturesTables, spec: Spec, start: date, end: date
+) -> tuple[list[RefFill], Decimal]:
+    if not isinstance(spec.universe, FuturesUniverse) or not isinstance(spec.costs, FuturesCosts):
+        raise ValueError("not a futures spec")
+    schedule = roll_schedule(tables, spec.universe.root, roll_rule(spec))
+    return simulate(tables, spec.universe.root, schedule, start=start, end=end,
+                    slippage_ticks=spec.costs.slippage_ticks,
+                    commission=Decimal(spec.costs.commission_per_contract))  # fmt: skip
+
+
+def sample_engines(admin_url: str = ADMIN_URL) -> tuple[Engine, Engine]:
+    """(owner, app) engines for the sample database, created and migrated if needed."""
+    admin = make_url(admin_url)
+    root = create_engine(admin, isolation_level="AUTOCOMMIT", poolclass=NullPool)
+    with root.connect() as conn:
+        exists = conn.execute(
+            text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": SAMPLE_DATABASE}
+        ).first()
+        if not exists:
+            conn.execute(text(f'CREATE DATABASE "{SAMPLE_DATABASE}" OWNER algoverify_owner'))
+    owner_url = admin.set(username="algoverify_owner", database=SAMPLE_DATABASE)
+    config = Config(str(ALEMBIC_INI))
+    config.attributes["database_url"] = owner_url.render_as_string(hide_password=False)
+    command.upgrade(config, "head")
+    app = create_engine(admin.set(username="algoverify_app", database=SAMPLE_DATABASE),
+                        poolclass=NullPool)  # fmt: skip
+    return create_engine(owner_url, poolclass=NullPool), app
+
+
+@dataclass(frozen=True)
+class SampleOutcome:
+    result: TrialResult
+    matches_reference: bool
+    reconciles: bool
+    chain_ok: bool
+    n_fills: int
+
+
+def run_sample(out: Path, app: Engine) -> SampleOutcome:
+    """Build the synthetic snapshot under ``out`` and run the A1 exit trial on it."""
+    snapshot_dir = out / "snapshot"
+    build_futures_snapshot(snapshot_dir, seed=SEED, start=DATA_START, end=DATA_END)
+    tables = read_futures_snapshot(snapshot_dir).tables
+    spec = opening_range_spec()
+    params = opening_range_parameters(tables, spec, start=START, end=END, cash=CASH,
+                                      margin=MARGIN, lean_future="NQ")  # fmt: skip
+    result = run_trial(
+        app, workspace_id=WORKSPACE, strategy_id=STRATEGY, algorithm=ALGORITHM,
+        snapshot_dir=snapshot_dir, parameters=params, seed=SEED,
+        pipeline_version=git_pipeline_version(REPO), work=out / "trial",
+        clock=lambda: datetime.now(UTC), thresholds=load_thresholds(THRESHOLDS_VERSION),
+        mode=Mode.STANDARD, gates=lambda _inputs: [], applies=spec.applies,
+        spec_hash=spec_hash(spec), market=Market.FUTURES,
+    )  # fmt: skip
+    ref, fees = reference_fills(tables, spec, START, END)
+    got = [(pd.Timestamp(f.time_utc), f.quantity, f.price) for f in result.output.fills]
+    want = [(r.time_utc, Decimal(r.quantity), r.price) for r in ref]
+    root = _futures_root(spec)
+    multiplier = Decimal(
+        str(dict(zip(tables.roots["root"], tables.roots["multiplier"], strict=True))[root])
+    )
+    pnl = sum((-r.quantity * r.price * multiplier for r in ref), Decimal(0))
+    with app.begin() as conn:
+        set_workspace(conn, WORKSPACE)
+        chain = verify_chain(load_chain(conn, WORKSPACE))
+    return SampleOutcome(
+        result,
+        matches_reference=got == want,
+        reconciles=result.output.equity[-1][1] == CASH + pnl - fees,
+        chain_ok=chain.ok,
+        n_fills=len(got),
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("out", nargs="?", type=Path, help="new folder for data and run output")
+    args = parser.parse_args(argv)
+    out: Path = args.out or Path(tempfile.mkdtemp(prefix="algoverify-nq-trial-"))
+    _, app = sample_engines()
+    outcome = run_sample(out, app)
+    r = outcome.result
+    print(f"Synthetic data, not market data. Output in {out}")
+    print(f"strategy {STRATEGY}: trial {r.record.trial_number}, run {r.record.run_id}")
+    print(f"fills: {outcome.n_fills}  final equity: {r.output.equity[-1][1]}")
+    print("gates: none run (futures gates arrive in phase A2); this is not a pass")
+    checks = {
+        "fills match the independent reference": outcome.matches_reference,
+        "final equity equals cash plus P&L less commission": outcome.reconciles,
+        "ledger chain verifies": outcome.chain_ok,
+    }
+    for name, ok in checks.items():
+        print(f"{'ok  ' if ok else 'FAIL'} {name}")
+    return 0 if all(checks.values()) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

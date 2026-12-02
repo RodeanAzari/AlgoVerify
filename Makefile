@@ -1,5 +1,5 @@
 # Commands listed in CLAUDE.md. Targets for parts not built yet fail loudly.
-.PHONY: setup dev db test e2e lint typecheck audit secrets verify sample-futures
+.PHONY: setup dev db test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial
 
 setup:
 	uv sync
@@ -37,3 +37,9 @@ verify: lint typecheck test audit secrets
 # Needs Docker and the pinned LEAN image. Writes to a new temporary folder.
 sample-futures:
 	uv run python -m engine.futures_sample
+
+# Phase A1 exit test (docs/12, decision 0026): the NQ opening-range breakout on synthetic
+# data as a logged trial, checked against the reference. Needs Docker and `make db`; uses
+# its own local database, algoverify_sample, never the owner's ledger.
+sample-nq-trial: db
+	uv run python -m pipeline.futures_trial

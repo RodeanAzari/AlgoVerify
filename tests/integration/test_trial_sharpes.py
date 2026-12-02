@@ -20,7 +20,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from engine.runner import RunOutput
+from engine.runner import EQUITY_MOUNT, RunOutput
 from pipeline.gates.runner import Gate, Mode
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.store import set_workspace
@@ -79,7 +79,7 @@ def _run(
     ticks = itertools.count()
 
     def backtest(*, lean_data: Path, algorithm: Path, parameters: dict[str, str],
-                 work: Path) -> RunOutput:  # fmt: skip
+                 work: Path, data_mount: str = EQUITY_MOUNT) -> RunOutput:  # fmt: skip
         if isinstance(output, Exception):
             raise output
         return output

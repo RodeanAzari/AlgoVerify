@@ -26,6 +26,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
@@ -35,12 +36,23 @@ from sqlalchemy import Connection, Engine, bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 
 from engine.lean_data import write_lean_data
-from engine.runner import LEAN_IMAGE, EngineError, RunOutput, run_backtest, session_closes
+from engine.lean_futures import LEAN_FUTURES, write_lean_futures
+from engine.runner import (
+    EQUITY_MOUNT,
+    FUTURES_CME_MOUNT,
+    LEAN_IMAGE,
+    EngineError,
+    RunOutput,
+    futures_session_closes,
+    run_backtest,
+    session_closes,
+)
 from pipeline.gates.runner import Gate, GateResult, Mode, Outcome, Verdict, run_gates
 from pipeline.gates.thresholds import Op, Thresholds
 from pipeline.ledger.canonical import JSONValue, payload_hash, sha256_hex
 from pipeline.ledger.chain import EventKind, LedgerEntry, Sha256Hex, UtcDatetime
 from pipeline.ledger.store import append_event, next_trial_number, set_workspace
+from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
 from pipeline.marketdata.snapshot import SnapshotTables, read_snapshot
 from pipeline.spec.schema import GateId
 from pipeline.stats.annualisation import sharpe_ratio, simple_returns
@@ -48,8 +60,69 @@ from pipeline.stats.annualisation import sharpe_ratio, simple_returns
 
 class Backtest(Protocol):
     def __call__(
-        self, *, lean_data: Path, algorithm: Path, parameters: dict[str, str], work: Path
+        self,
+        *,
+        lean_data: Path,
+        algorithm: Path,
+        parameters: dict[str, str],
+        work: Path,
+        data_mount: str = EQUITY_MOUNT,
     ) -> RunOutput: ...
+
+
+class Market(StrEnum):
+    EQUITY = "equity"
+    FUTURES = "futures"
+
+
+# A futures trial names its data in its parameters, so the run record reproduces it:
+# the snapshot root, LEAN's ticker for it (LEAN_FUTURES) and the margin per contract in
+# dollars, which the snapshot does not hold (decision 0025).
+FUTURES_DATA_PARAMETERS = ("root", "lean_future", "margin_initial", "margin_maintenance")
+
+
+@dataclass(frozen=True)
+class _TrialData:
+    snapshot_id: str
+    tables: SnapshotTables | FuturesTables
+    mount: str
+    write_lean: Callable[[Path], Path]
+    closes: Callable[[RunOutput], RunOutput]
+
+
+def _equity_data(snapshot_dir: Path) -> _TrialData:
+    snapshot = read_snapshot(snapshot_dir)
+    sessions = [d.date() for d in snapshot.tables.sessions["date"]]
+
+    def write(dest: Path) -> Path:
+        write_lean_data(snapshot, dest)
+        return dest / "equity/usa"
+
+    return _TrialData(snapshot.snapshot_id, snapshot.tables, EQUITY_MOUNT, write,
+                      lambda output: session_closes(output, sessions))  # fmt: skip
+
+
+def _futures_data(snapshot_dir: Path, parameters: dict[str, str]) -> _TrialData:
+    missing = [k for k in FUTURES_DATA_PARAMETERS if k not in parameters]
+    if missing:
+        raise ValueError(f"a futures trial needs parameters {missing}")
+    if parameters["lean_future"] not in LEAN_FUTURES:
+        raise ValueError("lean_future is not a futures ticker the engine knows")
+    snapshot = read_futures_snapshot(snapshot_dir)
+    tables, root = snapshot.tables, parameters["root"]
+    lean = LEAN_FUTURES[parameters["lean_future"]]
+    margin = (int(parameters["margin_initial"]), int(parameters["margin_maintenance"]))
+    roots = tables.roots.set_index("root")
+    if root not in roots.index:
+        raise ValueError("root is not in the snapshot")
+    s = tables.sessions[tables.sessions["calendar"] == roots.loc[root, "calendar"]]
+    sessions = [(d.date(), c.to_pydatetime()) for d, c in zip(s["date"], s["close"], strict=True)]
+
+    def write(dest: Path) -> Path:
+        return write_lean_futures(tables, root, lean, dest, margin=margin)
+
+    return _TrialData(snapshot.snapshot_id, tables, FUTURES_CME_MOUNT, write,
+                      lambda output: futures_session_closes(output, sessions))  # fmt: skip
 
 
 class RunRecord(BaseModel):
@@ -103,7 +176,7 @@ class GateInputs:
     output: RunOutput
     history: TrialHistory
     grid: tuple[GridRun, ...]
-    tables: SnapshotTables
+    tables: SnapshotTables | FuturesTables
     seed: int
 
 
@@ -367,6 +440,7 @@ def run_trial(
     spec_hash: str | None = None,
     backtest: Backtest = run_backtest,
     grid: Sequence[dict[str, str]] = (),
+    market: Market = Market.EQUITY,
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
@@ -374,7 +448,9 @@ def run_trial(
     reduced to one close per session (decision 0018), the strategy's trial history and
     the grid runs. ``grid`` is gate 05's parameter sets
     (``pipeline.gates.grid``), each backtested on the same data after the trial's own
-    run. ``applies`` is the spec's
+    run. ``market`` picks the snapshot kind; a futures trial names its root, LEAN
+    ticker and margins in its parameters (``FUTURES_DATA_PARAMETERS``) and its equity is
+    reduced to one close per futures session. ``applies`` is the spec's
     declaration of which gates apply. The thresholds version is fixed when the trial
     starts and recorded with it, so the run keeps the version it started with.
 
@@ -382,7 +458,11 @@ def run_trial(
     algorithm folder); a failure there raises before anything is recorded, since nothing
     ran. From the moment ``trial_started`` commits, the trial counts whatever happens.
     """
-    snapshot = read_snapshot(snapshot_dir)
+    data = (
+        _equity_data(snapshot_dir)
+        if market is Market.EQUITY
+        else _futures_data(snapshot_dir, dict(parameters))
+    )
     code_hash = hash_code(algorithm)
     work.mkdir(parents=True, exist_ok=False)
 
@@ -398,7 +478,7 @@ def run_trial(
             code_hash=code_hash,
             parameters=dict(parameters),
             seed=seed,
-            data_snapshot_id=snapshot.snapshot_id,
+            data_snapshot_id=data.snapshot_id,
             engine_version=LEAN_IMAGE,
             pipeline_version=pipeline_version,
             thresholds_version=thresholds.label,
@@ -425,27 +505,26 @@ def run_trial(
         )
 
     grid_runs: list[GridRun] = []
-    sessions = [d.date() for d in snapshot.tables.sessions["date"]]
     try:
-        write_lean_data(snapshot, work / "lean")
-        output = session_closes(
+        lean_data = data.write_lean(work / "lean")
+        output = data.closes(
             backtest(
-                lean_data=work / "lean/equity/usa",
+                lean_data=lean_data,
                 algorithm=algorithm,
                 parameters=record.parameters,
                 work=work / "run",
-            ),
-            sessions,
+                data_mount=data.mount,
+            )
         )
         for i, params in enumerate(grid):
-            grid_output = session_closes(
+            grid_output = data.closes(
                 backtest(
-                    lean_data=work / "lean/equity/usa",
+                    lean_data=lean_data,
                     algorithm=algorithm,
                     parameters=dict(params),
                     work=work / "grid" / str(i),
-                ),
-                sessions,
+                    data_mount=data.mount,
+                )
             )
             grid_runs.append(GridRun(dict(params), grid_output))
         sharpe = trial_sharpe(output)
@@ -454,7 +533,7 @@ def run_trial(
             prior = _prior_sharpes(conn, record)
         own = [] if sharpe[0] is None else [sharpe[0]]
         history = TrialHistory(record.trial_number, tuple(prior + own))
-        inputs = GateInputs(output, history, tuple(grid_runs), snapshot.tables, record.seed)
+        inputs = GateInputs(output, history, tuple(grid_runs), data.tables, record.seed)
         verdict = run_gates(gates(inputs), thresholds, mode=mode, applies=applies)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,

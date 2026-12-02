@@ -15,23 +15,33 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+import pandas as pd
 import pytest
 
-from engine.runner import FUTURES_CME_MOUNT, RunOutput
+from engine.runner import FUTURES_CME_MOUNT, EngineError, RunOutput
 from pipeline.futures_trial import (
     opening_range_parameters,
     opening_range_spec,
     run_sample,
 )
 from pipeline.gates.futures import roll_rule
-from pipeline.gates.runner import Mode, Outcome
+from pipeline.gates.runner import Gate, Mode, Outcome
 from pipeline.gates.thresholds import load_thresholds
+from pipeline.ledger.canonical import payload_hash
 from pipeline.ledger.chain import EventKind
 from pipeline.ledger.store import load_chain, set_workspace
 from pipeline.marketdata.futures import read_futures_snapshot
 from pipeline.marketdata.rolls import SessionsBeforeLastTrade, VolumeCrossover
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
-from pipeline.runs import Market, TrialResult, load_run, run_trial
+from pipeline.runs import (
+    GateInputs,
+    LookaheadRun,
+    Market,
+    TrialResult,
+    load_run,
+    robustness_payload,
+    run_trial,
+)
 from pipeline.spec.schema import Spec
 from tests.integration.conftest import Databases
 
@@ -72,13 +82,18 @@ def _params(snapshot_dir: Path) -> dict[str, str]:
 class _Backtest:
     """Stands in for LEAN: samples at 16:59 New York and at midnight, as LEAN does."""
 
-    def __init__(self, sessions: list[datetime]) -> None:
+    def __init__(self, sessions: list[datetime], fail_on_call: int | None = None) -> None:
         self.sessions = sessions
         self.calls: list[tuple[Path, str]] = []
+        self.params: list[dict[str, str]] = []
+        self.fail_on_call = fail_on_call
 
     def __call__(self, *, lean_data: Path, algorithm: Path, parameters: dict[str, str],
                  work: Path, data_mount: str = "") -> RunOutput:  # fmt: skip
         self.calls.append((lean_data, data_mount))
+        self.params.append(dict(parameters))
+        if len(self.calls) == self.fail_on_call:
+            raise EngineError("LEAN exited with code 1")
         samples = []
         for k, close in enumerate(self.sessions):
             samples.append((int((close - timedelta(minutes=1)).timestamp()), Decimal(100 + k)))
@@ -88,13 +103,14 @@ class _Backtest:
 
 def _run(dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, work: Path,
          backtest: _Backtest, params: dict[str, str],
-         grid: tuple[dict[str, str], ...] = ()) -> TrialResult:  # fmt: skip
+         grid: tuple[dict[str, str], ...] = (), lookahead: bool = False,
+         gates: Callable[[GateInputs], list[Gate]] = lambda _i: []) -> TrialResult:  # fmt: skip
     return run_trial(
         dbs.app, workspace_id=ws, strategy_id="nq", algorithm=algorithm,
         snapshot_dir=snapshot_dir, parameters=params, seed=0, pipeline_version="test",
         work=work / uuid4().hex, clock=_clock(), thresholds=load_thresholds(2),
-        mode=Mode.STANDARD, gates=lambda _i: [], applies=lambda _g: True,
-        backtest=backtest, market=Market.FUTURES, grid=grid,
+        mode=Mode.STANDARD, gates=gates, applies=lambda _g: True,
+        backtest=backtest, market=Market.FUTURES, grid=grid, lookahead=lookahead,
     )  # fmt: skip
 
 
@@ -134,6 +150,93 @@ def test_grid_runs_use_the_same_futures_data(
     _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, params, grid=({**params, "cash": "2"},))
     assert len(bt.calls) == 2
     assert bt.calls[1] == bt.calls[0]  # same LEAN folder, same CME futures mount
+
+
+def _cuts(snapshot_dir: Path) -> list[date]:
+    """A third and two thirds of the way through the window's sessions, by hand."""
+    s = read_futures_snapshot(snapshot_dir).tables.sessions
+    window = [d.date() for d in s["date"] if START <= d.date() <= END]
+    return [window[len(window) // 3], window[2 * len(window) // 3]]
+
+
+def _lean_dates(lean_data: Path) -> list[date]:
+    """The UTC dates of the minute trade zips LEAN would read."""
+    return sorted({date.fromisoformat(f"{z.name[:4]}-{z.name[4:6]}-{z.name[6:8]}")
+                   for z in (lean_data / "minute").rglob("*_trade.zip")})  # fmt: skip
+
+
+def test_lookahead_reruns_end_at_each_cut_and_are_logged(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    # Window 13 Feb to 21 Mar 2024: 28 sessions (Presidents' Day included), so cuts at
+    # 0-based 9 and 18: 26 February and 8 March.
+    cuts = _cuts(snapshot_dir)
+    assert cuts == [date(2024, 2, 26), date(2024, 3, 8)]
+    bt = _Backtest(_window_closes(snapshot_dir))
+    params = _params(snapshot_dir)
+    seen: list[GateInputs] = []
+
+    def gates(inputs: GateInputs) -> list[Gate]:
+        seen.append(inputs)
+        return []
+
+    result = _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, params, lookahead=True,
+                  gates=gates)  # fmt: skip
+    assert len(bt.calls) == 3
+    assert bt.params[0] == params
+    assert bt.params[1:] == [{**params, "end": c.isoformat()} for c in cuts]
+    closes = read_futures_snapshot(snapshot_dir).tables.sessions.set_index("date")["close"]
+    for (lean_data, mount), cut in zip(bt.calls[1:], cuts, strict=True):
+        assert mount == FUTURES_CME_MOUNT
+        # Data runs to the cut session's close and no further.
+        assert _lean_dates(lean_data)[-1] == closes[pd.Timestamp(cut)].date()
+    assert _lean_dates(bt.calls[0][0])[-1] > _lean_dates(bt.calls[2][0])[-1]
+    assert [r.cut for r in seen[0].lookahead] == cuts
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        chain = load_chain(conn, ws)
+    robust = EventKind.ROBUSTNESS_RUN
+    assert [r.kind for r in chain] == [EventKind.TRIAL_STARTED, robust, robust,
+                                       EventKind.RUN_FINISHED]  # fmt: skip
+    for record, run, i in zip(chain[1:3], seen[0].lookahead, range(2), strict=True):
+        want = robustness_payload(result.record.run_id, i, run, "gate_00_lookahead")
+        assert want["purpose"] == "gate_00_lookahead"
+        assert record.payload_hash == payload_hash(want)
+
+
+def test_a_failed_lookahead_rerun_is_an_error_after_logging_the_finished_one(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    bt = _Backtest(_window_closes(snapshot_dir), fail_on_call=3)
+    with pytest.raises(EngineError):
+        _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, _params(snapshot_dir),
+             lookahead=True)  # fmt: skip
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        kinds = [r.kind for r in load_chain(conn, ws)]
+    assert kinds == [EventKind.TRIAL_STARTED, EventKind.ROBUSTNESS_RUN, EventKind.RUN_FINISHED]
+
+
+@pytest.mark.parametrize("drop", ["start", "end"])
+def test_lookahead_needs_start_and_end_and_is_refused_before_recording(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path, drop: str
+) -> None:
+    params = _params(snapshot_dir)
+    del params[drop]
+    with pytest.raises(ValueError, match="start and end"):
+        _run(dbs, ws, snapshot_dir, algorithm, tmp_path, _Backtest([]), params, lookahead=True)
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        assert load_chain(conn, ws) == []
+
+
+def test_lookahead_run_payload_names_its_purpose() -> None:
+    run = LookaheadRun(date(2024, 2, 27), {"end": "2024-02-27"}, RunOutput([], [], ""))
+    assert robustness_payload("r", 1, run, "gate_00_lookahead") == {
+        "run_id": "r", "purpose": "gate_00_lookahead", "index": 1,
+        "parameters_hash": payload_hash({"end": "2024-02-27"}),
+        "result_hash": payload_hash({"fills": [], "equity": []}),
+    }  # fmt: skip
 
 
 @pytest.mark.parametrize("drop", ["root", "lean_future", "margin_initial", "margin_maintenance"])

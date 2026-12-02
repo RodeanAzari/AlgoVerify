@@ -285,3 +285,21 @@ def test_run_record_refuses_non_string_parameters() -> None:
             parameters={"fast": 5}, seed=0, data_snapshot_id="0" * 64,  # type: ignore[dict-item]
             engine_version="e", pipeline_version="p", thresholds_version=None, mode=None,
         )  # fmt: skip
+
+
+def test_lookahead_reruns_on_an_equity_trial_are_refused_before_recording(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    # Gate 00's truncation reruns are built for futures only (decision 0029).
+    def backtest(**_: object) -> RunOutput:
+        raise AssertionError("nothing may run")
+
+    with pytest.raises(ValueError, match="futures trials only"):
+        run_trial(
+            dbs.app, workspace_id=ws, strategy_id="s", algorithm=algorithm,
+            snapshot_dir=snapshot_dir, parameters=PARAMS, seed=7, pipeline_version="test",
+            work=tmp_path / "w", clock=_clock(), thresholds=load_thresholds(2),
+            mode=Mode.STANDARD, gates=lambda _i: [], applies=lambda _g: True,
+            backtest=backtest, lookahead=True,
+        )  # fmt: skip
+    assert _chain(dbs.app, ws) == []

@@ -196,8 +196,8 @@ class LookaheadRun:
 @dataclass(frozen=True)
 class GateInputs:
     """What a gate builder gets: the trial's output, its history, its grid runs, the
-    snapshot it ran on, its recorded seed, from which gates draw randomness, and its
-    look-ahead reruns."""
+    snapshot it ran on, its recorded seed, from which gates draw randomness, its
+    look-ahead reruns and its gate 04 neighbour runs."""
 
     output: RunOutput
     history: TrialHistory
@@ -205,6 +205,7 @@ class GateInputs:
     tables: SnapshotTables | FuturesTables
     seed: int
     lookahead: tuple[LookaheadRun, ...] = ()
+    neighbours: tuple[GridRun, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -338,7 +339,7 @@ def robustness_payload(
     run_id: str, index: int, run: GridRun | LookaheadRun, purpose: str = "gate_05_grid"
 ) -> dict[str, JSONValue]:
     """A ``robustness_run`` payload: hashes only, since parameters are strategy content.
-    ``purpose`` is ``gate_05_grid`` or ``gate_00_lookahead``."""
+    ``purpose`` is ``gate_05_grid``, ``gate_04_neighbour`` or ``gate_00_lookahead``."""
     return {
         "run_id": run_id,
         "purpose": purpose,
@@ -358,6 +359,7 @@ def _close(
     sharpe: tuple[float | None, int] | None = None,
     grid: Sequence[GridRun] = (),
     lookahead: Sequence[LookaheadRun] = (),
+    neighbours: Sequence[GridRun] = (),
 ) -> None:
     """Append grid runs, look-ahead reruns, gate results, trial Sharpe and the closing
     record in one transaction."""
@@ -378,6 +380,11 @@ def _close(
         set_workspace(conn, record.workspace_id)
         for i, run in enumerate(grid):
             payload_hash_ = payload_hash(robustness_payload(record.run_id, i, run))
+            append_event(conn, entry(EventKind.ROBUSTNESS_RUN, payload_hash_, None))
+        for i, run in enumerate(neighbours):
+            payload_hash_ = payload_hash(
+                robustness_payload(record.run_id, i, run, "gate_04_neighbour")
+            )
             append_event(conn, entry(EventKind.ROBUSTNESS_RUN, payload_hash_, None))
         for i, cut_run in enumerate(lookahead):
             payload_hash_ = payload_hash(
@@ -497,6 +504,7 @@ def run_trial(
     grid: Sequence[dict[str, str]] = (),
     market: Market = Market.EQUITY,
     lookahead: bool = False,
+    neighbours: Sequence[dict[str, str]] = (),
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
@@ -513,7 +521,9 @@ def run_trial(
     With ``lookahead`` (futures only; the parameters must hold ``start`` and ``end``)
     the trial is rerun on data cut at the close of the sessions a third and two thirds
     of the way through the window, each with ``end`` set to its cut session, for gate
-    00 (decision 0029). Each rerun writes a ``robustness_run`` record.
+    00 (decision 0029). Each rerun writes a ``robustness_run`` record. ``neighbours``
+    are gate 04's parameter sets (``pipeline.gates.neighbours``, decision 0031), run on
+    the same data after the grid, each logged the same way.
 
     ``work`` must not exist yet. Inputs are checked first (the snapshot's hashes, the
     algorithm folder); a failure there raises before anything is recorded, since nothing
@@ -568,6 +578,7 @@ def run_trial(
 
     grid_runs: list[GridRun] = []
     cut_runs: list[LookaheadRun] = []
+    neighbour_runs: list[GridRun] = []
     try:
         lean_data = data.write_lean(work / "lean")
         output = data.closes(
@@ -590,6 +601,17 @@ def run_trial(
                 )
             )
             grid_runs.append(GridRun(dict(params), grid_output))
+        for i, params in enumerate(neighbours):
+            neighbour_output = data.closes(
+                backtest(
+                    lean_data=lean_data,
+                    algorithm=algorithm,
+                    parameters=dict(params),
+                    work=work / "neighbours" / str(i),
+                    data_mount=data.mount,
+                )
+            )
+            neighbour_runs.append(GridRun(dict(params), neighbour_output))
         for i, cut in enumerate(cuts):
             if data.write_lean_until is None:  # checked by _lookahead_cuts before recording
                 raise ValueError("look-ahead reruns are built for futures trials only")
@@ -609,16 +631,16 @@ def run_trial(
         own = [] if sharpe[0] is None else [sharpe[0]]
         history = TrialHistory(record.trial_number, tuple(prior + own))
         inputs = GateInputs(output, history, tuple(grid_runs), data.tables, record.seed,
-                            tuple(cut_runs))  # fmt: skip
+                            tuple(cut_runs), tuple(neighbour_runs))  # fmt: skip
         verdict = run_gates(gates(inputs), thresholds, mode=mode, applies=applies)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,
                {"status": "error", "error": _describe(exc)}, clock, grid=grid_runs,
-               lookahead=cut_runs)  # fmt: skip
+               lookahead=cut_runs, neighbours=neighbour_runs)  # fmt: skip
         raise
     except BaseException:
         _close(db, record, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock,
-               grid=grid_runs, lookahead=cut_runs)  # fmt: skip
+               grid=grid_runs, lookahead=cut_runs, neighbours=neighbour_runs)  # fmt: skip
         raise
 
     result_hash = payload_hash(result_payload(output))
@@ -629,5 +651,5 @@ def run_trial(
         "first_failed": verdict.first_failed,
     }
     _close(db, record, EventKind.RUN_FINISHED, finished, clock, verdict.results, sharpe, grid_runs,
-           cut_runs)  # fmt: skip
+           cut_runs, neighbour_runs)  # fmt: skip
     return TrialResult(record, output, result_hash, verdict)

@@ -10,7 +10,8 @@ so synthetic trials never enter the owner's real ledger. Every run of the comman
 new trial of the same strategy, and the trial number shows it.
 
 The gates built so far for futures run on it (``pipeline.gates.futures``: 00 with its
-look-ahead reruns, decision 0029; 02, decision 0028) in diagnostic mode, so each reports
+look-ahead reruns, decision 0029; 02, decision 0028; 03, decision 0030; 04 with its
+neighbour runs, decision 0031) in diagnostic mode, so each reports
 even after gate 00 fails, as it must on six months of data. Gates not built yet are
 absent, so no verdict here is a pass.
 """
@@ -33,6 +34,7 @@ from sqlalchemy.pool import NullPool
 from engine.futures_reference import RefFill, early_closes, simulate
 from engine.lean_futures import contracts_parameter
 from pipeline.gates.futures import futures_gates, roll_rule
+from pipeline.gates.neighbours import neighbour_parameters
 from pipeline.gates.runner import Mode
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.chain import verify_chain
@@ -192,6 +194,7 @@ def run_sample(out: Path, app: Engine, algorithm: Path = ALGORITHM) -> SampleOut
         clock=lambda: datetime.now(UTC), thresholds=load_thresholds(THRESHOLDS_VERSION),
         mode=Mode.DIAGNOSTIC, gates=futures_gates(spec, params), applies=spec.applies,
         spec_hash=spec_hash(spec), market=Market.FUTURES, lookahead=True,
+        neighbours=neighbour_parameters(spec.parameters, params),
     )  # fmt: skip
     ref, fees = reference_fills(tables, spec, START, END)
     got = [(pd.Timestamp(f.time_utc), f.quantity, f.price) for f in result.output.fills]

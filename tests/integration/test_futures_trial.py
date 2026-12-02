@@ -25,6 +25,7 @@ from pipeline.futures_trial import (
     run_sample,
 )
 from pipeline.gates.futures import roll_rule
+from pipeline.gates.neighbours import neighbour_parameters
 from pipeline.gates.runner import Gate, Mode, Outcome
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.canonical import payload_hash
@@ -105,6 +106,7 @@ class _Backtest:
 def _run(dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, work: Path,
          backtest: _Backtest, params: dict[str, str],
          grid: tuple[dict[str, str], ...] = (), lookahead: bool = False,
+         neighbours: tuple[dict[str, str], ...] = (),
          gates: Callable[[GateInputs], list[Gate]] = lambda _i: []) -> TrialResult:  # fmt: skip
     return run_trial(
         dbs.app, workspace_id=ws, strategy_id="nq", algorithm=algorithm,
@@ -112,6 +114,7 @@ def _run(dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, work: Pat
         work=work / uuid4().hex, clock=_clock(), thresholds=load_thresholds(2),
         mode=Mode.STANDARD, gates=gates, applies=lambda _g: True,
         backtest=backtest, market=Market.FUTURES, grid=grid, lookahead=lookahead,
+        neighbours=neighbours,
     )  # fmt: skip
 
 
@@ -205,6 +208,51 @@ def test_lookahead_reruns_end_at_each_cut_and_are_logged(
         assert record.payload_hash == payload_hash(want)
 
 
+def test_neighbour_runs_use_the_same_data_and_are_logged(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    bt = _Backtest(_window_closes(snapshot_dir))
+    params = _params(snapshot_dir)
+    hood = tuple(neighbour_parameters(opening_range_spec().parameters, params))
+    assert [n["range_minutes"] for n in hood] == ["25", "35"]  # 10% of 10..60 either way
+    seen: list[GateInputs] = []
+
+    def gates(inputs: GateInputs) -> list[Gate]:
+        seen.append(inputs)
+        return []
+
+    result = _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, params, neighbours=hood,
+                  gates=gates)  # fmt: skip
+    assert bt.params[1:] == list(hood)
+    assert bt.calls[1] == bt.calls[2] == bt.calls[0]  # same LEAN folder and mount
+    assert [n.parameters for n in seen[0].neighbours] == list(hood)
+    # Equity reduced to one close per session, as for the trial.
+    assert seen[0].neighbours[0].output.equity == result.output.equity
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        chain = load_chain(conn, ws)
+    robust = EventKind.ROBUSTNESS_RUN
+    assert [r.kind for r in chain] == [EventKind.TRIAL_STARTED, robust, robust,
+                                       EventKind.RUN_FINISHED]  # fmt: skip
+    for record, run, i in zip(chain[1:3], seen[0].neighbours, range(2), strict=True):
+        want = robustness_payload(result.record.run_id, i, run, "gate_04_neighbour")
+        assert record.payload_hash == payload_hash(want)
+
+
+def test_a_failed_neighbour_run_is_an_error_after_logging_the_finished_one(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    params = _params(snapshot_dir)
+    hood = tuple(neighbour_parameters(opening_range_spec().parameters, params))
+    bt = _Backtest(_window_closes(snapshot_dir), fail_on_call=3)
+    with pytest.raises(EngineError):
+        _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, params, neighbours=hood)
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        kinds = [r.kind for r in load_chain(conn, ws)]
+    assert kinds == [EventKind.TRIAL_STARTED, EventKind.ROBUSTNESS_RUN, EventKind.RUN_FINISHED]
+
+
 def test_a_failed_lookahead_rerun_is_an_error_after_logging_the_finished_one(
     dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
 ) -> None:
@@ -285,7 +333,7 @@ def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_p
     # Gate 00 fails on six months, but the strategy reads no future data: its look-ahead
     # reruns in LEAN agree fill for fill. Gate 02 accepts LEAN's own fills, every one a
     # bar close plus slippage, and reports after the rejection (diagnostic mode).
-    g00, g02, g03 = first.result.verdict.results
+    g00, g02, g03, g04 = first.result.verdict.results
     assert (g00.gate, g00.result) == ("00", Outcome.FAIL)
     assert g00.value == Decimal(first.n_fills // 2)  # one entry a session
     checks = g00.details["checks"]
@@ -299,6 +347,9 @@ def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_p
     # Gate 03 reprices LEAN's fills at 2x and 3x the costs and one bar late.
     assert g03.gate == "03" and g03.result in (Outcome.PASS, Outcome.FAIL)
     assert g03.after_rejection and g03.details["n_fills"] == first.n_fills
+    # Gate 04 judges the two neighbours, ranges of 25 and 35 minutes, run in LEAN.
+    assert g04.gate == "04" and g04.result in (Outcome.PASS, Outcome.FAIL)
+    assert g04.after_rejection and g04.details["n_neighbours"] == 2
     second = run_sample(tmp_path / "b", dbs.app)
     # Every run is a new trial of the same strategy.
     assert second.result.record.trial_number == first.result.record.trial_number + 1

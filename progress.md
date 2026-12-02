@@ -34,6 +34,8 @@ including ones found by the optimiser.
   look-ahead truncation reruns `run_trial(lookahead=True)`, match >= 1). Gate thresholds may
   list `checks` (0029); draft version 2 amended with gate 00's two checks. Gate 03 on futures
   (0030: trial's fills repriced at 2x/3x costs and one traded bar late; fixed contracts only).
+  Gate 04 (0031: neighbours 10% of range either way, LEAN runs `run_trial(neighbours=)`).
+  A1 strategy declares `range_minutes` (30, 10..60).
   Statistics: annualisation 252 periods, zero risk-free (0013).
 - Stock data: snapshot format (0006), synthetic generator (0004), LEAN converter (0007),
   reference simulator `engine/reference.py`, session closes (0018).
@@ -66,7 +68,7 @@ including ones found by the optimiser.
 2. DONE 2 Dec (0029): gate 00 (mark is 200 per 0010, not 300). Planted look-ahead fixture
    `engine/algorithms/nq_opening_range_peek` is caught in LEAN.
 3. DONE 2 Dec (0030): gate 03, by repricing (owner), not robustness runs.
-4. Gate 04: neighbouring parameter values >= 70% profitable; price noise.
+4. DONE 2 Dec (0031): gate 04 neighbours. Price noise and session shift deferred (owner).
 5. Gates 05 and 06 on futures equity; gate 06's permutation test; walk-forward and purged CV.
 6. Gate 07: largest one-year share of profit <= 50%; named crisis periods.
 7. Gate 08: bootstrapped drawdown range (reported), capacity (reported).
@@ -99,8 +101,10 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 2 Dec (session 4): 733 passed (LEAN included, ~24 min), lint, mypy, audit, secrets.
+- `make verify` on 2 Dec (session 4): 751 passed (LEAN included, ~25 min), lint, mypy, audit, secrets.
 
 ## Open questions for the owner
 
-- None outstanding.
+- Gate 05's grid treats a parameter as integer when both range ends are integers, even if
+  its value is not (spec stores 2.0 as 2). Fix it (changes gate 05 verdicts) or leave it?
+  See 0031 "Found on the way".

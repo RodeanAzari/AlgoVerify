@@ -146,4 +146,4 @@ the owner's choice.
 A1 real data (1 Dec): owner bought NQ from Databento (2010-06 to 2026-11, ~$27, 0023). Adapter
 `pipeline/marketdata/databento.py`, `make snapshot-nq` (0027); snapshot in
 `~/algoverify-data/snapshots/`. LEAN matches the reference on real NQ (2012, 2021, 2024).
-Next: owner to confirm A1 done and move to A2 (gates, research mode, counted optimiser).
+Owner confirmed A1 done; phase A2 started 1 Dec (gates on futures, research mode, optimiser, viewer).

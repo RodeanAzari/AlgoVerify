@@ -1,5 +1,5 @@
 # Commands listed in CLAUDE.md. Targets for parts not built yet fail loudly.
-.PHONY: setup dev db test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial
+.PHONY: setup dev db test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial snapshot-nq
 
 setup:
 	uv sync
@@ -43,3 +43,12 @@ sample-futures:
 # its own local database, algoverify_sample, never the owner's ledger.
 sample-nq-trial: db
 	uv run python -m pipeline.futures_trial
+
+# The owner's NQ snapshot from purchased Databento files (decision 0027). Data stays
+# outside the repo; override the paths if they move.
+NQ_RAW ?= $(HOME)/algoverify-data/databento/GLBX.MDP3/NQ.FUT
+NQ_DATA_END ?= 2026-11-30
+NQ_SNAPSHOT ?= $(HOME)/algoverify-data/snapshots/nq-databento-$(subst -,,$(NQ_DATA_END))
+snapshot-nq:
+	uv run python -m pipeline.marketdata.databento $(NQ_RAW) $(NQ_SNAPSHOT) --data-end $(NQ_DATA_END)
+

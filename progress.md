@@ -142,4 +142,8 @@ hand-coded textbook strategy with every run logged (A1 exit test): done on synth
 `make sample-nq-trial` (decision 0026; own database `algoverify_sample`). Vendor adapter waits for
 the owner's choice.
 
-`make verify` 1 Dec: 579 passed (LEAN included).
+`make verify` 1 Dec: 642 passed (LEAN included).
+A1 real data (1 Dec): owner bought NQ from Databento (2010-06 to 2026-11, ~$27, 0023). Adapter
+`pipeline/marketdata/databento.py`, `make snapshot-nq` (0027); snapshot in
+`~/algoverify-data/snapshots/`. LEAN matches the reference on real NQ (2012, 2021, 2024).
+Next: owner to confirm A1 done and move to A2 (gates, research mode, counted optimiser).

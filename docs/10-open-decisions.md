@@ -8,7 +8,7 @@ These belong to the owner. When work depends on one, ask. Do not choose silently
 |---|---|---|
 | LEAN CLI on a paid QuantConnect tier, or the open-source engine run directly | Run the engine directly | The CLI needs a paid organisation tier; the engine and the IBKR plugin are open source |
 | Futures markets first | Decided 1 Dec 2026: NQ (E-mini Nasdaq-100) first, others later (`decisions/0023-nq-and-databento.md`) | Sets the first data purchase and the roll rules |
-| Futures history source | Decided 1 Dec 2026: Databento pay-as-you-go (`decisions/0023-nq-and-databento.md`). Nothing is bought until its free cost quote is shown to the owner. | Price not confirmed yet |
+| Futures history source | Decided 1 Dec 2026: Databento pay-as-you-go (`decisions/0023-nq-and-databento.md`). NQ bought 1 Dec 2026, June 2010 to November 2026, about $27 (`decisions/0027-databento-nq-adapter.md`). Each further purchase is quoted to the owner first. | Sets the next purchases |
 | Options data tier | ThetaData Standard, $80 a month, when phase A6 starts | Ten years of history misses 2008 |
 | Paper period before live | 30 trading days | Sets how soon real money is at risk |
 | Risk limits for live trading | Not set. No live trading until they are. | Checked before every order |

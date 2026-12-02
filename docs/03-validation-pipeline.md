@@ -50,6 +50,8 @@ Pass marks below are the illustrative values used in the designs. The owner's ma
 
 Trade-log audits run gates 03, 06 and 08 only.
 
+Gate 00 also checks at least five full calendar years of data and a look-ahead rerun; a gate passes only if its statistic and every check in its config pass (`decisions/0029-gate-00.md`).
+
 Options strategies use the same gates with different data, simulator settings and statistics. `11-options.md` lists every difference.
 
 ## Two reported statistics added on 10 November
@@ -91,6 +93,7 @@ gates:
   "08": {statistic: drawdown_p05_p95, op: report}
 ```
 
+- A gate may list further `checks`, each `{statistic, op, mark}`, judged like the gate's own statistic (decision 0029).
 - Published versions are immutable. A change creates a new version and a `threshold_change` ledger event.
 - A gate returns a structured result: `value`, `mark`, `op`, `result`, `details`, `thresholds_version`.
 - `result` is one of `pass`, `fail`, `error`, `reported`, `not_run`, `not_applicable`. An exception inside a gate becomes `error` and stops the run.

@@ -3,7 +3,9 @@
 One JSON file per version in ``pipeline/gates/thresholds/``, named ``<version>.json``.
 Marks are decimal strings, never JSON numbers, so that a mark like 0.95 is exact and can
 be hashed (decision 0001 refuses floats). A gate either has a comparison (``>=``, ``>``,
-``<=``, ``<``) and a mark, or ``report``, which has no mark and never stops a run.
+``<=``, ``<``) and a mark, or ``report``, which has no mark and never stops a run. A gate
+with a comparison may list further ``checks``, each a statistic with a comparison and a
+mark; the gate passes only if its own statistic and every check pass (decision 0029).
 
 A version is either published, with a date, or unpublished. A run records the version it
 used as ``thresholds_version``: ``"1"`` for a published version and ``"1-draft"`` for an
@@ -36,7 +38,9 @@ class Op(StrEnum):
     REPORT = "report"
 
 
-class GateThreshold(BaseModel):
+class Check(BaseModel):
+    """A statistic and its mark: a comparison, or ``report`` with no mark."""
+
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
     statistic: str = Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")
@@ -64,6 +68,23 @@ class GateThreshold(BaseModel):
             case Op.LT:
                 return value < mark
         raise ValueError(f"unhandled op {self.op}")
+
+
+class GateThreshold(Check):
+    """A gate's statistic and mark, and any further checks it must also pass."""
+
+    checks: tuple[Check, ...] = ()
+
+    @model_validator(mode="after")
+    def _checks_are_comparisons(self) -> Self:
+        if self.checks and self.op is Op.REPORT:
+            raise ValueError("a report gate takes no checks")
+        if any(c.op is Op.REPORT for c in self.checks):
+            raise ValueError("a check needs a comparison and a mark")
+        names = [self.statistic, *(c.statistic for c in self.checks)]
+        if len(set(names)) != len(names):
+            raise ValueError("a gate's statistics must be distinct")
+        return self
 
 
 class Thresholds(BaseModel):

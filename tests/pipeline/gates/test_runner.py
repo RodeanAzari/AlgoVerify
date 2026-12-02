@@ -6,6 +6,7 @@ but never the holdout; not-applicable is never shown as passed; and marks come o
 the config, so the same measurement judged against a different version can change result.
 """
 
+import json
 from decimal import Decimal
 
 import pytest
@@ -181,3 +182,59 @@ def test_gates_must_be_in_order_and_unique(ids: list[str]) -> None:
     with pytest.raises(ValueError, match="ascending"):
         run_gates([_gate(i, "1") for i in ids], _thresholds(), mode=Mode.STANDARD,
                   applies=_all)  # fmt: skip
+
+
+# --- Checks beyond the gate's statistic (decision 0029) ---------------------------------
+
+
+def _with_checks() -> Thresholds:
+    gate = GateThreshold.model_validate_json(json.dumps(
+        {"statistic": "trades", "op": ">=", "mark": "200",
+         "checks": [{"statistic": "years", "op": ">=", "mark": "5"},
+                    {"statistic": "match", "op": ">=", "mark": "1"}]}
+    ))  # fmt: skip
+    return Thresholds(version=1, published=False, published_at=None, note="",
+                      gates={"00": gate})  # fmt: skip
+
+
+def _checked(
+    trades: str, checks: dict[str, str], details: dict[str, object] | None = None
+) -> GateResult:
+    m = Measurement("trades", Decimal(trades), dict(details or {}),  # type: ignore[arg-type]
+                    {k: Decimal(v) for k, v in checks.items()})  # fmt: skip
+    gate = Gate("00", lambda: m)
+    return run_gates([gate], _with_checks(), mode=Mode.STANDARD, applies=_all).results[0]
+
+
+def test_a_gate_passes_only_if_its_statistic_and_every_check_pass() -> None:
+    assert _checked("200", {"years": "5", "match": "1"}).result is Outcome.PASS
+    # Each part alone fails the gate, at the boundary on the wrong side.
+    assert _checked("199", {"years": "5", "match": "1"}).result is Outcome.FAIL
+    assert _checked("500", {"years": "4.99", "match": "1"}).result is Outcome.FAIL
+    assert _checked("500", {"years": "9", "match": "0.999"}).result is Outcome.FAIL
+
+
+def test_each_checks_value_mark_and_result_are_recorded() -> None:
+    r = _checked("250", {"years": "4", "match": "1"}, {"n": 3})
+    assert (r.statistic, r.value, r.mark) == ("trades", Decimal(250), "200")
+    assert r.details == {
+        "n": 3,
+        "checks": {
+            "years": {"value": "4", "op": ">=", "mark": "5", "result": "fail"},
+            "match": {"value": "1", "op": ">=", "mark": "1", "result": "pass"},
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "checks",
+    [{"years": "5"}, {"years": "5", "match": "1", "extra": "1"}, {"years": "5", "match": "NaN"}],
+)
+def test_missing_extra_or_non_finite_checks_are_errors(checks: dict[str, str]) -> None:
+    r = _checked("500", checks)
+    assert r.result is Outcome.ERROR and r.value is None
+
+
+def test_the_checks_key_in_details_is_reserved() -> None:
+    r = _checked("500", {"years": "5", "match": "1"}, {"checks": "mine"})
+    assert r.result is Outcome.ERROR

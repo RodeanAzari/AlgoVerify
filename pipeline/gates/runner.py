@@ -5,8 +5,10 @@ the mark in the thresholds config and judges, so no gate can hold a pass mark.
 
 - The verdict is the first gate whose result is ``fail`` or ``error``.
 - ``error`` means the gate could not produce a trustworthy value: it raised, the config has
-  no threshold for it, it measured a different statistic than the config names, or the
-  value is not a finite number. An error stops the run in both modes.
+  no threshold for it, it measured a different statistic or set of checks than the config
+  names, or a value is not a finite number. An error stops the run in both modes.
+- A gate with checks (decision 0029) passes only if its statistic and every check pass.
+  Each check's value, mark and result are recorded under ``details["checks"]``.
 - A gate the spec declares not applicable is ``not_applicable`` and never runs.
 - Standard mode stops at the first failure; later gates are ``not_run``.
 - Diagnostic mode continues after a failure through gate 08 and marks the results of gates
@@ -44,11 +46,13 @@ class Outcome(StrEnum):
 
 @dataclass(frozen=True)
 class Measurement:
-    """What a gate returns. ``value`` is None only for a gate whose op is ``report``."""
+    """What a gate returns. ``value`` is None only for a gate whose op is ``report``.
+    ``checks`` holds the value of each further check the config lists for the gate."""
 
     statistic: str
     value: Decimal | None
     details: dict[str, JSONValue] = field(default_factory=dict)
+    checks: dict[str, Decimal] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -112,12 +116,29 @@ def _judge(gate: Gate, thresholds: Thresholds) -> GateResult:
         outcome = Outcome.REPORTED
         if m.value is not None and not m.value.is_finite():
             return error("value is not a finite number", m)
+        details = m.details
     else:
         if m.value is None or not m.value.is_finite():
             return error("value is not a finite number", m)
-        outcome = Outcome.PASS if threshold.passes(m.value) else Outcome.FAIL
+        wanted = {c.statistic for c in threshold.checks}
+        if set(m.checks) != wanted:
+            return error(f"gate measured checks {sorted(m.checks)}, config expects "
+                         f"{sorted(wanted)}", m)  # fmt: skip
+        if "checks" in m.details:
+            return error("details use the reserved key 'checks'", m)
+        if any(not v.is_finite() for v in m.checks.values()):
+            return error("a check's value is not a finite number", m)
+        passed = threshold.passes(m.value)
+        judged: dict[str, JSONValue] = {}
+        for c in threshold.checks:
+            ok = c.passes(m.checks[c.statistic])
+            passed = passed and ok
+            judged[c.statistic] = {"value": str(m.checks[c.statistic]), "op": c.op.value,
+                                   "mark": c.mark, "result": "pass" if ok else "fail"}  # fmt: skip
+        outcome = Outcome.PASS if passed else Outcome.FAIL
+        details = {**m.details, "checks": judged} if judged else m.details
     return GateResult(gate.id, outcome, m.statistic, m.value, threshold.op, threshold.mark,
-                      m.details, version)  # fmt: skip
+                      details, version)  # fmt: skip
 
 
 def _skipped(gate: GateId, outcome: Outcome, version: str) -> GateResult:

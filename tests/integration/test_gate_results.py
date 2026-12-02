@@ -52,13 +52,16 @@ def algorithm(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
+CHECKS = {"full_calendar_years": Decimal(5), "lookahead_trade_match": Decimal(1)}
+
+
 def _gates(trades: str, p_value: str) -> Callable[[GateInputs], list[Gate]]:
     """Gates 00, 02 and 08 measuring fixed values, as thresholds version 2 names them."""
 
     def build(inputs: GateInputs) -> list[Gate]:
         assert inputs.output == OUTPUT  # gates are built from the backtest's own output
         return [
-            Gate("00", lambda: Measurement("independent_trades", Decimal(trades))),
+            Gate("00", lambda: Measurement("independent_trades", Decimal(trades), {}, CHECKS)),
             Gate(
                 "02",
                 lambda: Measurement("p_value_vs_random_entries", Decimal(p_value), {"draws": 1000}),

@@ -2,9 +2,11 @@
   "version": 2,
   "published": false,
   "published_at": null,
-  "note": "Marks agreed by the owner on 2026-11-27 (decision 0010). Unpublished until publishing and its threshold_change ledger event are built. Gate 07 also needs at least 5 full calendar years of data, checked at gate 00; the config format gains that entry when gate 00 is built.",
+  "note": "Marks agreed by the owner on 2026-11-27 (decision 0010). Unpublished until publishing and its threshold_change ledger event are built. Gate 00's checks added on 2026-12-02 (decision 0029): the 5 full calendar years that 0010 set for gate 07's sake, and the look-ahead trade match the owner chose on 2026-12-02.",
   "gates": {
-    "00": {"statistic": "independent_trades", "op": ">=", "mark": "200"},
+    "00": {"statistic": "independent_trades", "op": ">=", "mark": "200",
+           "checks": [{"statistic": "full_calendar_years", "op": ">=", "mark": "5"},
+                      {"statistic": "lookahead_trade_match", "op": ">=", "mark": "1"}]},
     "01": {"statistic": "trade_list_match", "op": ">=", "mark": "1"},
     "02": {"statistic": "p_value_vs_random_entries", "op": "<=", "mark": "0.05"},
     "03": {"statistic": "sharpe_at_2x_cost", "op": ">", "mark": "0"},

@@ -59,6 +59,29 @@ def test_version_2_holds_the_owners_marks() -> None:
         "07": ("largest_year_profit_share", "<=", "0.5"),
         "08": ("drawdown_p05_p95", "report", None),
     }
+    # Gate 00's checks (decision 0029): 0010's five full years and the owner's look-ahead
+    # match. Only gate 00 has checks.
+    assert [(c.statistic, c.op.value, c.mark) for c in t.gates["00"].checks] == [
+        ("full_calendar_years", ">=", "5"),
+        ("lookahead_trade_match", ">=", "1"),
+    ]
+    assert all(not th.checks for g, th in t.gates.items() if g != "00")
+
+
+def test_checks_must_be_distinct_comparisons() -> None:
+    check = {"statistic": "years", "op": ">=", "mark": "5"}
+    for bad, match in [
+        ({"statistic": "s", "op": "report", "checks": [check]}, "report gate takes no checks"),
+        ({"statistic": "s", "op": ">=", "mark": "1",
+          "checks": [{"statistic": "years", "op": "report"}]}, "check needs a comparison"),
+        ({"statistic": "s", "op": ">=", "mark": "1",
+          "checks": [check, check]}, "distinct"),
+        ({"statistic": "years", "op": ">=", "mark": "1", "checks": [check]}, "distinct"),
+        ({"statistic": "s", "op": ">=", "mark": "1",
+          "checks": [{"statistic": "years", "op": ">=", "mark": 5}]}, "string"),
+    ]:  # fmt: skip
+        with pytest.raises(ValueError, match=match):
+            GateThreshold.model_validate_json(json.dumps(bad))
 
 
 def test_published_version_is_labelled_by_its_number(tmp_path: Path) -> None:

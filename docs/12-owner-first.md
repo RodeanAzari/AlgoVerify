@@ -40,6 +40,7 @@ A place to try an idea quickly. It replaces "no sandbox" with "nothing uncounted
 - Every research run writes `exploration_run` to the ledger before it starts and counts as one trial for its strategy.
 - A rerun with the same code hash, parameters and data snapshot is not a new trial. Any change to rules or parameters is.
 - The viewer shows the running trial count and the Sharpe that gate 06 will now require, on every screen.
+- Built 3 Dec 2026 (`decisions/0036-research-mode.md`): holdout windows per root in `pipeline/holdout_windows/`, NQ's from 1 December 2023; a rerun keeps its original's trial number; a gated run is always a new trial, even of a researched setting; research trials count in gate 06's N and V.
 - Notebooks use LEAN's research environment on development data. A notebook session cannot be counted run by run, so each session writes `notebook_session` to the ledger and reports state that notebook access was used.
 
 ## Counted optimiser

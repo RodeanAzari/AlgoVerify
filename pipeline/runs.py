@@ -53,6 +53,7 @@ from engine.runner import (
 )
 from pipeline.gates.runner import Gate, GateResult, Mode, Outcome, Verdict, run_gates
 from pipeline.gates.thresholds import Op, Thresholds
+from pipeline.holdout import HoldoutWindows
 from pipeline.ledger.canonical import JSONValue, payload_hash, sha256_hex
 from pipeline.ledger.chain import EventKind, LedgerEntry, Sha256Hex, UtcDatetime
 from pipeline.ledger.store import append_event, next_trial_number, set_workspace
@@ -167,6 +168,10 @@ class RunRecord(BaseModel):
     pipeline_version: str = Field(min_length=1)
     thresholds_version: str | None
     mode: Mode | None  # None only for runs from before gates existed
+    # Research runs (decision 0036): the last session whose data was mounted, and the
+    # run this one repeats with the same code, parameters and data, if any.
+    data_until: date | None = None
+    rerun_of: str | None = None
 
 
 @dataclass(frozen=True)
@@ -226,13 +231,27 @@ class TrialResult:
     verdict: Verdict
 
 
+@dataclass(frozen=True)
+class ExplorationResult:
+    record: RunRecord
+    output: RunOutput
+    result_hash: str
+
+
 _RUN_COLUMNS = tuple(RunRecord.model_fields)
 
 
 def record_payload(record: RunRecord) -> dict[str, JSONValue]:
-    """The ``trial_started`` payload. Its hash is the record's ``payload_hash``."""
-    values = record.model_dump()
+    """The opening record's payload. Its hash is that record's ``payload_hash``.
+
+    ``data_until`` and ``rerun_of`` appear only when set, so the payloads of runs
+    recorded before they existed keep their hashes."""
+    values = record.model_dump(exclude={"data_until", "rerun_of"})
     values["created_at"] = record.created_at.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    if record.data_until is not None:
+        values["data_until"] = record.data_until.isoformat()
+    if record.rerun_of is not None:
+        values["rerun_of"] = record.rerun_of
     return values
 
 
@@ -464,17 +483,28 @@ def trial_sharpe(output: RunOutput) -> tuple[float | None, int]:
         return None, n_returns
 
 
-def _prior_sharpes(conn: Connection, record: RunRecord) -> list[float]:
+def sharpes_by_trial(conn: Connection, workspace_id: str, strategy_id: str) -> dict[int, float]:
+    """The defined Sharpe of each of the strategy's trials, by trial number.
+
+    A research rerun shares its trial number with the run it repeats (decision 0036);
+    the trial's Sharpe is its original run's (the earliest rerun's if the original has
+    none, as when it crashed), so a trial is never counted twice."""
     rows = conn.execute(
         text(
-            "SELECT t.sharpe FROM trial_sharpes t JOIN runs r"
+            "SELECT DISTINCT ON (r.trial_number) r.trial_number, t.sharpe"
+            " FROM trial_sharpes t JOIN runs r"
             " ON r.workspace_id = t.workspace_id AND r.run_id = t.run_id"
-            " WHERE t.workspace_id = :w AND r.strategy_id = :s AND r.trial_number < :n"
-            " AND t.sharpe IS NOT NULL ORDER BY r.trial_number"
+            " WHERE t.workspace_id = :w AND r.strategy_id = :s AND t.sharpe IS NOT NULL"
+            " ORDER BY r.trial_number, r.rerun_of IS NOT NULL, r.created_at, r.run_id"
         ),
-        {"w": record.workspace_id, "s": record.strategy_id, "n": record.trial_number},
-    ).scalars()
-    return [float(v) for v in rows]
+        {"w": workspace_id, "s": strategy_id},
+    )
+    return {int(n): float(v) for n, v in rows}
+
+
+def _prior_sharpes(conn: Connection, record: RunRecord) -> list[float]:
+    sharpes = sharpes_by_trial(conn, record.workspace_id, record.strategy_id)
+    return [v for n, v in sorted(sharpes.items()) if n < record.trial_number]
 
 
 def _describe(exc: Exception) -> str:
@@ -698,3 +728,131 @@ def run_trial(
     _close(db, record, EventKind.RUN_FINISHED, finished, clock, verdict.results, sharpe, grid_runs,
            cut_runs, neighbour_runs, permuted_runs)  # fmt: skip
     return TrialResult(record, output, result_hash, verdict)
+
+
+_FIND_ORIGINAL = text(
+    "SELECT run_id, trial_number FROM runs WHERE workspace_id = :w AND strategy_id = :s"
+    " AND mode = 'research' AND rerun_of IS NULL AND code_hash = :c"
+    " AND parameters = :p AND data_snapshot_id = :d AND data_until = :u"
+).bindparams(bindparam("p", type_=JSONB))
+
+
+def run_exploration(
+    db: Engine,
+    *,
+    workspace_id: str,
+    strategy_id: str,
+    algorithm: Path,
+    snapshot_dir: Path,
+    parameters: dict[str, str],
+    seed: int,
+    pipeline_version: str,
+    work: Path,
+    clock: Callable[[], datetime],
+    thresholds: Thresholds,
+    holdout: HoldoutWindows,
+    spec_hash: str | None = None,
+    backtest: Backtest = run_backtest,
+) -> ExplorationResult:
+    """Record a research run, then run it: one backtest with the trial's costs, no gates
+    (docs/12-owner-first.md, "Research mode"; decision 0036). Futures only.
+
+    It sees development data only. The LEAN data ends at the close of the root's last
+    session before its holdout (``holdout``), recorded as ``data_until``, and a window
+    whose ``end`` parameter reaches past that session is refused before anything is
+    recorded.
+
+    The run's ``exploration_run`` record and its ``runs`` row (mode ``research``) are
+    committed before the engine starts, and it closes like ``run_trial``: ``run_finished``
+    with the result hash and a ``trial_sharpes`` row, ``run_finished`` with an error, or
+    ``run_cancelled``. It counts as one trial of the strategy, unless an earlier research
+    run of the strategy had the same code hash, parameters, snapshot and ``data_until``:
+    then it is a rerun, keeps that run's trial number and names it in ``rerun_of``.
+    ``thresholds`` is recorded with the run; gate 06's mark is what research statistics
+    measure against (``pipeline.research``).
+    """
+    data = _futures_data(snapshot_dir, dict(parameters))
+    if data.write_lean_until is None:  # every futures snapshot can be cut
+        raise ValueError("research runs need data that can be cut before the holdout")
+    data_until = holdout.last_development_session(parameters["root"], data.sessions)
+    try:
+        end = date.fromisoformat(parameters["end"])
+    except (KeyError, ValueError) as exc:
+        raise ValueError("a research run needs an end parameter as a date") from exc
+    if end > data_until:
+        raise ValueError(
+            f"the window ends after {data_until.isoformat()}, the last session before the"
+            " holdout; research never sees holdout data"
+        )
+    code_hash = hash_code(algorithm)
+    work.mkdir(parents=True, exist_ok=False)
+
+    with db.begin() as conn:
+        set_workspace(conn, workspace_id)
+        trial_number = next_trial_number(conn, workspace_id, strategy_id)  # takes the lock
+        original = conn.execute(_FIND_ORIGINAL, {
+            "w": workspace_id, "s": strategy_id, "c": code_hash, "p": dict(parameters),
+            "d": data.snapshot_id, "u": data_until,
+        }).first()  # fmt: skip
+        record = RunRecord(
+            workspace_id=workspace_id,
+            run_id=str(uuid4()),
+            strategy_id=strategy_id,
+            trial_number=trial_number if original is None else int(original.trial_number),
+            created_at=clock(),
+            spec_hash=spec_hash,
+            code_hash=code_hash,
+            parameters=dict(parameters),
+            seed=seed,
+            data_snapshot_id=data.snapshot_id,
+            engine_version=LEAN_IMAGE,
+            pipeline_version=pipeline_version,
+            thresholds_version=thresholds.label,
+            mode=Mode.RESEARCH,
+            data_until=data_until,
+            rerun_of=None if original is None else str(original.run_id),
+        )
+        _insert_run(conn, record)
+        append_event(
+            conn,
+            LedgerEntry(
+                workspace_id=workspace_id,
+                kind=EventKind.EXPLORATION_RUN,
+                created_at=record.created_at,
+                payload_hash=payload_hash(record_payload(record)),
+                strategy_id=strategy_id,
+                trial_number=record.trial_number,
+                run_id=record.run_id,
+                spec_hash=spec_hash,
+                code_hash=code_hash,
+                data_snapshot_id=record.data_snapshot_id,
+                thresholds_version=record.thresholds_version,
+                engine_version=record.engine_version,
+                seed=seed,
+            ),
+        )
+
+    try:
+        output = data.closes(
+            backtest(
+                lean_data=data.write_lean_until(work / "lean", data_until),
+                algorithm=algorithm,
+                parameters=record.parameters,
+                work=work / "run",
+                data_mount=data.mount,
+            )
+        )
+    except Exception as exc:
+        _close(db, record, EventKind.RUN_FINISHED,
+               {"status": "error", "error": _describe(exc)}, clock)  # fmt: skip
+        raise
+    except BaseException:
+        _close(db, record, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock)
+        raise
+
+    result_hash = payload_hash(result_payload(output))
+    finished: dict[str, JSONValue] = {
+        "status": "completed", "result_hash": result_hash, "mode": Mode.RESEARCH.value,
+    }  # fmt: skip
+    _close(db, record, EventKind.RUN_FINISHED, finished, clock, sharpe=trial_sharpe(output))
+    return ExplorationResult(record, output, result_hash)

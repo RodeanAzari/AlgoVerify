@@ -18,6 +18,9 @@ from pipeline.spec.schema import GateId
 STAT = {f"{g:02d}": f"stat_{g:02d}" for g in range(12)}
 
 
+GATE_MODES = [Mode.STANDARD, Mode.DIAGNOSTIC]  # research runs have no gates
+
+
 def _thresholds(**marks: str) -> Thresholds:
     """Gates 00 to 11 with ``>= 1`` unless overridden; ``"report"`` means a report gate."""
     gates = {}
@@ -87,7 +90,7 @@ def test_only_gates_that_ran_are_marked_after_rejection() -> None:
     assert [r.after_rejection for r in verdict.results] == [False, True, False]
 
 
-@pytest.mark.parametrize("mode", list(Mode))
+@pytest.mark.parametrize("mode", GATE_MODES)
 def test_all_passing_has_no_failed_gate(mode: Mode) -> None:
     gates = [_gate(f"0{i}", "1") for i in range(9)]
     verdict = run_gates(gates, _thresholds(), mode=mode, applies=_all)
@@ -102,12 +105,20 @@ def test_diagnostic_run_refuses_gates_after_08(gate_id: str) -> None:
         run_gates(gates, _thresholds(), mode=Mode.DIAGNOSTIC, applies=_all)
 
 
+def test_a_research_run_has_no_gates() -> None:
+    # Research mode never runs the gates (docs/12, decision 0036); asking is a bug.
+    with pytest.raises(ValueError, match="no gates"):
+        run_gates([_gate("00", "1")], _thresholds(), mode=Mode.RESEARCH, applies=_all)
+    with pytest.raises(ValueError, match="no gates"):
+        run_gates([], _thresholds(), mode=Mode.RESEARCH, applies=_all)
+
+
 def test_standard_run_may_include_later_gates() -> None:
     gates = [_gate("08", "1"), _gate("09", "1")]
     assert run_gates(gates, _thresholds(), mode=Mode.STANDARD, applies=_all).first_failed is None
 
 
-@pytest.mark.parametrize("mode", list(Mode))
+@pytest.mark.parametrize("mode", GATE_MODES)
 def test_an_exception_is_an_error_that_stops_the_run_and_hides_its_message(mode: Mode) -> None:
     gates = [_gate("00", "2"), _raising("01", ValueError("fast=5 is secret")), _gate("02", "2")]
     verdict = run_gates(gates, _thresholds(), mode=mode, applies=_all)

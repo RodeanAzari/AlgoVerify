@@ -39,7 +39,7 @@ Every tenant table carries `workspace_id` and has a row-level security policy.
 | `strategies` | A named family of trials | The unit the trial count and holdout belong to. |
 | `specs` | Structured strategy definitions, versioned | Content in object storage; the row holds a hash and a pointer. |
 | `trials` | One attempt: spec version, parameters, source | Created only together with a `trial_started` ledger record. |
-| `runs` | Execution of a trial: status, seed, snapshot, versions | Reproducible from its recorded inputs. |
+| `runs` | Execution of a trial: status, seed, snapshot, versions; for a research run, the data cut and the run it reruns (`decisions/0036-research-mode.md`) | Reproducible from its recorded inputs. |
 | `gate_results` | One row per gate per run: value, mark, result, details | Result is `pass`, `fail`, `error`, `reported` or `not_run`. |
 | `ledger` | Append-only, hash-chained event log | Insert and select only. See `03-validation-pipeline.md`. |
 | `thresholds` | Published threshold versions | Immutable once published. |

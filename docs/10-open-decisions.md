@@ -21,7 +21,7 @@ These belong to the owner. When work depends on one, ask. Do not choose silently
 |---|---|---|
 | Pass marks for gates 09 and 10 | Gates 00 to 08 decided (`decisions/0010-pass-marks.md`, reconfirmed in 0020) | They must be fixed before those gates run |
 | Data vendor for the owner's research | Futures first: see "Needed for Track A" above. Daily US stocks: free sources while building, Norgate only if stock strategies are wanted (`decisions/0011-free-data-while-building.md`) | Sets the data adapter |
-| Holdout window length | The most recent three years | Longer is safer and leaves less history to test on |
+| Holdout window length | Decided 3 Dec 2026: the most recent three years; NQ from 1 December 2023 (`decisions/0036-research-mode.md`) | Longer is safer and leaves less history to test on |
 | Annualisation and risk-free convention | Decided: 252 periods, zero risk-free rate (`decisions/0013-annualisation.md`, reconfirmed in 0020) | Every Sharpe depends on it |
 | Hosting provider and region | Not chosen. Use local Docker only. | Data location is a privacy statement |
 

@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "Holdout windows, set by the owner on 2026-12-03 (decision 0036): the most recent three years of NQ history as bought on 1 Dec 2026, from 1 Dec 2023. Research runs and every gate before 09 never see data from the start date on. Change by adding a new version.",
+  "starts": {"NQ": "2023-12-01"}
+}

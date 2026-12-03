@@ -59,6 +59,17 @@ def _permutation_test(sharpe: float, runs: Sequence[GridRun]) -> dict[str, JSONV
     }
 
 
+def sharpe_variance(sharpes: Sequence[float], n_returns: int) -> float:
+    """V for gate 06 (decision 0015): the sample variance of the trials' Sharpes, never
+    below 1/T; the floor alone with fewer than two Sharpes."""
+    if n_returns < 1:
+        raise ValueError("n_returns must be at least 1")
+    floor = 1.0 / n_returns
+    if len(sharpes) < 2:
+        return floor
+    return max(float(np.var(sharpes, ddof=1)), floor)
+
+
 def measure_deflated_sharpe(
     output: RunOutput, history: TrialHistory, permutations: Sequence[GridRun] | None = None
 ) -> Measurement:
@@ -73,7 +84,7 @@ def measure_deflated_sharpe(
 
     floor = 1.0 / n_returns
     measured = float(np.var(history.sharpes, ddof=1)) if len(history.sharpes) >= 2 else None
-    variance = floor if measured is None else max(measured, floor)
+    variance = sharpe_variance(history.sharpes, n_returns)
     benchmark = expected_max_sharpe(history.n_trials, variance)
     dsr = probabilistic_sharpe(sharpe, benchmark, n_returns, skew, kurt)
     permutation = None if permutations is None else _permutation_test(sharpe, permutations)

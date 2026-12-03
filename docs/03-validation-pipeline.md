@@ -112,7 +112,7 @@ gates:
 - The count belongs to the strategy (the family). The workspace total is also shown.
 - The `trial_started` record is written before the run. Cancelled, crashed and errored runs count.
 - Drafts that never run are not trials.
-- A research run counts as one trial. Every combination in a parameter sweep counts as one trial. A rerun with the same code hash, parameters and data snapshot does not count again. Rules are in `12-owner-first.md`.
+- A research run counts as one trial. Every combination in a parameter sweep counts as one trial. A rerun with the same code hash, parameters and data snapshot does not count again. Rules are in `12-owner-first.md`; dedupe applies among research runs only, and research trials count in gate 06's N and V (`decisions/0036-research-mode.md`).
 - Runs the pipeline makes to test a trial are not trials: gate 04's neighbouring values and gate 05's configuration grid. Each is logged as a `robustness_run` ledger record tied to the trial (`decisions/0017-gate-05-grid.md`, reconfirmed in 0020). A sweep the owner runs to choose parameters is not this: every one of its combinations counts.
 - For trade logs the user declares how many versions they tried. The report labels the count "self-declared" everywhere it appears.
 - The report states that the count covers runs on AlgoVerify only.
@@ -139,7 +139,7 @@ Append-only and hash-chained. It stores hashes and metadata, never strategy cont
 
 ## The holdout lock
 
-- The holdout is the most recent slice of history, cut by date and stored apart from everything else.
+- The holdout is the most recent slice of history, cut by date and stored apart from everything else. Its start per market is versioned config, `pipeline/holdout_windows/` (NQ: 1 December 2023, `decisions/0036-research-mode.md`).
 - Only `holdout-runner` can mount it, and only for a run whose gates 00 to 08 all show `pass` or `reported`.
 - One read per strategy. The read writes `holdout_read` before the data is mounted.
 - After a read, further trials of that strategy can never claim an unread holdout. The report shows the read date.

@@ -49,6 +49,7 @@ class EventKind(StrEnum):
     CONTENT_ERASED = "content_erased"
     RECONCILIATION_RUN = "reconciliation_run"
     ROBUSTNESS_RUN = "robustness_run"
+    EXPLORATION_RUN = "exploration_run"
 
 
 class LedgerEntry(BaseModel):

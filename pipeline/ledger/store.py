@@ -68,17 +68,22 @@ def _lock(conn: Connection, workspace_id: str) -> None:
 
 
 def next_trial_number(conn: Connection, workspace_id: str, strategy_id: str) -> int:
-    """The number the strategy's next trial gets: its ``trial_started`` count plus one.
+    """The number the strategy's next trial gets: the trials it has, plus one.
+
+    Its trials are its ``trial_started`` records and its research runs: distinct trial
+    numbers among its ``exploration_run`` records, since a research rerun keeps the
+    number of the run it repeats (decision 0036).
 
     Takes the workspace's ledger lock, held until the transaction ends, so two runs
-    started at once cannot get the same number. Append the ``trial_started`` record in
-    the same transaction.
+    started at once cannot get the same number. Append the opening record in the same
+    transaction.
     """
     _lock(conn, workspace_id)
     count = conn.execute(
         text(
-            "SELECT count(*) FROM ledger WHERE workspace_id = :w "
-            "AND kind = 'trial_started' AND strategy_id = :s"
+            "SELECT count(*) FILTER (WHERE kind = 'trial_started')"
+            " + count(DISTINCT trial_number) FILTER (WHERE kind = 'exploration_run')"
+            " FROM ledger WHERE workspace_id = :w AND strategy_id = :s"
         ),
         {"w": workspace_id, "s": strategy_id},
     ).scalar_one()

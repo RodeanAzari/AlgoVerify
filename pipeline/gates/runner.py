@@ -33,6 +33,7 @@ _DIAGNOSTIC_LAST_GATE = "08"
 class Mode(StrEnum):
     STANDARD = "standard"
     DIAGNOSTIC = "diagnostic"
+    RESEARCH = "research"  # a research run: no gates (docs/12, decision 0036)
 
 
 class Outcome(StrEnum):
@@ -156,6 +157,8 @@ def run_gates(
     ids = [g.id for g in gates]
     if ids != sorted(ids) or len(set(ids)) != len(ids):
         raise ValueError("gates must be in ascending order, each once")
+    if mode is Mode.RESEARCH:
+        raise ValueError("a research run has no gates")
     if mode is Mode.DIAGNOSTIC and any(i > _DIAGNOSTIC_LAST_GATE for i in ids):
         raise ValueError("a diagnostic run stops at gate 08 and never opens the holdout")
 

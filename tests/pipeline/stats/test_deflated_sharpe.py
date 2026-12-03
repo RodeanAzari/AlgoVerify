@@ -17,6 +17,7 @@ from hypothesis import strategies as st
 from pipeline.stats.deflated_sharpe import (
     expected_max_sharpe,
     probabilistic_sharpe,
+    required_sharpe,
     skewness_kurtosis,
 )
 
@@ -135,3 +136,90 @@ def test_sample_moments_always_give_a_defined_psr(r: list[float]) -> None:
     assert kurt >= 1 + skew**2 - 1e-9
     for sr in (-0.5, 0.0, 0.5):
         assert 0.0 <= probabilistic_sharpe(sr, 0.0, len(r), skew, kurt) <= 1.0
+
+
+# Required Sharpe (decision 0036): the Sharpe a trial needs for its PSR to reach gate
+# 06's mark. The viewer shows it, so the owner sees what the trial count costs.
+
+
+def test_required_sharpe_hand_computed_normal_returns() -> None:
+    # Skewness 0, kurtosis 3, SR_0 = 0: SR^2 (T - 1) = z^2 (1 + SR^2 / 2), so
+    # SR = z / sqrt(T - 1 - z^2 / 2) with z = 1.6448536269514722 (95%).
+    assert required_sharpe(0.0, 1251, 0.0, 3.0, 0.95) == pytest.approx(0.0465487, abs=5e-8)
+
+
+@pytest.mark.parametrize(("n_trials", "skew", "kurt"), [(46, -3.0, 10.0), (88, 0.0, 3.0)])
+def test_required_sharpe_inverts_the_paper_example(n_trials: int, skew: float, kurt: float) -> None:
+    # The paper's Sharpe gives DSR 0.9505 at these trial counts, so the Sharpe required
+    # for exactly that DSR is the paper's, and for 0.95 it is a little lower.
+    sr0 = expected_max_sharpe(n_trials, PAPER_VARIANCE)
+    dsr = _paper_dsr(n_trials, skew, kurt)
+    assert required_sharpe(sr0, PAPER_T, skew, kurt, dsr) == pytest.approx(PAPER_SHARPE, rel=1e-9)
+    below = required_sharpe(sr0, PAPER_T, skew, kurt, 0.95)
+    assert below is not None
+    assert sr0 < below < PAPER_SHARPE
+
+
+@given(
+    st.floats(min_value=-0.2, max_value=0.3),
+    st.integers(min_value=30, max_value=10_000),
+    st.floats(min_value=-2.0, max_value=2.0),
+    st.floats(min_value=0.0, max_value=20.0),
+    st.floats(min_value=0.51, max_value=0.999),
+)
+def test_required_sharpe_is_the_smallest_that_reaches_the_mark(
+    sr0: float, t: int, skew: float, excess: float, p: float
+) -> None:
+    kurt = 1 + skew**2 + excess  # any sample's kurtosis is at least 1 + skewness^2
+    assume(1 - skew * sr0 + (kurt - 1) / 4 * sr0**2 > 0)
+    sr = required_sharpe(sr0, t, skew, kurt, p)
+    assume(sr is not None)
+    assert sr is not None
+    assert sr > sr0
+    assert probabilistic_sharpe(sr, sr0, t, skew, kurt) == pytest.approx(p, abs=1e-9)
+    step = 1e-6 * max(abs(sr), 1e-3)
+    assert probabilistic_sharpe(sr - step, sr0, t, skew, kurt) < p
+
+
+def test_required_sharpe_is_none_when_no_sharpe_reaches_the_mark() -> None:
+    # Three returns and kurtosis 10: the PSR levels off near
+    # Z(sqrt(T - 1) / sqrt((kurtosis - 1) / 4)) = Z(0.943) = 0.83, below 0.95.
+    assert required_sharpe(0.0, 3, 0.0, 10.0, 0.95) is None
+    assert max(probabilistic_sharpe(s, 0.0, 3, 0.0, 10.0) for s in (1.0, 10.0, 1e3, 1e6)) < 0.95
+
+
+def test_required_sharpe_where_the_mark_is_reached_only_over_a_range() -> None:
+    # T = 3, kurtosis 4.25, skewness 1.5: A = 2 - 2.7055 * 0.8125 < 0, yet positive skew
+    # lifts the PSR above 0.95 between about 0.69 and 19.8 before it levels off below.
+    # Hand-solved: f(SR) = -0.19825 SR^2 + 4.05832 SR - 2.70554 has roots 0.68992 and 19.78.
+    sr = required_sharpe(0.0, 3, 1.5, 4.25, 0.95)
+    assert sr is not None
+    assert sr == pytest.approx(0.68992, abs=1e-5)
+    assert probabilistic_sharpe(sr, 0.0, 3, 1.5, 4.25) == pytest.approx(0.95, abs=1e-9)
+    assert probabilistic_sharpe(sr * 0.99, 0.0, 3, 1.5, 4.25) < 0.95
+    assert probabilistic_sharpe(5.0, 0.0, 3, 1.5, 4.25) > 0.95
+    assert probabilistic_sharpe(1e4, 0.0, 3, 1.5, 4.25) < 0.95
+
+
+def test_more_trials_require_a_higher_sharpe() -> None:
+    required = [required_sharpe(expected_max_sharpe(n, PAPER_VARIANCE), PAPER_T, -0.5, 5.0, 0.95)
+                for n in (1, 2, 10, 100, 1000)]  # fmt: skip
+    assert all(r is not None for r in required)
+    assert required == sorted(required)  # type: ignore[type-var]
+    assert len(set(required)) == len(required)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        (0.0, 1250, 0.0, 3.0, 0.5),  # at 0.5 the required Sharpe is SR_0 itself: refused
+        (0.0, 1250, 0.0, 3.0, 1.0),
+        (0.0, 1, 0.0, 3.0, 0.95),
+        (math.nan, 1250, 0.0, 3.0, 0.95),
+        (0.0, 1250, math.inf, 3.0, 0.95),
+        (1.0, 1250, 2.0, 1.0, 0.95),  # spread at SR_0 is 1 - 2 = -1
+    ],
+)
+def test_bad_required_sharpe_inputs_raise(args: tuple[float, int, float, float, float]) -> None:
+    with pytest.raises(ValueError):
+        required_sharpe(*args)

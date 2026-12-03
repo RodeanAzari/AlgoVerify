@@ -72,3 +72,45 @@ def skewness_kurtosis(returns: Sequence[float] | NDArray[np.float64]) -> tuple[f
     if m2 == 0.0:
         raise ValueError("returns have no variation; moments are undefined")
     return float(np.mean(d**3)) / m2**1.5, float(np.mean(d**4)) / m2**2
+
+
+def required_sharpe(
+    benchmark: float, n_returns: int, skewness: float, kurtosis: float, probability: float
+) -> float | None:
+    """The smallest Sharpe above ``benchmark`` whose PSR reaches ``probability``.
+
+    Inverts the PSR of eq. (2) for given T and moments. With z = Z^-1(probability),
+    a = T - 1 and k = (kurtosis - 1) / 4, the PSR equals ``probability`` where
+    f(SR) = (SR - SR_0)^2 a - z^2 (1 - skewness SR + k SR^2) is zero and SR > SR_0, and
+    reaches it where f >= 0. Then f(SR) = A SR^2 + B SR + C, with A = a - z^2 k,
+    B = z^2 skewness - 2 a SR_0 and C = a SR_0^2 - z^2. f is negative at SR_0 (the
+    spread there is positive), so the answer is f's smallest real root above SR_0.
+
+    With A > 0 there is always one. With A <= 0 the PSR levels off below
+    ``probability`` as Sharpe grows. It may still reach it over a bounded range (with
+    positive skewness), and then the answer is where that range starts. If it never
+    does, this returns None: no Sharpe is high enough at this length and shape.
+    """
+    values = (benchmark, skewness, kurtosis, probability)
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("required Sharpe inputs must be finite")
+    if not 0.5 < probability < 1:
+        raise ValueError("probability must be above 0.5 and below 1")
+    if n_returns < 2:
+        raise ValueError("PSR needs at least two returns")
+    if 1 - skewness * benchmark + (kurtosis - 1) / 4 * benchmark**2 <= 0:
+        raise ValueError("PSR is undefined for these moments")
+    z2 = _Z.inv_cdf(probability) ** 2
+    a = n_returns - 1
+    quad = a - z2 * (kurtosis - 1) / 4
+    lin = z2 * skewness - 2 * a * benchmark
+    const = a * benchmark**2 - z2
+    if quad == 0:
+        roots = [] if lin == 0 else [-const / lin]
+    else:
+        disc = lin * lin - 4 * quad * const
+        if disc < 0:
+            return None
+        roots = [(-lin + sign * math.sqrt(disc)) / (2 * quad) for sign in (1, -1)]
+    above = [r for r in roots if r > benchmark]
+    return min(above) if above else None

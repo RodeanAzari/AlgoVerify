@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-02 (session 4).
+Last updated: 2026-12-03 (session 6).
 
 ## Where we are
 
@@ -49,7 +49,8 @@ including ones found by the optimiser.
 
 - `make sample-futures` (A0), `make sample-nq-trial` (A1 exit; its own DB `algoverify_sample`;
   since 0029 runs gates 00 and 02 with look-ahead reruns, diagnostic mode),
-  `make snapshot-nq` (real NQ snapshot from the purchased files).
+  `make snapshot-nq` (real NQ snapshot from the purchased files),
+  `make sample-nq-research` (a research run and its rerun on synthetic data, sample DB).
 
 ## Data on this machine (never in the repo)
 
@@ -78,8 +79,11 @@ including ones found by the optimiser.
 7. DONE 3 Dec (0035): gate 08 drawdown range (i.i.d. session P&L, 10,000 paths), ruin at
    half the cash, sizing to a 20% p95 drawdown budget, square-root capacity; settings in
    `risk_config/1.json`.
-8. Research mode: `exploration_run`, rerun dedupe (same code hash, parameters, snapshot is not a
-   new trial), required Sharpe shown.
+8. DONE 3 Dec (0036): research mode. `run_exploration` (futures, no gates, `exploration_run`
+   before it runs), holdout windows config (NQ from 2023-12-01, owner), data cut at the last
+   session before it, rerun dedupe (same strategy, code, parameters, snapshot, cut: keeps the
+   trial number), research trials in gate 06's N and V, required Sharpe for the next gated
+   trial (`pipeline/research.py`). Gated runs always count (owner). Notebooks deferred (owner).
 9. Counted optimiser: `sweep_started`, every cell a trial, full heatmap, centre of widest stable
    region suggested, Sharpe spread feeds gate 06.
 10. Local results viewer from `design/` (audit report, strategies list, ledger, research charts).
@@ -107,8 +111,10 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 3 Dec (session 5): 806 passed (LEAN included, 16-42 min), lint, mypy, audit, secrets.
+- `make verify` on 3 Dec (session 6): 842 passed, none skipped (LEAN included, 16 min), lint, mypy, audit, secrets.
 
 ## Open questions for the owner
 
-None open.
+- Research on real NQ needs an owner ledger database (only `algoverify_sample` and test
+  databases exist). Owner, 3 Dec: not yet; finish the engine first. Raise it again at
+  step 10 (viewer) or when the owner asks.

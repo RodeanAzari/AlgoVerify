@@ -409,7 +409,7 @@ def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_p
     # Gate 00 fails on six months, but the strategy reads no future data: its look-ahead
     # reruns in LEAN agree fill for fill. Gate 02 accepts LEAN's own fills, every one a
     # bar close plus slippage, and reports after the rejection (diagnostic mode).
-    g00, g02, g03, g04, g05, g06 = first.result.verdict.results
+    g00, g02, g03, g04, g05, g06, g07 = first.result.verdict.results
     assert (g00.gate, g00.result) == ("00", Outcome.FAIL)
     assert g00.value == Decimal(first.n_fills // 2)  # one entry a session
     checks = g00.details["checks"]
@@ -442,6 +442,13 @@ def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_p
     # and reports the permutation test on two permuted markets run in LEAN.
     permuted = g06.details["permutation_test"]
     assert isinstance(permuted, dict) and permuted["n_permutations"] == PERMUTATIONS
+    # Gate 07: one part year carries everything, and no named crisis is in 2024's first half.
+    assert g07.gate == "07" and g07.after_rejection and g07.result is Outcome.FAIL
+    assert g07.value == Decimal(1)
+    crises = g07.details["crisis_periods"]
+    assert isinstance(crises, list) and all(
+        isinstance(c, dict) and c["coverage"] == "not_in_window" for c in crises
+    )
     second = run_sample(tmp_path / "b", dbs.app, grid_every=GRID_EVERY, permutations=PERMUTATIONS)
     # Every run is a new trial of the same strategy.
     assert second.result.record.trial_number == first.result.record.trial_number + 1

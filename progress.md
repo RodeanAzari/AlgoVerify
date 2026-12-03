@@ -72,7 +72,9 @@ including ones found by the optimiser.
 5. DONE 2 Dec (0032, 0033): gates 05 and 06 on futures; grid integer rule fixed (owner); PBO
    purged with an embargo; walk-forward reported; permutation test on 100 permuted markets in
    LEAN, reported. A full sample trial is ~155 LEAN runs (~1 h 45 min).
-6. Gate 07: largest one-year share of profit <= 50%; named crisis periods.
+6. DONE 2 Dec (0034): gate 07 year share (loss fails at 1; part years count), eight named
+   crisis periods (config `crises/1.json`), volatility terciles. Related markets and
+   neighbouring timeframes deferred (owner).
 7. Gate 08: bootstrapped drawdown range (reported), capacity (reported).
 8. Research mode: `exploration_run`, rerun dedupe (same code hash, parameters, snapshot is not a
    new trial), required Sharpe shown.
@@ -103,7 +105,7 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 2 Dec (session 5): 781 passed (LEAN included, ~42 min), lint, mypy, audit, secrets.
+- `make verify` on 2 Dec (session 5): 794 passed (LEAN included, ~40 min), lint, mypy, audit, secrets.
 
 ## Open questions for the owner
 

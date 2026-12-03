@@ -1,0 +1,17 @@
+# 0034 — Gate 07 on futures: year share, crisis periods, volatility regimes
+
+Date: 2026-12-02. Status: accepted (owner, 2 Dec: the four choices below; the rest technical). Code: `pipeline/gates/regimes.py`, `pipeline/gates/crises/1.json`, `pipeline/gates/futures.py`. Mark: decision 0010 (largest one-year share of profit <= 0.5), unchanged.
+
+**Owner's choices.**
+- **Year share.** Net P&L by calendar year of the session label, from session-close equity starting at the trial's cash; part years at the window's edges count as years. Share = best year over the total. A total at or below zero fails: the value is 1, with `total_not_positive` in the details (an error would stop a diagnostic run before gate 08). A losing year can push the share above 1, which also fails.
+- **Named crisis periods**, reported with no mark: eight from the NQ data's span (June 2010 on), in versioned config `crises/1.json`, first and last session from the index peak to its trough: Aug–Oct 2011 US downgrade, Aug 2015 China devaluation, Feb 2018 volatility spike, Q4 2018 selloff, Feb–Mar 2020 COVID, Nov 2021–Dec 2022 bear market, Jul–Aug 2024 yen carry unwind, Apr 2025 tariff shock. A change is a new version; the gate records the version it used.
+- **Volatility regimes**, reported with no mark: terciles of market volatility.
+- **Related markets and neighbouring timeframes**: not built. Related markets need data not owned (nothing is bought); the details say "not built (decision 0034)". Revisit with a second market.
+
+**Technical choices.**
+- **Crisis numbers:** P&L and the worst drawdown from a session-close peak, measured from the close before the period's first session (or the cash at the window's start). Coverage `full`, `partial` (measured over the overlap) or `not_in_window` (no numbers).
+- **Market volatility:** standard deviation (ddof 1) of the held contract's log close-to-close returns over the 20 sessions before the session (past data only; both closes from one contract, so rolls add no jump). A session whose 20 previous returns are not all priced is unclassified and counted. On the real NQ snapshot that is 274 of 4,252 sessions: the first 21, and 20 after each session where the held contract has no bar (the special sessions excluded in 0027).
+- **Terciles:** cut points from the window's own classified sessions (a description of the run, not a forecast). Per tercile: sessions, P&L, annualised Sharpe of the strategy's session returns (null if undefined).
+- Details carry only the strategy's own results, never prices or parameters.
+
+**Verification.** `tests/pipeline/gates/test_regimes.py`: year shares by hand across a year end (0.75; 2.0 with a losing year; 1 and a fail with no profit; 0.6 fails and 0.5 passes the mark); three crisis periods by hand (full, partial, absent); volatility checked against an independent pandas calculation from the bars; terciles split the window evenly and their P&L adds up from the cash; bad crisis configs refused; equity off a session close is an error. Eight bugs injected, all caught (the last after adding a test): P&L of the first session not counted from the cash (twice), the crisis base one session late, the base left out of the drawdown, the volatility seeing its own session, returns across two contracts, a losing total divided through, partial coverage called full. The LEAN sample reports gate 07 after rejection (six months: share 1, no crisis in the window).

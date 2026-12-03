@@ -116,7 +116,7 @@ def market(tables: FuturesTables, root: str, schedule: pd.DataFrame) -> Market:
     )  # fmt: skip
 
 
-def _closes_at(m: Market, contract: Ints, session: Ints, offset: Ints) -> tuple[Ints, Ints]:
+def closes_at(m: Market, contract: Ints, session: Ints, offset: Ints) -> tuple[Ints, Ints]:
     """(priced, close in ticks) at ``offset`` minutes after each session's open: the
     contract's latest bar ending at or before that minute, inside the same session."""
     at = m.opens[session] + offset
@@ -135,8 +135,8 @@ def _net(
     ``contract`` (vectorised)."""
     (a, ka), (b, kb) = trade.entry, trade.exit
     end = start + (b - a)
-    priced_in, entry = _closes_at(m, contract, start, np.full_like(start, ka))
-    priced_out, exit_ = _closes_at(m, contract, end, np.full_like(start, kb))
+    priced_in, entry = closes_at(m, contract, start, np.full_like(start, ka))
+    priced_out, exit_ = closes_at(m, contract, end, np.full_like(start, kb))
     priced = priced_in & priced_out
     point = float(m.tick * m.multiplier)
     moved = (exit_ - entry).astype(np.float64) * trade.sign - 2 * slippage_ticks
@@ -189,7 +189,7 @@ def fill_point(m: Market, fill: Fill, contract: int, slippage_ticks: int) -> tup
     minute = ns // _NS_PER_MINUTE
     session = _session(m, minute)
     offset = minute - int(m.opens[session])
-    priced, close = _closes_at(m, np.array([contract]), np.array([session]), np.array([offset]))
+    priced, close = closes_at(m, np.array([contract]), np.array([session]), np.array([offset]))
     side = 1 if fill.quantity > 0 else -1
     want = (int(close[0]) + side * slippage_ticks) * m.tick
     if not priced[0] or fill.price != want:

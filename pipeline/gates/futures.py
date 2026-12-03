@@ -9,8 +9,8 @@ Gates built so far: 00 (decision 0029; the trial must be run with ``lookahead=Tr
 02 (decision 0028), 03 (decision 0030), 04 (decision 0031; the trial must be run
 with ``neighbours=neighbour_parameters(...)``), 05 (decisions 0016, 0017, 0032; run with
 ``grid=``, the ``configuration_grid`` sets merged into the trial's parameters) and 06
-(decisions 0014, 0015, 0033; run with ``permutations=``) on the session-close equity.
-The rest arrive in the A2 order in progress.md.
+(decisions 0014, 0015, 0033; run with ``permutations=``) and 07 (decision 0034) on the
+session-close equity. Gate 08 arrives next, in the A2 order in progress.md.
 """
 
 from collections.abc import Callable, Sequence
@@ -23,6 +23,7 @@ from pipeline.gates.baseline_futures import gate_02_futures
 from pipeline.gates.costs import gate_03_futures
 from pipeline.gates.neighbours import gate_04
 from pipeline.gates.overfitting import gate_05
+from pipeline.gates.regimes import gate_07_futures
 from pipeline.gates.runner import Gate
 from pipeline.gates.significance import gate_06
 from pipeline.marketdata.futures import FuturesTables
@@ -57,6 +58,7 @@ def futures_gates(spec: Spec, parameters: dict[str, str]) -> Callable[[GateInput
     lean_future = parameters["lean_future"]
     n_parameters = len(spec.parameters)
     weighting = spec.weighting.get("scheme")
+    cash = Decimal(parameters["cash"])
 
     def build(inputs: GateInputs) -> Sequence[Gate]:
         if not isinstance(inputs.tables, FuturesTables):
@@ -71,6 +73,7 @@ def futures_gates(spec: Spec, parameters: dict[str, str]) -> Callable[[GateInput
             gate_04(inputs.neighbours),
             gate_05(inputs.grid),
             gate_06(inputs.output, inputs.history, inputs.permutations),
+            gate_07_futures(inputs.output, inputs.tables, root, rule, cash),
         ]  # fmt: skip
 
     return build

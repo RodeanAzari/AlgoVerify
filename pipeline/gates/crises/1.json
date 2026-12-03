@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "note": "Named crisis periods for gate 07, chosen by the owner on 2026-12-02 (decision 0034). Dates are CME session labels, first and last session, inclusive, from the US equity index peak before each shock to its trough. Edit by adding a new version, never by changing this one.",
+  "periods": [
+    {"name": "us_downgrade_2011", "start": "2011-07-22", "end": "2011-10-03"},
+    {"name": "china_devaluation_2015", "start": "2015-08-11", "end": "2015-08-25"},
+    {"name": "volatility_spike_2018", "start": "2018-01-26", "end": "2018-02-09"},
+    {"name": "q4_selloff_2018", "start": "2018-10-01", "end": "2018-12-24"},
+    {"name": "covid_2020", "start": "2020-02-19", "end": "2020-03-23"},
+    {"name": "bear_market_2022", "start": "2021-11-19", "end": "2022-12-28"},
+    {"name": "yen_carry_unwind_2024", "start": "2024-07-10", "end": "2024-08-05"},
+    {"name": "tariff_shock_2025", "start": "2025-04-02", "end": "2025-04-08"}
+  ]
+}

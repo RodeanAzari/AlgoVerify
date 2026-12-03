@@ -56,6 +56,8 @@ Gate 05's PBO combinations are purged with an embargo, and an anchored walk-forw
 
 Gate 06 reports a Monte Carlo permutation test beside the Deflated Sharpe for futures trials, with no mark: the trial rerun on 100 permuted markets (`decisions/0033-gate-06-permutation-test.md`).
 
+Gate 07 on futures reports named crisis periods (versioned config `pipeline/gates/crises/`) and volatility-tercile regimes beside the year share; a window that lost money fails with a share of 1. Related markets and neighbouring timeframes are not built yet (`decisions/0034-gate-07-futures.md`).
+
 Options strategies use the same gates with different data, simulator settings and statistics. `11-options.md` lists every difference.
 
 ## Two reported statistics added on 10 November

@@ -27,7 +27,7 @@ from pipeline.runs import GateInputs, GridRun, TrialHistory
 from pipeline.spec.schema import Spec
 from tests.pipeline.spec.test_schema import example
 
-PARAMS = {"root": "SYN_NQ", "lean_future": "NQ"}
+PARAMS = {"root": "SYN_NQ", "lean_future": "NQ", "cash": "100000"}
 
 
 def _inputs(seed: int, tables: object, output: RunOutput | None = None) -> GateInputs:
@@ -56,7 +56,7 @@ def test_builds_gate_02_seeded_from_the_run() -> None:
 
     def p(seed: int) -> Decimal | None:
         gates = build(_inputs(seed, tables, out))
-        assert [g.id for g in gates] == ["00", "02", "03", "04", "05", "06"]
+        assert [g.id for g in gates] == ["00", "02", "03", "04", "05", "06", "07"]
         return gates[1].measure().value
 
     assert p(3) == p(3)
@@ -67,7 +67,7 @@ def test_a_run_with_no_fills_or_reruns_is_an_error_never_a_pass() -> None:
     tables = generate(np.random.default_rng(1), date(2024, 2, 12), date(2024, 2, 23)).tables
     gates = futures_gates(opening_range_spec(), PARAMS)(_inputs(3, tables))
     verdict = run_gates(gates, load_thresholds(2), mode=Mode.STANDARD, applies=lambda _g: True)
-    assert [r.result for r in verdict.results] == [Outcome.ERROR, *[Outcome.NOT_RUN] * 5]
+    assert [r.result for r in verdict.results] == [Outcome.ERROR, *[Outcome.NOT_RUN] * 6]
 
 
 def test_gates_05_and_06_measure_the_trials_grid_and_history() -> None:

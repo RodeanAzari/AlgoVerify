@@ -11,8 +11,9 @@ new trial of the same strategy, and the trial number shows it.
 
 The gates built so far for futures run on it (``pipeline.gates.futures``: 00 with its
 look-ahead reruns, decision 0029; 02, decision 0028; 03, decision 0030; 04 with its
-neighbour runs, decision 0031) in diagnostic mode, so each reports
-even after gate 00 fails, as it must on six months of data. Gates not built yet are
+neighbour runs, decision 0031; 05 with its configuration grid, decisions 0017 and 0032;
+06 with its permuted markets, decisions 0014, 0015 and 0033) in diagnostic mode, so each
+reports even after gate 00 fails, as it must on six months of data. Gates not built yet are
 absent, so no verdict here is a pass.
 """
 
@@ -25,6 +26,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from alembic import command
 from alembic.config import Config
@@ -34,8 +36,10 @@ from sqlalchemy.pool import NullPool
 from engine.futures_reference import RefFill, early_closes, simulate
 from engine.lean_futures import contracts_parameter
 from pipeline.gates.futures import futures_gates, roll_rule
+from pipeline.gates.grid import configuration_grid
 from pipeline.gates.neighbours import neighbour_parameters
 from pipeline.gates.runner import Mode
+from pipeline.gates.significance import N_PERMUTATIONS
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.chain import verify_chain
 from pipeline.ledger.store import load_chain, set_workspace
@@ -177,16 +181,26 @@ class SampleOutcome:
     n_fills: int
 
 
-def run_sample(out: Path, app: Engine, algorithm: Path = ALGORITHM) -> SampleOutcome:
+def run_sample(
+    out: Path,
+    app: Engine,
+    algorithm: Path = ALGORITHM,
+    grid_every: int = 1,
+    permutations: int = N_PERMUTATIONS,
+) -> SampleOutcome:
     """Build the synthetic snapshot under ``out`` and run the A1 exit trial on it, with
-    gate 00's look-ahead reruns, in diagnostic mode so every gate built so far reports.
-    ``algorithm`` is replaced only by tests (a planted look-ahead)."""
+    gate 00's look-ahead reruns, gate 04's neighbours and gate 05's grid, in diagnostic
+    mode so every gate built so far reports. ``algorithm`` is replaced only by tests (a
+    planted look-ahead). Tests also pass ``grid_every`` > 1 to run every n-th grid
+    configuration, and fewer ``permutations`` for gate 06, to save time; gates 05 and
+    06 record the numbers they judged."""
     snapshot_dir = out / "snapshot"
     build_futures_snapshot(snapshot_dir, seed=SEED, start=DATA_START, end=DATA_END)
     tables = read_futures_snapshot(snapshot_dir).tables
     spec = opening_range_spec()
     params = opening_range_parameters(tables, spec, start=START, end=END, cash=CASH,
                                       margin=MARGIN, lean_future="NQ")  # fmt: skip
+    grid = configuration_grid(spec.parameters, np.random.default_rng(SEED))[::grid_every]
     result = run_trial(
         app, workspace_id=WORKSPACE, strategy_id=STRATEGY, algorithm=algorithm,
         snapshot_dir=snapshot_dir, parameters=params, seed=SEED,
@@ -195,6 +209,7 @@ def run_sample(out: Path, app: Engine, algorithm: Path = ALGORITHM) -> SampleOut
         mode=Mode.DIAGNOSTIC, gates=futures_gates(spec, params), applies=spec.applies,
         spec_hash=spec_hash(spec), market=Market.FUTURES, lookahead=True,
         neighbours=neighbour_parameters(spec.parameters, params),
+        grid=[{**params, **g} for g in grid], permutations=permutations,
     )  # fmt: skip
     ref, fees = reference_fills(tables, spec, START, END)
     got = [(pd.Timestamp(f.time_utc), f.quantity, f.price) for f in result.output.fills]

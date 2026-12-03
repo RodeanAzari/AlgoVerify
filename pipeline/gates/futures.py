@@ -6,8 +6,11 @@ costs), the trial's parameters (root, LEAN ticker), the snapshot the trial ran o
 its recorded seed, so a rerun from the run record builds the same gates.
 
 Gates built so far: 00 (decision 0029; the trial must be run with ``lookahead=True``),
-02 (decision 0028), 03 (decision 0030) and 04 (decision 0031; the trial must be run
-with ``neighbours=neighbour_parameters(...)``). The rest arrive in the A2 order in progress.md.
+02 (decision 0028), 03 (decision 0030), 04 (decision 0031; the trial must be run
+with ``neighbours=neighbour_parameters(...)``), 05 (decisions 0016, 0017, 0032; run with
+``grid=``, the ``configuration_grid`` sets merged into the trial's parameters) and 06
+(decisions 0014, 0015, 0033; run with ``permutations=``) on the session-close equity.
+The rest arrive in the A2 order in progress.md.
 """
 
 from collections.abc import Callable, Sequence
@@ -19,7 +22,9 @@ from pipeline.gates.audit import gate_00_futures
 from pipeline.gates.baseline_futures import gate_02_futures
 from pipeline.gates.costs import gate_03_futures
 from pipeline.gates.neighbours import gate_04
+from pipeline.gates.overfitting import gate_05
 from pipeline.gates.runner import Gate
+from pipeline.gates.significance import gate_06
 from pipeline.marketdata.futures import FuturesTables
 from pipeline.marketdata.rolls import (
     RollRule,
@@ -64,6 +69,8 @@ def futures_gates(spec: Spec, parameters: dict[str, str]) -> Callable[[GateInput
             gate_03_futures(inputs.output, inputs.tables, root, rule, lean_future, slippage,
                             commission, weighting),
             gate_04(inputs.neighbours),
+            gate_05(inputs.grid),
+            gate_06(inputs.output, inputs.history, inputs.permutations),
         ]  # fmt: skip
 
     return build

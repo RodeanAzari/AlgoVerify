@@ -21,6 +21,7 @@ erased later, and only their hash goes in the ledger. Error records carry the ty
 unexpected exception, never its message, which could quote strategy code or parameters.
 """
 
+import shutil
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -32,6 +33,7 @@ from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
 
+import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, Engine, bindparam, text
@@ -55,6 +57,7 @@ from pipeline.ledger.canonical import JSONValue, payload_hash, sha256_hex
 from pipeline.ledger.chain import EventKind, LedgerEntry, Sha256Hex, UtcDatetime
 from pipeline.ledger.store import append_event, next_trial_number, set_workspace
 from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
+from pipeline.marketdata.permute import permute_futures
 from pipeline.marketdata.snapshot import SnapshotTables, read_snapshot
 from pipeline.spec.schema import GateId
 from pipeline.stats.annualisation import sharpe_ratio, simple_returns
@@ -94,6 +97,8 @@ class _TrialData:
     # 0029); None where look-ahead reruns are not built (equity).
     write_lean_until: Callable[[Path, date], Path] | None = None
     sessions: tuple[date, ...] = ()
+    # (dest, rng) -> LEAN data of a permuted market (decision 0033); None for equity.
+    write_lean_permuted: Callable[[Path, np.random.Generator], Path] | None = None
 
 
 def _equity_data(snapshot_dir: Path) -> _TrialData:
@@ -134,9 +139,13 @@ def _futures_data(snapshot_dir: Path, parameters: dict[str, str]) -> _TrialData:
         cut_tables = replace(tables, bars=tables.bars[tables.bars["time"] < end])
         return write_lean_futures(cut_tables, root, lean, dest, margin=margin)
 
+    def write_permuted(dest: Path, rng: np.random.Generator) -> Path:
+        return write_lean_futures(permute_futures(tables, root, rng), root, lean, dest,
+                                  margin=margin)  # fmt: skip
+
     return _TrialData(snapshot.snapshot_id, tables, FUTURES_CME_MOUNT, write,
                       lambda output: futures_session_closes(output, sessions), write_until,
-                      tuple(d for d, _ in sessions))  # fmt: skip
+                      tuple(d for d, _ in sessions), write_permuted)  # fmt: skip
 
 
 class RunRecord(BaseModel):
@@ -197,7 +206,7 @@ class LookaheadRun:
 class GateInputs:
     """What a gate builder gets: the trial's output, its history, its grid runs, the
     snapshot it ran on, its recorded seed, from which gates draw randomness, its
-    look-ahead reruns and its gate 04 neighbour runs."""
+    look-ahead reruns, its gate 04 neighbour runs and its gate 06 permutation runs."""
 
     output: RunOutput
     history: TrialHistory
@@ -206,6 +215,7 @@ class GateInputs:
     seed: int
     lookahead: tuple[LookaheadRun, ...] = ()
     neighbours: tuple[GridRun, ...] = ()
+    permutations: tuple[GridRun, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -339,7 +349,8 @@ def robustness_payload(
     run_id: str, index: int, run: GridRun | LookaheadRun, purpose: str = "gate_05_grid"
 ) -> dict[str, JSONValue]:
     """A ``robustness_run`` payload: hashes only, since parameters are strategy content.
-    ``purpose`` is ``gate_05_grid``, ``gate_04_neighbour`` or ``gate_00_lookahead``."""
+    ``purpose`` is ``gate_05_grid``, ``gate_04_neighbour``, ``gate_00_lookahead`` or
+    ``gate_06_permutation``."""
     return {
         "run_id": run_id,
         "purpose": purpose,
@@ -360,9 +371,10 @@ def _close(
     grid: Sequence[GridRun] = (),
     lookahead: Sequence[LookaheadRun] = (),
     neighbours: Sequence[GridRun] = (),
+    permutations: Sequence[GridRun] = (),
 ) -> None:
-    """Append grid runs, look-ahead reruns, gate results, trial Sharpe and the closing
-    record in one transaction."""
+    """Append grid, neighbour, look-ahead and permutation runs, gate results, trial
+    Sharpe and the closing record in one transaction."""
 
     def entry(kind: EventKind, payload_hash_: str, thresholds_version: str | None) -> LedgerEntry:
         return LedgerEntry(
@@ -389,6 +401,11 @@ def _close(
         for i, cut_run in enumerate(lookahead):
             payload_hash_ = payload_hash(
                 robustness_payload(record.run_id, i, cut_run, "gate_00_lookahead")
+            )
+            append_event(conn, entry(EventKind.ROBUSTNESS_RUN, payload_hash_, None))
+        for i, run in enumerate(permutations):
+            payload_hash_ = payload_hash(
+                robustness_payload(record.run_id, i, run, "gate_06_permutation")
             )
             append_event(conn, entry(EventKind.ROBUSTNESS_RUN, payload_hash_, None))
         for r in gate_results:
@@ -466,6 +483,7 @@ def _describe(exc: Exception) -> str:
 
 
 LOOKAHEAD_FRACTIONS = (Fraction(1, 3), Fraction(2, 3))
+PERMUTATION_STREAM = 6  # seeds permutation draws apart from the gates' (decision 0033)
 
 
 def _lookahead_cuts(data: _TrialData, parameters: dict[str, str]) -> list[date]:
@@ -505,6 +523,7 @@ def run_trial(
     market: Market = Market.EQUITY,
     lookahead: bool = False,
     neighbours: Sequence[dict[str, str]] = (),
+    permutations: int = 0,
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
@@ -523,7 +542,11 @@ def run_trial(
     of the way through the window, each with ``end`` set to its cut session, for gate
     00 (decision 0029). Each rerun writes a ``robustness_run`` record. ``neighbours``
     are gate 04's parameter sets (``pipeline.gates.neighbours``, decision 0031), run on
-    the same data after the grid, each logged the same way.
+    the same data after the grid, each logged the same way. ``permutations`` (futures
+    only) reruns the trial that many times on permuted markets
+    (``pipeline.marketdata.permute``, decision 0033) for gate 06, each logged the same
+    way; the generator is seeded from the run's seed and ``PERMUTATION_STREAM``, and
+    each permuted market's LEAN data is deleted once its run is done.
 
     ``work`` must not exist yet. Inputs are checked first (the snapshot's hashes, the
     algorithm folder); a failure there raises before anything is recorded, since nothing
@@ -535,6 +558,8 @@ def run_trial(
         else _futures_data(snapshot_dir, dict(parameters))
     )
     cuts = _lookahead_cuts(data, parameters) if lookahead else []
+    if permutations < 0 or (permutations and data.write_lean_permuted is None):
+        raise ValueError("permutation runs are built for futures trials only")
     code_hash = hash_code(algorithm)
     work.mkdir(parents=True, exist_ok=False)
 
@@ -579,6 +604,7 @@ def run_trial(
     grid_runs: list[GridRun] = []
     cut_runs: list[LookaheadRun] = []
     neighbour_runs: list[GridRun] = []
+    permuted_runs: list[GridRun] = []
     try:
         lean_data = data.write_lean(work / "lean")
         output = data.closes(
@@ -624,6 +650,22 @@ def run_trial(
                 data_mount=data.mount,
             )
             cut_runs.append(LookaheadRun(cut, cut_params, cut_output))
+        rng = np.random.default_rng([record.seed, PERMUTATION_STREAM])
+        for i in range(permutations):
+            if data.write_lean_permuted is None:  # checked before recording
+                raise ValueError("permutation runs are built for futures trials only")
+            folder = work / "permutations" / str(i)
+            permuted_output = data.closes(
+                backtest(
+                    lean_data=data.write_lean_permuted(folder / "lean", rng),
+                    algorithm=algorithm,
+                    parameters=record.parameters,
+                    work=folder / "run",
+                    data_mount=data.mount,
+                )
+            )
+            shutil.rmtree(folder / "lean")
+            permuted_runs.append(GridRun(dict(record.parameters), permuted_output))
         sharpe = trial_sharpe(output)
         with db.begin() as conn:
             set_workspace(conn, workspace_id)
@@ -631,16 +673,19 @@ def run_trial(
         own = [] if sharpe[0] is None else [sharpe[0]]
         history = TrialHistory(record.trial_number, tuple(prior + own))
         inputs = GateInputs(output, history, tuple(grid_runs), data.tables, record.seed,
-                            tuple(cut_runs), tuple(neighbour_runs))  # fmt: skip
+                            tuple(cut_runs), tuple(neighbour_runs),
+                            tuple(permuted_runs))  # fmt: skip
         verdict = run_gates(gates(inputs), thresholds, mode=mode, applies=applies)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,
                {"status": "error", "error": _describe(exc)}, clock, grid=grid_runs,
-               lookahead=cut_runs, neighbours=neighbour_runs)  # fmt: skip
+               lookahead=cut_runs, neighbours=neighbour_runs,
+               permutations=permuted_runs)  # fmt: skip
         raise
     except BaseException:
         _close(db, record, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock,
-               grid=grid_runs, lookahead=cut_runs, neighbours=neighbour_runs)  # fmt: skip
+               grid=grid_runs, lookahead=cut_runs, neighbours=neighbour_runs,
+               permutations=permuted_runs)  # fmt: skip
         raise
 
     result_hash = payload_hash(result_payload(output))
@@ -651,5 +696,5 @@ def run_trial(
         "first_failed": verdict.first_failed,
     }
     _close(db, record, EventKind.RUN_FINISHED, finished, clock, verdict.results, sharpe, grid_runs,
-           cut_runs, neighbour_runs)  # fmt: skip
+           cut_runs, neighbour_runs, permuted_runs)  # fmt: skip
     return TrialResult(record, output, result_hash, verdict)

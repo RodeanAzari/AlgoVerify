@@ -303,3 +303,27 @@ def test_lookahead_reruns_on_an_equity_trial_are_refused_before_recording(
             backtest=backtest, lookahead=True,
         )  # fmt: skip
     assert _chain(dbs.app, ws) == []
+
+
+@pytest.mark.parametrize("permutations", [1, -1])
+def test_permutation_runs_on_an_equity_trial_are_refused_before_recording(
+    dbs: Databases,
+    ws: str,
+    snapshot_dir: Path,
+    algorithm: Path,
+    tmp_path: Path,
+    permutations: int,
+) -> None:
+    # Gate 06's permuted markets are built for futures only (decision 0033).
+    def backtest(**_: object) -> RunOutput:
+        raise AssertionError("nothing may run")
+
+    with pytest.raises(ValueError, match="futures trials only"):
+        run_trial(
+            dbs.app, workspace_id=ws, strategy_id="s", algorithm=algorithm,
+            snapshot_dir=snapshot_dir, parameters=PARAMS, seed=7, pipeline_version="test",
+            work=tmp_path / "w", clock=_clock(), thresholds=load_thresholds(2),
+            mode=Mode.STANDARD, gates=lambda _i: [], applies=lambda _g: True,
+            backtest=backtest, permutations=permutations,
+        )  # fmt: skip
+    assert _chain(dbs.app, ws) == []

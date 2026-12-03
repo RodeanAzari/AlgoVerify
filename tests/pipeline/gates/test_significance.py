@@ -17,7 +17,7 @@ from engine.runner import RunOutput
 from pipeline.gates.runner import Mode, Outcome, run_gates
 from pipeline.gates.significance import gate_06, measure_deflated_sharpe
 from pipeline.gates.thresholds import load_thresholds
-from pipeline.runs import TrialHistory
+from pipeline.runs import GridRun, TrialHistory
 from pipeline.stats.annualisation import sharpe_ratio
 
 DAY = 86_400
@@ -123,3 +123,39 @@ def test_a_strong_strategy_tried_a_few_times_passes(seed: int) -> None:
     trials = base + rng.normal(0.0, 0.002, (5, 1260))
     sharpes = tuple(sharpe_ratio(t) for t in trials)
     assert _judge(_output(trials[-1]), TrialHistory(5, sharpes)) is Outcome.PASS
+
+
+def _runs(*series: list[float] | np.ndarray) -> list[GridRun]:
+    return [GridRun({}, _output(s)) for s in series]
+
+
+def test_permutation_p_value_counts_ties_and_flat_runs() -> None:
+    # Decision 0033: p = (1 + k) / (B + 1), k = permuted Sharpes at or above the trial's.
+    r = [0.01, -0.005, 0.02, 0.0, 0.004]
+    better = [0.01, -0.001, 0.02, 0.0, 0.004]
+    worse = [0.01, -0.02, 0.02, 0.0, 0.004]
+    flat = [0.0] * 5
+    runs = _runs(r, better, worse, flat)  # tie and better count; worse and flat (0) not
+    m = measure_deflated_sharpe(_output(r), TrialHistory(1, (sharpe_ratio(r),)), runs)
+    assert m.details["permutation_test"] == {
+        "n_permutations": 4, "at_or_above": 2, "flat_runs": 1, "p_value": repr(3 / 5),
+    }  # fmt: skip
+    plain = measure_deflated_sharpe(_output(r), TrialHistory(1, (sharpe_ratio(r),)))
+    assert m.value == plain.value  # reported beside the statistic, never part of it
+    assert plain.details["permutation_test"] is None  # equity trials have no permutations
+
+
+def test_a_flat_permuted_run_beats_a_losing_trial() -> None:
+    r = [-0.01, 0.002, -0.02, 0.001, -0.004]
+    m = measure_deflated_sharpe(_output(r), TrialHistory(1, (sharpe_ratio(r),)),
+                                _runs([0.0] * 5))  # fmt: skip
+    assert m.details["permutation_test"] == {
+        "n_permutations": 1, "at_or_above": 1, "flat_runs": 1, "p_value": repr(2 / 2),
+    }  # fmt: skip
+
+
+def test_missing_permutation_runs_are_an_error_not_a_pass() -> None:
+    r = _series(4, 500, mean=0.002)
+    gate = gate_06(_output(r), TrialHistory(1, (sharpe_ratio(r),)), permutations=())
+    verdict = run_gates([gate], load_thresholds(2), mode=Mode.STANDARD, applies=lambda _g: True)
+    assert verdict.results[0].result is Outcome.ERROR

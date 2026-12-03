@@ -69,7 +69,9 @@ including ones found by the optimiser.
    `engine/algorithms/nq_opening_range_peek` is caught in LEAN.
 3. DONE 2 Dec (0030): gate 03, by repricing (owner), not robustness runs.
 4. DONE 2 Dec (0031): gate 04 neighbours. Price noise and session shift deferred (owner).
-5. Gates 05 and 06 on futures equity; gate 06's permutation test; walk-forward and purged CV.
+5. DONE 2 Dec (0032, 0033): gates 05 and 06 on futures; grid integer rule fixed (owner); PBO
+   purged with an embargo; walk-forward reported; permutation test on 100 permuted markets in
+   LEAN, reported. A full sample trial is ~155 LEAN runs (~1 h 45 min).
 6. Gate 07: largest one-year share of profit <= 50%; named crisis periods.
 7. Gate 08: bootstrapped drawdown range (reported), capacity (reported).
 8. Research mode: `exploration_run`, rerun dedupe (same code hash, parameters, snapshot is not a
@@ -101,7 +103,7 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 2 Dec (session 4): 751 passed (LEAN included, ~25 min), lint, mypy, audit, secrets.
+- `make verify` on 2 Dec (session 5): 781 passed (LEAN included, ~42 min), lint, mypy, audit, secrets.
 
 ## Open questions for the owner
 

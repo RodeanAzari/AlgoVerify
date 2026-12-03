@@ -54,6 +54,8 @@ Gate 00 also checks at least five full calendar years of data and a look-ahead r
 
 Gate 05's PBO combinations are purged with an embargo, and an anchored walk-forward over the same grid is reported beside it with no mark (`decisions/0032-gate-05-futures.md`).
 
+Gate 06 reports a Monte Carlo permutation test beside the Deflated Sharpe for futures trials, with no mark: the trial rerun on 100 permuted markets (`decisions/0033-gate-06-permutation-test.md`).
+
 Options strategies use the same gates with different data, simulator settings and statistics. `11-options.md` lists every difference.
 
 ## Two reported statistics added on 10 November

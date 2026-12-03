@@ -58,6 +58,13 @@ def test_integer_parameter_rounds_half_up_and_drops_repeats() -> None:
     assert sorted({g["a"] for g in grid}, key=int) == ["0", "1", "2", "3"]
 
 
+def test_decimal_value_makes_a_decimal_parameter_even_with_integer_range_ends() -> None:
+    # The spec stores 2.0 as 2, so the range ends alone cannot tell; the value can.
+    p = Parameter.model_validate_json('{"value": 1.5, "range": [1, 2.0]}')
+    grid = configuration_grid({"a": p, "b": _p(0, 1), "c": _p(0, 1)}, np.random.default_rng(0))
+    assert sorted({g["a"] for g in grid}) == ["1", "1.5", "2"]
+
+
 def test_sampled_grid_is_reproducible_and_seeded() -> None:
     assert _grid(7, seed=5) == _grid(7, seed=5)
     assert _grid(7, seed=5) != _grid(7, seed=6)

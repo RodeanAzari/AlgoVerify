@@ -6,10 +6,10 @@ values for one parameter, 7 each for two, 3 for three, 2 for four or five. With 
 more parameters the 2 ** p corners exceed GRID_SIZE, and GRID_SIZE distinct corners are
 sampled with the run's generator.
 
-Arithmetic is exact (Decimal). A parameter whose range ends are both integers is an
-integer parameter: its values are rounded half up and repeats dropped, so a narrow range
-gives fewer values. Values are formatted as the run's parameter strings: integers plain,
-decimals fixed-point.
+Arithmetic is exact (Decimal). A parameter whose value and range ends are all integers
+is an integer parameter (decision 0032, as gate 04 does): its values are rounded half up
+and repeats dropped, so a narrow range gives fewer values. Values are formatted as the
+run's parameter strings: integers plain, decimals fixed-point.
 """
 
 import itertools
@@ -33,7 +33,7 @@ def _values_per_parameter(p: int) -> int:
 def _axis(param: Parameter, k: int) -> list[str]:
     low, high = (Decimal(v) for v in param.range)
     points = [low + (high - low) * i / (k - 1) for i in range(k)]
-    if all(isinstance(v, int) for v in param.range):
+    if all(isinstance(v, int) for v in (*param.range, param.value)):
         ints = sorted({int(v.quantize(Decimal(1), rounding=ROUND_HALF_UP)) for v in points})
         return [str(v) for v in ints]
     return [format(v.normalize(), "f") for v in points]

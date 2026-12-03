@@ -15,7 +15,7 @@ Date: 2026-12-02. Status: accepted (owner, 2 Dec: the step; price noise and sess
 - **Runs:** each neighbour is a LEAN backtest on the trial's data after the gate 05 grid, equity reduced to session closes, logged as a `robustness_run` with `purpose: gate_04_neighbour` (0017: part of the trial, not a trial). A failed neighbour run makes the run an error after the finished ones are logged. No neighbours (no declared parameter, or none can move) is a gate error.
 - **Details:** neighbour and profitable counts and the step fraction. No parameter names or values (strategy content, rule 9).
 
-**Found on the way, not changed.** Gate 05's grid (0017) treats a parameter as integer when both range ends are integers, whatever its value. The spec turns 2.0 into 2, so a decimal parameter declared as [1, 2.0] is gridded as integers {1, 2}. Changing that changes gate 05 verdicts, so it is left for the owner (progress.md).
+**Found on the way, not changed.** Gate 05's grid (0017) treats a parameter as integer when both range ends are integers, whatever its value. The spec turns 2.0 into 2, so a decimal parameter declared as [1, 2.0] is gridded as integers {1, 2}. Changing that changes gate 05 verdicts, so it was left for the owner, who chose to fix it (0032).
 
 **Sample strategy.** The A1 opening-range strategy now declares `range_minutes` (30, range 10 to 60), in the LEAN algorithm and the reference, which agree fill for fill at 15 and 30. Its neighbours are 25 and 35.
 

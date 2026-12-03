@@ -105,6 +105,4 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 
 ## Open questions for the owner
 
-- Gate 05's grid treats a parameter as integer when both range ends are integers, even if
-  its value is not (spec stores 2.0 as 2). Fix it (changes gate 05 verdicts) or leave it?
-  See 0031 "Found on the way".
+None open.

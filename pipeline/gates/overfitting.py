@@ -3,10 +3,12 @@
 The configurations are the trial's grid runs (``pipeline.gates.grid``), each a backtest
 of the same data. Their daily returns form the (T x N) matrix; every run must cover
 exactly the same dates, or the gate cannot run. With S = 16 blocks, the oldest T mod 16
-returns are left out and counted in the details. Walk-forward analysis and purged
-cross-validation, listed beside PBO in docs/03, are not built yet.
+returns are left out and counted in the details. The combinations are purged (decision
+0032): in-sample returns within an embargo of 1% of the returns used, rounded up, of
+the out-of-sample half are left out of the in-sample Sharpe.
 """
 
+import math
 from collections.abc import Sequence
 from decimal import Decimal
 
@@ -18,6 +20,7 @@ from pipeline.stats.annualisation import simple_returns
 from pipeline.stats.overfitting import probability_of_backtest_overfitting
 
 N_BLOCKS = 16
+EMBARGO_FRACTION = Decimal("0.01")
 
 
 def measure_pbo(grid: Sequence[GridRun]) -> Measurement:
@@ -29,7 +32,9 @@ def measure_pbo(grid: Sequence[GridRun]) -> Measurement:
     columns = [simple_returns([float(v) for _, v in run.output.equity]) for run in grid]
     matrix = np.column_stack(columns)
     dropped = matrix.shape[0] % N_BLOCKS
-    result = probability_of_backtest_overfitting(matrix[dropped:], N_BLOCKS)
+    used = matrix.shape[0] - dropped
+    embargo = math.ceil(used * EMBARGO_FRACTION)
+    result = probability_of_backtest_overfitting(matrix[dropped:], N_BLOCKS, embargo)
     return Measurement(
         "probability_of_backtest_overfitting",
         Decimal(repr(result.pbo)),
@@ -37,7 +42,8 @@ def measure_pbo(grid: Sequence[GridRun]) -> Measurement:
             "n_configurations": len(grid),
             "n_blocks": N_BLOCKS,
             "n_combinations": result.n_combinations,
-            "n_returns_used": matrix.shape[0] - dropped,
+            "n_returns_used": used,
+            "embargo_returns": embargo,
             "oldest_returns_dropped": dropped,
             "flat_halves": result.flat_halves,
         },

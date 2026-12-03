@@ -41,6 +41,40 @@ def test_hand_computed_two_blocks() -> None:
     assert r.flat_halves == 0
 
 
+def test_embargo_purges_in_sample_rows_next_to_the_out_of_sample_half() -> None:
+    # S = 2, three rows per block, columns A and B. Hand-computed Sharpes (mean / sd):
+    # rows 0-2: A 0.16, B 0.32; rows 0-1: A 2.12, B -0.71; rows 3-5: A 1.0, B 0;
+    # rows 4-5: A 0.71, B 0.
+    m = np.array(
+        [
+            [0.02, 0.00],
+            [0.01, -0.01],
+            [-0.02, 0.03],  # last in-sample row before block 1: favours B
+            [0.01, 0.00],  # first in-sample row after block 0
+            [0.02, 0.01],
+            [0.00, -0.01],
+        ]
+    )
+    # Without an embargo: IS block 0 picks B, which ranks 1 of 2 out of sample (rows 3-5);
+    # IS block 1 picks A, which ranks 1 of 2 on rows 0-2. Logits ln(1/2), ln(1/2).
+    plain = probability_of_backtest_overfitting(m, 2)
+    assert plain.logits == pytest.approx((math.log(0.5), math.log(0.5)), abs=1e-12)
+    # Embargo 1: IS block 0 loses row 2 (before the out-of-sample block), picks A, rank
+    # 2 of 2: ln 2. IS block 1 loses row 3 (after it), still picks A: ln(1/2).
+    purged = probability_of_backtest_overfitting(m, 2, embargo=1)
+    assert purged.logits == pytest.approx((math.log(2), math.log(0.5)), abs=1e-12)
+    assert (plain.pbo, purged.pbo) == (1.0, 0.5)
+
+
+def test_embargo_that_empties_the_in_sample_half_raises() -> None:
+    m = np.random.default_rng(0).normal(0, 0.01, (6, 3))  # S = 2: three rows per half
+    probability_of_backtest_overfitting(m, 2, embargo=1)  # two in-sample rows remain
+    with pytest.raises(ValueError, match="embargo"):
+        probability_of_backtest_overfitting(m, 2, embargo=2)  # one remains
+    with pytest.raises(ValueError, match="embargo"):
+        probability_of_backtest_overfitting(m, 2, embargo=-1)
+
+
 def test_paper_ranking_example() -> None:
     # Section 2.1: R = (0.5, 1.1, 0.7) ranks (1, 3, 2); R-bar = (0.6, 0.7, 1.3) ranks
     # (1, 2, 3). The in-sample best (the second) has out-of-sample rank 2 of 3: w = 1/2.

@@ -49,14 +49,22 @@ def test_oldest_days_are_dropped_to_a_multiple_of_16() -> None:
     grid = _grid(r)
     m = measure_pbo(grid)
     rets = _returns_of(grid)
-    expected = probability_of_backtest_overfitting(rets[5:], 16).pbo
-    newest_dropped = probability_of_backtest_overfitting(rets[:-5], 16).pbo
+    expected = probability_of_backtest_overfitting(rets[5:], 16, embargo=1).pbo
+    newest_dropped = probability_of_backtest_overfitting(rets[:-5], 16, embargo=1).pbo
     assert expected != newest_dropped  # the test can tell which end was cut
     assert m.value == Decimal(repr(expected))
     assert m.details["oldest_returns_dropped"] == 5
     assert m.details["n_returns_used"] == 96
     assert m.details["n_configurations"] == 8
     assert m.details["n_combinations"] == 12870
+    assert m.details["embargo_returns"] == 1  # 1% of 96, rounded up
+
+
+@pytest.mark.parametrize(("days", "embargo"), [(1264, 13), (1200, 12)])
+def test_embargo_is_one_percent_of_the_returns_used_rounded_up(days: int, embargo: int) -> None:
+    # Decision 0032. 1264 days: 12.64 -> 13. 1200: exactly 12, not rounded to 13.
+    grid = _grid(np.random.default_rng(6).normal(0.0, 0.01, (days, 2)))
+    assert measure_pbo(grid).details["embargo_returns"] == embargo
 
 
 def test_a_clearly_better_configuration_passes() -> None:

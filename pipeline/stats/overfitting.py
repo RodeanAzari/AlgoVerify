@@ -11,6 +11,12 @@ configuration with the best in-sample Sharpe is taken and its out-of-sample rank
 the N is turned into the logit ln(w / (1 - w)), with w = r / (N + 1). Rank N is best, as
 in the paper's example. PBO is the share of logits at or below zero.
 
+Purging and embargo (decision 0032; M. Lopez de Prado (2018), "Advances in Financial
+Machine Learning", sections 7.4.1-7.4.2 and 12.4): with ``embargo`` = h, in-sample rows
+within h rows of any out-of-sample row, on either side, are left out of the in-sample
+Sharpe, so returns that share a position or serial dependence across a block boundary
+do not leak between the halves. Out-of-sample rows are all kept.
+
 Choices the paper leaves open, each on the conservative side (decision 0016):
 
 - A logit of exactly zero (out-of-sample exactly at the median) counts as overfit, as in
@@ -58,9 +64,10 @@ def _performance(block: NDArray[np.float64]) -> tuple[NDArray[np.float64], int]:
 
 
 def probability_of_backtest_overfitting(
-    returns: NDArray[np.float64], n_blocks: int
+    returns: NDArray[np.float64], n_blocks: int, embargo: int = 0
 ) -> OverfittingResult:
-    """PBO of choosing the best-Sharpe column of ``returns`` (T x N), with S = ``n_blocks``.
+    """PBO of choosing the best-Sharpe column of ``returns`` (T x N), with S = ``n_blocks``
+    and ``embargo`` rows purged from the in-sample half at each boundary.
 
     T must divide into S equal blocks; nothing is trimmed here.
     """
@@ -74,6 +81,8 @@ def probability_of_backtest_overfitting(
     t = m.shape[0]
     if t % n_blocks or t // 2 < 2:
         raise ValueError("rows must divide into equal blocks, at least two rows per half")
+    if embargo < 0:
+        raise ValueError("the embargo cannot be negative")
 
     size = t // n_blocks
     logits: list[float] = []
@@ -82,7 +91,14 @@ def probability_of_backtest_overfitting(
         in_rows = np.zeros(t, dtype=bool)
         for b in chosen:
             in_rows[b * size : (b + 1) * size] = True
-        is_perf, is_flat = _performance(m[in_rows])
+        kept = in_rows
+        if embargo:
+            window = np.ones(2 * embargo + 1, dtype=np.int64)
+            near = np.convolve((~in_rows).astype(np.int64), window, mode="same") > 0
+            kept = in_rows & ~near
+        if np.sum(kept) < 2:
+            raise ValueError("the embargo leaves fewer than two in-sample rows")
+        is_perf, is_flat = _performance(m[kept])
         oos_perf, oos_flat = _performance(m[~in_rows])
         flat += is_flat + oos_flat
         logits.append(selection_logit(is_perf, oos_perf))

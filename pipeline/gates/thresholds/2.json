@@ -2,7 +2,7 @@
   "version": 2,
   "published": false,
   "published_at": null,
-  "note": "Marks agreed by the owner on 2026-11-27 (decision 0010). Unpublished until publishing and its threshold_change ledger event are built. Gate 00's checks added on 2026-12-02 (decision 0029): the 5 full calendar years that 0010 set for gate 07's sake, and the look-ahead trade match the owner chose on 2026-12-02.",
+  "note": "Marks agreed by the owner on 2026-11-27 (decision 0010). Unpublished until publishing and its threshold_change ledger event are built. Gate 00's checks added on 2026-12-02 (decision 0029): the 5 full calendar years that 0010 set for gate 07's sake, and the look-ahead trade match the owner chose on 2026-12-02. Gate 05's method changed on 2026-12-02, mark unchanged (decision 0032).",
   "gates": {
     "00": {"statistic": "independent_trades", "op": ">=", "mark": "200",
            "checks": [{"statistic": "full_calendar_years", "op": ">=", "mark": "5"},

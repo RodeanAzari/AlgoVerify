@@ -55,7 +55,9 @@ def selection_logit(in_sample: NDArray[np.float64], out_of_sample: NDArray[np.fl
     return math.log(w / (1 - w))
 
 
-def _performance(block: NDArray[np.float64]) -> tuple[NDArray[np.float64], int]:
+def block_performance(block: NDArray[np.float64]) -> tuple[NDArray[np.float64], int]:
+    """Per-period Sharpe of each column, 0 for a column of all-zero returns, and the
+    number of such columns."""
     flat = np.all(block == 0.0, axis=0)
     perf = np.zeros(block.shape[1])
     if not np.all(flat):
@@ -98,8 +100,8 @@ def probability_of_backtest_overfitting(
             kept = in_rows & ~near
         if np.sum(kept) < 2:
             raise ValueError("the embargo leaves fewer than two in-sample rows")
-        is_perf, is_flat = _performance(m[kept])
-        oos_perf, oos_flat = _performance(m[~in_rows])
+        is_perf, is_flat = block_performance(m[kept])
+        oos_perf, oos_flat = block_performance(m[~in_rows])
         flat += is_flat + oos_flat
         logits.append(selection_logit(is_perf, oos_perf))
 

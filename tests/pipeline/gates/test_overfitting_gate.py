@@ -6,6 +6,7 @@ equal blocks by leaving out the oldest days (the owner's rule), and anything tha
 the statistic from being computed honestly must be an error, never a pass.
 """
 
+import math
 from decimal import Decimal
 
 import numpy as np
@@ -17,7 +18,9 @@ from pipeline.gates.overfitting import gate_05, measure_pbo
 from pipeline.gates.runner import Mode, Outcome, run_gates
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.runs import GridRun
+from pipeline.stats.annualisation import annualised_sharpe
 from pipeline.stats.overfitting import probability_of_backtest_overfitting
+from pipeline.stats.walkforward import walk_forward
 
 DAY = 86_400
 
@@ -97,3 +100,35 @@ def test_too_few_configurations_is_an_error(n_configs: int) -> None:
 
 def test_too_few_days_is_an_error() -> None:
     assert _judge(_grid(np.random.default_rng(5).normal(0, 0.01, (15, 4)))) is Outcome.ERROR
+
+
+def test_walk_forward_is_reported_over_the_same_returns_blocks_and_embargo() -> None:
+    rng = np.random.default_rng(7)
+    r = rng.normal(0.0, 0.01, (16 * 4 + 3, 5))
+    r[:, 2] += 0.003
+    grid = _grid(r)
+    wf = measure_pbo(grid).details["walk_forward"]
+    expected = walk_forward(_returns_of(grid)[3:], 16, embargo=1)  # oldest 3 dropped; h = 1
+    assert isinstance(wf, dict)
+    assert wf["folds"] == 15
+    assert wf["out_of_sample_returns"] == 60
+    oos = annualised_sharpe(expected.out_of_sample)
+    is_mean = float(np.mean(expected.in_sample_sharpes)) * math.sqrt(252)
+    assert wf["out_of_sample_sharpe_annualised"] == repr(oos)
+    assert wf["in_sample_sharpe_annualised_mean"] == repr(is_mean)
+    assert wf["efficiency"] == repr(oos / is_mean)
+
+
+def test_walk_forward_values_are_null_where_undefined() -> None:
+    r = np.zeros((64, 3))
+    r[:4] = np.random.default_rng(8).normal(0.0, 0.01, (4, 3))  # trades in block 0 only
+    wf = measure_pbo(_grid(r)).details["walk_forward"]
+    assert isinstance(wf, dict)
+    assert wf["out_of_sample_sharpe_annualised"] is None
+    assert wf["efficiency"] is None
+    r = np.random.default_rng(9).normal(-0.002, 0.01, (64, 3))  # every pick loses in sample
+    wf = measure_pbo(_grid(r)).details["walk_forward"]
+    assert isinstance(wf, dict)
+    assert wf["in_sample_sharpe_annualised_mean"] is not None
+    assert float(str(wf["in_sample_sharpe_annualised_mean"])) <= 0
+    assert wf["efficiency"] is None

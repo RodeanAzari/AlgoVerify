@@ -52,6 +52,8 @@ Trade-log audits run gates 03, 06 and 08 only.
 
 Gate 00 also checks at least five full calendar years of data and a look-ahead rerun; a gate passes only if its statistic and every check in its config pass (`decisions/0029-gate-00.md`).
 
+Gate 05's PBO combinations are purged with an embargo, and an anchored walk-forward over the same grid is reported beside it with no mark (`decisions/0032-gate-05-futures.md`).
+
 Options strategies use the same gates with different data, simulator settings and statistics. `11-options.md` lists every difference.
 
 ## Two reported statistics added on 10 November

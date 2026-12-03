@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "note": "Gate 08's settings, chosen by the owner on 2026-12-03 (decision 0035): resample session P&L i.i.d.; ruin at half the starting cash; size for a 95th-percentile drawdown within 20% of the cash; square-root impact with coefficient 1. Change by adding a new version.",
+  "n_paths": 10000,
+  "ruin_fraction": "0.5",
+  "drawdown_budget": "0.2",
+  "impact_coefficient": "1",
+  "volume_lookback_sessions": 20
+}

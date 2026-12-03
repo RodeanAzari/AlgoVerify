@@ -58,6 +58,8 @@ Gate 06 reports a Monte Carlo permutation test beside the Deflated Sharpe for fu
 
 Gate 07 on futures reports named crisis periods (versioned config `pipeline/gates/crises/`) and volatility-tercile regimes beside the year share; a window that lost money fails with a share of 1. Related markets and neighbouring timeframes are not built yet (`decisions/0034-gate-07-futures.md`).
 
+Gate 08 on futures reports the drawdown range from 10,000 resampled session-P&L paths, the risk of ruin (half the cash), the contracts that keep the 95th-percentile drawdown within 20% of the cash, and a square-root-impact capacity; its settings are versioned config in `pipeline/gates/risk_config/` (`decisions/0035-gate-08-futures.md`).
+
 Options strategies use the same gates with different data, simulator settings and statistics. `11-options.md` lists every difference.
 
 ## Two reported statistics added on 10 November

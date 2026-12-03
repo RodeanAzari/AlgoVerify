@@ -409,7 +409,7 @@ def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_p
     # Gate 00 fails on six months, but the strategy reads no future data: its look-ahead
     # reruns in LEAN agree fill for fill. Gate 02 accepts LEAN's own fills, every one a
     # bar close plus slippage, and reports after the rejection (diagnostic mode).
-    g00, g02, g03, g04, g05, g06, g07 = first.result.verdict.results
+    g00, g02, g03, g04, g05, g06, g07, g08 = first.result.verdict.results
     assert (g00.gate, g00.result) == ("00", Outcome.FAIL)
     assert g00.value == Decimal(first.n_fills // 2)  # one entry a session
     checks = g00.details["checks"]
@@ -449,6 +449,12 @@ def test_a1_exit_trial_matches_the_reference_and_is_logged(dbs: Databases, tmp_p
     assert isinstance(crises, list) and all(
         isinstance(c, dict) and c["coverage"] == "not_in_window" for c in crises
     )
+    # Gate 08 reports the drawdown range, ruin, sizing and capacity; it never fails.
+    assert (g08.gate, g08.result, g08.value) == ("08", Outcome.REPORTED, None)
+    # One P&L per session, the first from the cash: one more than gate 05's returns.
+    dropped = g05.details["oldest_returns_dropped"]
+    assert isinstance(dropped, int)
+    assert g08.details["n_paths"] == 10_000 and g08.details["n_sessions"] == used + dropped + 1
     second = run_sample(tmp_path / "b", dbs.app, grid_every=GRID_EVERY, permutations=PERMUTATIONS)
     # Every run is a new trial of the same strategy.
     assert second.result.record.trial_number == first.result.record.trial_number + 1

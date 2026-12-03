@@ -9,8 +9,10 @@ Gates built so far: 00 (decision 0029; the trial must be run with ``lookahead=Tr
 02 (decision 0028), 03 (decision 0030), 04 (decision 0031; the trial must be run
 with ``neighbours=neighbour_parameters(...)``), 05 (decisions 0016, 0017, 0032; run with
 ``grid=``, the ``configuration_grid`` sets merged into the trial's parameters) and 06
-(decisions 0014, 0015, 0033; run with ``permutations=``) and 07 (decision 0034) on the
-session-close equity. Gate 08 arrives next, in the A2 order in progress.md.
+(decisions 0014, 0015, 0033; run with ``permutations=``), 07 (decision 0034) and 08
+(decision 0035) on the session-close equity: every gate a diagnostic run reaches except
+01, which waits for the owner. Gate 08 draws from its own stream of the run's seed
+(``GATE_08_STREAM``), so its paths do not depend on whether gate 02 ran.
 """
 
 from collections.abc import Callable, Sequence
@@ -24,6 +26,7 @@ from pipeline.gates.costs import gate_03_futures
 from pipeline.gates.neighbours import gate_04
 from pipeline.gates.overfitting import gate_05
 from pipeline.gates.regimes import gate_07_futures
+from pipeline.gates.risk import gate_08_futures
 from pipeline.gates.runner import Gate
 from pipeline.gates.significance import gate_06
 from pipeline.marketdata.futures import FuturesTables
@@ -34,6 +37,8 @@ from pipeline.marketdata.rolls import (
 )
 from pipeline.runs import GateInputs
 from pipeline.spec.schema import FuturesCosts, FuturesUniverse, SessionsBeforeLastTradeRoll, Spec
+
+GATE_08_STREAM = 8
 
 
 def roll_rule(spec: Spec) -> RollRule:
@@ -74,6 +79,8 @@ def futures_gates(spec: Spec, parameters: dict[str, str]) -> Callable[[GateInput
             gate_05(inputs.grid),
             gate_06(inputs.output, inputs.history, inputs.permutations),
             gate_07_futures(inputs.output, inputs.tables, root, rule, cash),
+            gate_08_futures(inputs.output, inputs.tables, root, rule, cash, lean_future,
+                            slippage, np.random.default_rng([inputs.seed, GATE_08_STREAM])),
         ]  # fmt: skip
 
     return build

@@ -31,7 +31,7 @@ These belong to the owner. When work depends on one, ask. Do not choose silently
 |---|---|---|
 | Second engine for gate 10 | Not chosen | Must be independent of LEAN's fill and calendar logic; check its licence |
 | Factor dataset | Compute market, size, value and momentum from licensed prices | Third-party factor data may not allow commercial use |
-| Market-impact model for capacity | Square-root impact, with its assumptions printed | Capacity figures will be quoted to investors |
+| Market-impact model for capacity | Decided for futures: square-root impact, coefficient 1, assumptions printed (`decisions/0035-gate-08-futures.md`) | Capacity figures will be quoted to investors |
 | Does a diagnostic run cost more allowance than a standard run? | Yes, about double | It uses more compute |
 
 ## Needed before phase 3

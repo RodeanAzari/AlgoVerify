@@ -75,7 +75,9 @@ including ones found by the optimiser.
 6. DONE 2 Dec (0034): gate 07 year share (loss fails at 1; part years count), eight named
    crisis periods (config `crises/1.json`), volatility terciles. Related markets and
    neighbouring timeframes deferred (owner).
-7. Gate 08: bootstrapped drawdown range (reported), capacity (reported).
+7. DONE 3 Dec (0035): gate 08 drawdown range (i.i.d. session P&L, 10,000 paths), ruin at
+   half the cash, sizing to a 20% p95 drawdown budget, square-root capacity; settings in
+   `risk_config/1.json`.
 8. Research mode: `exploration_run`, rerun dedupe (same code hash, parameters, snapshot is not a
    new trial), required Sharpe shown.
 9. Counted optimiser: `sweep_started`, every cell a trial, full heatmap, centre of widest stable
@@ -105,7 +107,7 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 2 Dec (session 5): 794 passed (LEAN included, ~40 min), lint, mypy, audit, secrets.
+- `make verify` on 3 Dec (session 5): 806 passed (LEAN included, 16-42 min), lint, mypy, audit, secrets.
 
 ## Open questions for the owner
 

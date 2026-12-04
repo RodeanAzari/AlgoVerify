@@ -62,6 +62,7 @@ Local web pages built from the reference designs: the audit report, the strategi
 - Owner, 4 Dec 2026: built with Next.js and FastAPI, the agreed stack, on the sample database until the owner asks for an owner database.
 - Built 4 Dec 2026 (`decisions/0038-run-results-for-the-viewer.md`): each run's ending is readable in `run_closes`, and its fills and equity are kept in object storage under the hash the ledger committed to. A result that cannot be kept closes the run as an error.
 - Built 4 Dec 2026 (`decisions/0039-viewer-read-api.md`): a read-only API on 127.0.0.1 (`make api`) for strategies, the ledger, runs with their equity, drawdown and trades, sweeps and the chain check. It has no telemetry. Gate 06's bar and the sweep's suggestion come from the pipeline's own functions. Actions (run, sweep, pick, send to audit) stay on the command line until a job worker exists (owner).
+- Built 4 Dec 2026 (`decisions/0040-viewer-pages.md`): the pages, server-rendered on 127.0.0.1:3000 (`make web`): strategies, research ledger, audit report, research runs with equity, drawdown and trades, and the optimiser's surface. No action buttons and no telemetry. Every page shows that results are hypothetical and marks synthetic data. The per-trade chart on the price bars waits.
 
 ## Portfolio view
 

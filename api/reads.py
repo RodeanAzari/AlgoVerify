@@ -192,6 +192,8 @@ class SweepView(_Model):
     spread: float | None
     completed: int
     profitable: int
+    bar_before: Bar  # as shown before the sweep ran, annualised
+    bar_after: Bar  # the estimate shown before it ran, annualised
     bar_now: Bar
     choices: list[dict[str, Any]]
     synthetic: bool
@@ -221,6 +223,17 @@ def _synthetic(parameters: dict[str, str]) -> bool:
 def _bar(b: RequiredSharpe, n_returns: int) -> Bar:
     return Bar(
         n_trials=b.n_trials, sharpe=annualised(b.sharpe), mark=str(b.mark), n_returns=n_returns
+    )
+
+
+def _shown_bar(shown: dict[str, Any], key: str) -> Bar:
+    b = shown[key]
+    sharpe = None if b["sharpe"] is None else annualised(float(b["sharpe"]))
+    return Bar(
+        n_trials=int(b["n_trials"]),
+        sharpe=sharpe,
+        mark=str(shown["mark"]),
+        n_returns=int(shown["n_returns"]),
     )
 
 
@@ -681,6 +694,8 @@ class Reader:
                 for e in (endings.get(r.run_id) for r in records)
             ),
             profitable=sum(p is not None and p > 0 for p in pnls),
+            bar_before=_shown_bar(shown, "bar_before"),
+            bar_after=_shown_bar(shown, "bar_after"),
             bar_now=_normal_bar(
                 list(by_trial.values()), trials + 1, int(shown["n_returns"]), self._mark
             ),

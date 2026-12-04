@@ -277,6 +277,19 @@ def test_the_sweep_page_shows_the_bar_now(dbs: Databases, seeded: Seeded) -> Non
     assert body["bar_now"]["n_trials"] == trials + 1 and body["bar_now"]["sharpe"] == bar
 
 
+def test_the_bar_shown_before_the_sweep_is_annualised_like_the_bar_now(seeded: Seeded) -> None:
+    # The sweep records per-session Sharpes; the page must not set them beside the
+    # annualised bar_now unconverted (they differ by sqrt(252)).
+    body = seeded.client.get(f"/api/sweeps/{seeded.sweep.sweep_id}").json()
+    plan = seeded.sweep.plan
+    for key, want in (("bar_before", plan.bar_before), ("bar_after", plan.bar_after)):
+        assert body[key]["n_trials"] == want.n_trials
+        assert body[key]["sharpe"] == pytest.approx(annualised(want.sharpe), rel=1e-12)
+        assert body[key]["mark"] == str(want.mark)
+    assert body["bar_before"]["n_trials"] == body["trials_before"] + 1
+    assert body["bar_after"]["n_trials"] == body["trials_before"] + len(body["cells"]) + 1
+
+
 def test_the_chain_check(dbs: Databases, seeded: Seeded) -> None:
     body = seeded.client.get("/api/chain").json()
     chain = _chain(dbs, seeded.ws)

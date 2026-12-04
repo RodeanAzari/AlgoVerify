@@ -52,7 +52,8 @@ including ones found by the optimiser.
   `make snapshot-nq` (real NQ snapshot from the purchased files),
   `make sample-nq-research` (a research run and its rerun on synthetic data, sample DB),
   `make sample-nq-sweep` (a five-cell counted sweep on synthetic data, sample DB),
-  `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB).
+  `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
+  127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change).
 
 ## Data on this machine (never in the repo)
 
@@ -99,7 +100,9 @@ including ones found by the optimiser.
    job queue and worker exist (the pages' action buttons wait for them).
    - 10b DONE 4 Dec (0039): read-only FastAPI on 127.0.0.1 (`make api`): strategies, ledger, runs
      (equity, drawdown, trades), sweeps, chain. No telemetry. Per-trade price chart waits.
-   - 10c: Next.js pages from `design/` (strategies, research, optimiser heatmap, ledger, report).
+   - 10c DONE 4 Dec (0040): Next.js pages in `web/` (`make web`, `make e2e`): strategies, ledger,
+     report, research, optimiser heatmap; checked at 1440 and 390 px with axe. Sweep bars before
+     and after now annualised in the API.
 11. Exit harness: random-entry and overfit strategies (incl. optimiser-picked) rejected on every seed.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached.
 Threshold publishing (`threshold_change`) is needed before the first real verdict.
@@ -124,7 +127,9 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 4 Dec: 909 passed, none skipped (LEAN included, 17 min), lint, mypy, audit, secrets.
+- `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
+  e2e 7 passed (the phone-menu test is skipped at desktop width by design); lint, mypy, tsc,
+  pip-audit, pnpm audit, secrets.
 
 ## Open questions for the owner
 
@@ -132,5 +137,8 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
   databases exist). Owner, 3 Dec: not yet; finish the engine first. Raise it again at
   step 10 (viewer) or when the owner asks. Owner, 4 Dec: sample database for now; the viewer
   takes its database from config. Raise again at step 11 or when the owner asks.
-- Viewer stack, owner 4 Dec: Next.js (`web/`) talking to FastAPI (`api/`), as agreed; Node to
-  be installed in WSL.
+- Viewer stack, owner 4 Dec: Next.js (`web/`) talking to FastAPI (`api/`), as agreed. Node 26 and
+  pnpm are in `~/.local/node` (the Makefile adds it to PATH); Playwright's Chromium is in
+  `~/.cache/ms-playwright`.
+- Ledger chart: docs/05 says pass-mark lines are orange, the design draws gate 06's bar grey
+  dashed; the design was followed (0040). Owner to choose.

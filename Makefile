@@ -1,9 +1,16 @@
 # Commands listed in CLAUDE.md. Targets for parts not built yet fail loudly.
-.PHONY: setup dev db api test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep snapshot-nq
+
+# Node for web/ (Node 24 or later, with pnpm). A user-level install in ~/.local/node is
+# used when present; otherwise node and pnpm must be on PATH. No Next.js telemetry.
+NODE_BIN ?= $(HOME)/.local/node/bin
+export PATH := $(NODE_BIN):$(PATH)
+export NEXT_TELEMETRY_DISABLED := 1
+.PHONY: setup dev db api api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep snapshot-nq
 
 setup:
 	uv sync
 	uv run pre-commit install
+	cd web && pnpm install --frozen-lockfile
 
 dev:
 	@echo "make dev: not available yet (needs Docker: database, API, worker, web)." >&2; exit 1
@@ -17,26 +24,44 @@ db:
 api: db
 	uv run python -m api.app
 
+# Regenerate the committed OpenAPI schema and the web app's types from it (docs/07).
+api-schema:
+	uv run python -m api.schema
+	cd web && pnpm -s gen:api
+
+# The local viewer on 127.0.0.1:3000 (decision 0040). Needs `make api` running.
+web:
+	cd web && pnpm build && pnpm start
+
 test: db
 	uv run pytest
+	cd web && pnpm -s test
 
-e2e:
-	@echo "make e2e: not available yet (no web app in phase 1)." >&2; exit 1
+# Every viewer page at desktop and phone widths with an accessibility check. Starts the
+# API (sample database) and the web app unless they are already running.
+e2e: db
+	cd web && pnpm -s e2e
 
 lint:
 	uv run ruff check .
 	uv run ruff format --check .
+	cd web && pnpm -s lint
 
 typecheck:
 	uv run mypy pipeline engine api tests
+	cd web && pnpm -s typecheck
+	cd web && pnpm -s exec openapi-typescript ../api/openapi.json --output .api-schema.check.ts >/dev/null \
+		&& cmp -s .api-schema.check.ts lib/api-schema.ts; s=$$?; rm -f .api-schema.check.ts; \
+		test $$s -eq 0 || { echo "web/lib/api-schema.ts is stale: run make api-schema" >&2; exit 1; }
 
 audit:
 	uv run pip-audit --skip-editable
+	cd web && pnpm audit
 
 secrets:
 	git ls-files -z --cached --others --exclude-standard | xargs -0 uv run detect-secrets-hook --baseline .secrets.baseline
 
-verify: lint typecheck test audit secrets
+verify: lint typecheck test e2e audit secrets
 
 # Phase A0 exit test (docs/12): a synthetic futures backtest in the LEAN sandbox.
 # Needs Docker and the pinned LEAN image. Writes to a new temporary folder.

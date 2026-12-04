@@ -1,0 +1,43 @@
+// Server-side reads from the local viewer API (decision 0039). Pages call these from
+// server components only, so the browser never talks to the API. Types come from the
+// generated schema (lib/api-schema.ts, from api/openapi.json); none are written by hand.
+import "server-only";
+
+import type { components } from "./api-schema";
+
+type Schemas = components["schemas"];
+export type StrategySummary = Schemas["StrategySummary"];
+export type StrategyLedger = Schemas["StrategyLedger"];
+export type TrialRow = Schemas["TrialRow"];
+export type GateRow = Schemas["GateRow"];
+export type Bar = Schemas["Bar"];
+export type Ending = Schemas["Ending"];
+export type RunDetail = Schemas["RunDetail"];
+export type Trade = Schemas["Trade"];
+export type SweepSummary = Schemas["SweepSummary"];
+export type SweepView = Schemas["SweepView"];
+export type SweepCellView = Schemas["SweepCellView"];
+export type ChainView = Schemas["ChainView"];
+
+const BASE = process.env.ALGOVERIFY_API_URL ?? "http://127.0.0.1:8000";
+
+export class NotFound extends Error {}
+
+async function get<T>(path: string): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, { cache: "no-store" });
+  // 422: the id failed the API's pattern, so no such object exists.
+  if (response.status === 404 || response.status === 422) throw new NotFound(path);
+  if (!response.ok) throw new Error(`viewer API ${response.status} on ${path}`);
+  return (await response.json()) as T;
+}
+
+const id = (value: string) => encodeURIComponent(value);
+
+export const api = {
+  strategies: () => get<StrategySummary[]>("/api/strategies"),
+  strategy: (strategyId: string) => get<StrategyLedger>(`/api/strategies/${id(strategyId)}`),
+  sweeps: (strategyId: string) => get<SweepSummary[]>(`/api/strategies/${id(strategyId)}/sweeps`),
+  run: (runId: string) => get<RunDetail>(`/api/runs/${id(runId)}`),
+  sweep: (sweepId: string) => get<SweepView>(`/api/sweeps/${id(sweepId)}`),
+  chain: () => get<ChainView>("/api/chain"),
+};

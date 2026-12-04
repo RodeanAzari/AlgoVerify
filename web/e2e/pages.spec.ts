@@ -1,0 +1,77 @@
+// Every page, at desktop and phone widths (docs/05): it renders, never scrolls sideways,
+// carries the disclaimer, and passes an automated accessibility check.
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const DISCLAIMER = "All results are hypothetical and do not predict future performance.";
+
+async function check(page: Page, path: string) {
+  const response = await page.goto(path);
+  expect(response?.status(), path).toBe(200);
+  await expect(page.getByText(DISCLAIMER)).toBeVisible();
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(sideways, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  const serious = axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect(
+    serious.map((v) => `${v.id}: ${v.nodes[0]?.target.join(" ")}`),
+    path,
+  ).toEqual([]);
+}
+
+/** Paths to every page, found by following the app's own links from the lists. */
+async function paths(page: Page): Promise<string[]> {
+  await page.goto("/app/strategies");
+  const hrefs = async (selector: string) =>
+    page.locator(selector).evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+  const ledger = (await hrefs('a[href^="/app/ledger?strategy="]'))[0];
+  const report = (await hrefs('a[href*="/trials/"]'))[0];
+  await page.goto("/app/research");
+  const research = (await hrefs('a[href^="/app/research/"]'))[0];
+  await page.goto("/app/optimiser");
+  const sweep = (await hrefs('a[href^="/app/optimiser/"]'))[0];
+  const found = [ledger, report, research, sweep].filter((p): p is string => !!p);
+  return ["/app/strategies", "/app/research", "/app/optimiser", "/app/ledger", ...found];
+}
+
+test("every page renders, fits and passes the accessibility check", async ({ page }) => {
+  const all = await paths(page);
+  expect(all.length, "the sample database should have a ledger, report, run and sweep").toBe(8);
+  for (const path of all) await check(page, path);
+});
+
+test("an unknown id is a 404 page, not an error", async ({ page }) => {
+  for (const path of [
+    "/app/optimiser/no-such-sweep",
+    "/app/strategies/nope/trials/1",
+    "/app/research/a%20b",
+    "/app/ledger?strategy=nope",
+  ]) {
+    // prettier-ignore
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(404);
+  }
+});
+
+test("the phone menu opens and closes", async ({ page, isMobile }, info) => {
+  test.skip(info.project.name !== "phone", "the menu button shows on phones only");
+  void isMobile;
+  await page.goto("/app/strategies");
+  const menu = page.getByRole("button", { name: "Menu" });
+  const ledger = page.getByRole("link", { name: /Research ledger/ });
+  await expect(ledger).toBeHidden();
+  await menu.click();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await expect(ledger).toBeVisible();
+  await menu.click();
+  await expect(ledger).toBeHidden();
+});
+
+test("the viewer sends no-store and no framing", async ({ request }) => {
+  const response = await request.get("/app/strategies");
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  expect(response.headers()["x-frame-options"]).toBe("DENY");
+  expect(response.headers()["x-powered-by"]).toBeUndefined();
+});

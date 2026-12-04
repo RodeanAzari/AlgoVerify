@@ -1,0 +1,704 @@
+"""Read-only views of one workspace for the local viewer (docs/12, "Results viewer";
+decision 0039).
+
+Nothing here writes. Every read runs in a transaction scoped to the configured workspace
+(row-level security, CLAUDE.md rule 10), so another workspace's ids are simply not found.
+Numbers are recomputed from what the ledger committed to: run endings from
+``run_closes``, results from the output store under their ledger hash, Sharpes from
+``trial_sharpes``. The suggestion on a sweep is ``pipeline.sweep.stability``, the same
+rule the sweep used. Gate 06's bar assumes normal returns, as the sweep plan does, and
+says so.
+
+Sharpe ratios are annualised for display. Results are hypothetical (rule 13); a run on a
+synthetic root (``SYN_``) is marked synthetic.
+"""
+
+import itertools
+from collections.abc import Sequence
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+
+import numpy as np
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import Connection, Engine, text
+
+from engine.runner import Fill, RunOutput
+from pipeline.gates.thresholds import Thresholds
+from pipeline.ledger.chain import EventKind, LedgerRecord, verify_chain
+from pipeline.ledger.store import load_chain, next_trial_number, set_workspace
+from pipeline.outputs import OutputStore, OutputStoreError
+from pipeline.research import RequiredSharpe, annualised, gate_06_bar, gate_06_mark, max_drawdown
+from pipeline.runs import RunRecord, load_gate_results, load_run, sharpes_by_trial, trial_sharpe
+from pipeline.sweep import NORMAL_KURTOSIS, NORMAL_SKEWNESS, stability
+
+
+class NotFoundError(LookupError):
+    """No such strategy, run or sweep in this workspace."""
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+
+class Ending(_Model):
+    """How a run ended, from ``run_closes``; the ledger holds its hash."""
+
+    kind: str  # run_finished or run_cancelled
+    status: str  # completed, error or cancelled
+    error: str | None
+    first_failed: str | None
+    result_hash: str | None
+
+
+class Bar(_Model):
+    """Gate 06's bar for trial ``n_trials``: the annualised Sharpe it must reach."""
+
+    n_trials: int
+    sharpe: float | None  # None if no Sharpe reaches the mark
+    mark: str
+    n_returns: int
+    assumption: str = "normal returns"
+
+
+class Change(_Model):
+    name: str
+    before: str | None
+    after: str | None
+
+
+class TrialRow(_Model):
+    trial_number: int
+    run_id: str
+    created_at: datetime
+    mode: str | None
+    rerun_of: str | None
+    sweep_id: str | None
+    changes: list[Change]  # parameters against the strategy's previous run
+    ending: Ending | None  # None: closed before endings were kept, or still running
+    sharpe: float | None
+    needed: float | None  # gate 06's bar at this trial
+    closing_hash: str | None  # the ledger record that closed the run
+    synthetic: bool
+
+
+class GateRow(_Model):
+    gate: str
+    result: str
+    statistic: str | None
+    value: str | None
+    op: str | None
+    mark: str | None
+    after_rejection: bool
+
+
+class LatestGated(_Model):
+    trial_number: int
+    run_id: str
+    mode: str | None
+    ending: Ending | None  # None: closed before endings were kept, or still running
+    gates: list[GateRow]
+
+
+class StrategySummary(_Model):
+    strategy_id: str
+    trials: int
+    runs: int
+    sweeps: int
+    last_activity: datetime
+    best_sharpe: float | None
+    best_trial: int | None
+    bar: Bar | None
+    latest_gated: LatestGated | None
+    synthetic: bool
+
+
+class StrategyLedger(_Model):
+    summary: StrategySummary
+    trials: list[TrialRow]  # newest first
+    bars: list[Bar]  # gate 06's bar at each trial with a Sharpe, oldest first
+
+
+class Trade(_Model):
+    n: int
+    symbol: str
+    side: str  # long or short
+    quantity: str
+    entry_time: str
+    entry_price: str
+    exit_time: str | None  # None: still open when the run ended
+    exit_price: str | None
+    points: str | None  # per contract, after the exit price; costs not included
+
+
+class RunStats(_Model):
+    sharpe: float | None
+    n_returns: int
+    net_pnl: str
+    max_drawdown: str
+    fills: int
+    trades: int
+
+
+class RunDetail(_Model):
+    run_id: str
+    strategy_id: str
+    trial_number: int
+    created_at: datetime
+    mode: str | None
+    parameters: dict[str, str]
+    seed: int
+    code_hash: str
+    data_snapshot_id: str
+    engine_version: str
+    pipeline_version: str
+    thresholds_version: str | None
+    data_until: date | None
+    rerun_of: str | None
+    sweep_id: str | None
+    sweep_cell: int | None
+    ending: Ending | None
+    result: str  # kept, not kept, or why it cannot be shown
+    stats: RunStats | None
+    equity: list[tuple[int, str]]  # (unix seconds, equity) at each session close
+    drawdown: list[tuple[int, str]]  # fraction below the running high, 0 or negative
+    trades: list[Trade]
+    gates: list[GateRow]
+    synthetic: bool
+
+
+class SweepCellView(_Model):
+    index: list[int]
+    run_id: str
+    trial_number: int
+    values: dict[str, str]  # the swept parameters only
+    status: str | None
+    sharpe: float | None
+    neighbour_mean: float | None
+    worst_neighbour: float | None
+    net_pnl: str | None
+
+
+class SweepView(_Model):
+    sweep_id: str
+    strategy_id: str
+    created_at: datetime
+    axes: dict[str, list[str]]  # names sorted, values in grid order
+    trials_before: int
+    shown: dict[str, Any]  # what was shown before it ran, as recorded
+    cells: list[SweepCellView]  # grid order, last axis fastest
+    best: list[int]
+    suggested: int | None
+    spread: float | None
+    completed: int
+    profitable: int
+    bar_now: Bar
+    choices: list[dict[str, Any]]
+    synthetic: bool
+
+
+class SweepSummary(_Model):
+    sweep_id: str
+    created_at: datetime
+    n_cells: int
+    trials_before: int
+    axes: dict[str, list[str]]
+
+
+class ChainView(_Model):
+    ok: bool
+    records: int
+    head_seq: int | None
+    head_hash: str | None
+    first_bad_seq: int | None
+    reason: str | None
+
+
+def _synthetic(parameters: dict[str, str]) -> bool:
+    return parameters.get("root", "").startswith("SYN_")
+
+
+def _bar(b: RequiredSharpe, n_returns: int) -> Bar:
+    return Bar(
+        n_trials=b.n_trials, sharpe=annualised(b.sharpe), mark=str(b.mark), n_returns=n_returns
+    )
+
+
+def _normal_bar(sharpes: list[float], n_trials: int, n_returns: int, mark: Decimal) -> Bar:
+    b = gate_06_bar(sharpes, n_trials, n_returns, NORMAL_SKEWNESS, NORMAL_KURTOSIS, mark)
+    return _bar(b, n_returns)
+
+
+def output_from_result(result: Any) -> RunOutput:
+    """The inverse of ``pipeline.runs.result_payload``."""
+    fills = [
+        Fill(
+            int(f["order_id"]),
+            str(f["symbol"]),
+            str(f["time_utc"]),
+            Decimal(f["quantity"]),
+            Decimal(f["price"]),
+        )
+        for f in result["fills"]
+    ]
+    equity = [(int(t), Decimal(v)) for t, v in result["equity"]]
+    return RunOutput(fills, equity, "")
+
+
+def trades_from_fills(fills: Sequence[Fill]) -> list[Trade]:
+    """Round trips per symbol, in fill order: a trade opens when a symbol's position
+    leaves zero and closes when it returns to zero. A fill that reverses the position
+    closes one trade and opens the next. Prices are averaged over the fills on each side.
+    """
+    trades: list[Trade] = []
+    position: dict[str, Decimal] = {}
+    open_: dict[str, dict[str, Any]] = {}
+
+    def start(f: Fill, qty: Decimal) -> None:
+        open_[f.symbol] = {
+            "side": 1 if qty > 0 else -1,
+            "time": f.time_utc,
+            "n": abs(qty),
+            "cost": abs(qty) * f.price,
+            "out": Decimal(0),
+            "proceeds": Decimal(0),
+            "peak": abs(qty),
+        }
+
+    def finish(symbol: str, exit_time: str | None) -> None:
+        t = open_.pop(symbol)
+        entry = t["cost"] / t["n"]
+        exit_ = t["proceeds"] / t["out"] if t["out"] else None
+        trades.append(
+            Trade(
+                n=len(trades) + 1,
+                symbol=symbol,
+                side="long" if t["side"] > 0 else "short",
+                quantity=str(t["peak"]),
+                entry_time=t["time"],
+                entry_price=str(entry),
+                exit_time=exit_time,
+                exit_price=None if exit_ is None else str(exit_),
+                points=None
+                if exit_ is None or exit_time is None
+                else str((exit_ - entry) * t["side"]),
+            )
+        )
+
+    for f in fills:
+        pos = position.get(f.symbol, Decimal(0))
+        new = pos + f.quantity
+        if pos == 0:
+            start(f, f.quantity)
+        elif (f.quantity > 0) == (pos > 0):
+            t = open_[f.symbol]
+            t["n"] += abs(f.quantity)
+            t["cost"] += abs(f.quantity) * f.price
+            t["peak"] = max(t["peak"], abs(new))
+        else:
+            t = open_[f.symbol]
+            closed = min(abs(f.quantity), abs(pos))
+            t["out"] += closed
+            t["proceeds"] += closed * f.price
+            if new == 0 or (new > 0) != (pos > 0):
+                finish(f.symbol, f.time_utc)
+                if new != 0:
+                    start(f, new)
+        position[f.symbol] = new
+    for symbol in list(open_):
+        finish(symbol, None)
+    return trades
+
+
+def _drawdown(equity: list[tuple[int, Decimal]]) -> list[tuple[int, str]]:
+    out, high = [], None
+    for t, v in equity:
+        high = v if high is None else max(high, v)
+        out.append((t, str(v / high - 1) if high > 0 else "0"))
+    return out
+
+
+_CLOSES = text("SELECT run_id, kind, payload FROM run_closes WHERE workspace_id = :w")
+_RUNS = text(
+    "SELECT run_id FROM runs WHERE workspace_id = :w AND strategy_id = :s"
+    " ORDER BY trial_number, created_at, run_id"
+)
+_SHARPES = text(
+    "SELECT t.run_id, t.sharpe, t.n_returns FROM trial_sharpes t JOIN runs r"
+    " ON r.workspace_id = t.workspace_id AND r.run_id = t.run_id"
+    " WHERE t.workspace_id = :w AND r.strategy_id = :s"
+)
+_GATES_LATEST = text(
+    "SELECT run_id, trial_number, mode FROM runs WHERE workspace_id = :w AND strategy_id = :s"
+    " AND mode IN ('standard', 'diagnostic') ORDER BY trial_number DESC LIMIT 1"
+)
+
+
+def _ending(kind: str, payload: dict[str, Any]) -> Ending:
+    return Ending(
+        kind=kind,
+        status=payload["status"],
+        error=payload.get("error"),
+        first_failed=payload.get("first_failed"),
+        result_hash=payload.get("result_hash"),
+    )
+
+
+def _endings(conn: Connection, ws: str) -> dict[str, Ending]:
+    return {r.run_id: _ending(r.kind, r.payload) for r in conn.execute(_CLOSES, {"w": ws})}
+
+
+def _closing_hashes(chain: list[LedgerRecord]) -> dict[str, str]:
+    ends = (EventKind.RUN_FINISHED, EventKind.RUN_CANCELLED)
+    return {r.run_id: r.hash for r in chain if r.kind in ends and r.run_id is not None}
+
+
+def _gate_rows(conn: Connection, ws: str, run_id: str) -> list[GateRow]:
+    return [
+        GateRow(
+            gate=g.gate,
+            result=g.result.value,
+            statistic=g.statistic,
+            value=None if g.value is None else str(g.value),
+            op=None if g.op is None else g.op.value,
+            mark=g.mark,
+            after_rejection=g.after_rejection,
+        )
+        for g in load_gate_results(conn, ws, run_id)
+    ]
+
+
+class Reader:
+    """Everything the viewer reads, for one workspace."""
+
+    def __init__(
+        self, db: Engine, outputs: OutputStore, workspace_id: str, thresholds: Thresholds
+    ) -> None:
+        self._db, self._outputs, self._ws = db, outputs, workspace_id
+        self._mark = gate_06_mark(thresholds)
+
+    def _records(self, conn: Connection, strategy_id: str) -> list[RunRecord]:
+        ids = [r.run_id for r in conn.execute(_RUNS, {"w": self._ws, "s": strategy_id})]
+        return [load_run(conn, self._ws, i) for i in ids]
+
+    def _summary(
+        self,
+        conn: Connection,
+        strategy_id: str,
+        records: list[RunRecord],
+        sharpes: dict[str, tuple[float | None, int]],
+    ) -> StrategySummary:
+        ws = self._ws
+        trials = next_trial_number(conn, ws, strategy_id) - 1
+        by_trial = sharpes_by_trial(conn, ws, strategy_id)
+        best = max(by_trial.items(), key=lambda kv: (kv[1], -kv[0]), default=None)
+        n_returns = next(
+            (sharpes[r.run_id][1] for r in reversed(records) if r.run_id in sharpes), None
+        )
+        bar = (
+            None
+            if n_returns is None or n_returns < 2
+            else _normal_bar(list(by_trial.values()), trials + 1, n_returns, self._mark)
+        )
+        latest = None
+        row = conn.execute(_GATES_LATEST, {"w": ws, "s": strategy_id}).first()
+        if row is not None:
+            ending = _endings(conn, ws).get(row.run_id)
+            latest = LatestGated(
+                trial_number=row.trial_number,
+                run_id=row.run_id,
+                mode=row.mode,
+                ending=ending,
+                gates=_gate_rows(conn, ws, row.run_id),
+            )
+        n_sweeps = conn.execute(
+            text("SELECT count(*) FROM sweeps WHERE workspace_id = :w AND strategy_id = :s"),
+            {"w": ws, "s": strategy_id},
+        ).scalar_one()
+        return StrategySummary(
+            strategy_id=strategy_id,
+            trials=trials,
+            runs=len(records),
+            sweeps=n_sweeps,
+            last_activity=max(r.created_at for r in records),
+            best_sharpe=None if best is None else annualised(best[1]),
+            best_trial=None if best is None else best[0],
+            bar=bar,
+            latest_gated=latest,
+            synthetic=any(_synthetic(r.parameters) for r in records),
+        )
+
+    def _sharpes(self, conn: Connection, strategy_id: str) -> dict[str, tuple[float | None, int]]:
+        rows = conn.execute(_SHARPES, {"w": self._ws, "s": strategy_id})
+        return {
+            r.run_id: (None if r.sharpe is None else float(r.sharpe), r.n_returns) for r in rows
+        }
+
+    def strategies(self) -> list[StrategySummary]:
+        with self._db.begin() as conn:
+            set_workspace(conn, self._ws)
+            ids = conn.execute(
+                text("SELECT DISTINCT strategy_id FROM runs WHERE workspace_id = :w"),
+                {"w": self._ws},
+            ).scalars()
+            out = []
+            for s in sorted(ids):
+                records = self._records(conn, s)
+                out.append(self._summary(conn, s, records, self._sharpes(conn, s)))
+        return sorted(out, key=lambda x: x.last_activity, reverse=True)
+
+    def strategy(self, strategy_id: str) -> StrategyLedger:
+        with self._db.begin() as conn:
+            set_workspace(conn, self._ws)
+            records = self._records(conn, strategy_id)
+            if not records:
+                raise NotFoundError(strategy_id)
+            sharpes = self._sharpes(conn, strategy_id)
+            by_trial = sharpes_by_trial(conn, self._ws, strategy_id)
+            summary = self._summary(conn, strategy_id, records, sharpes)
+            endings = _endings(conn, self._ws)
+            closing = _closing_hashes(load_chain(conn, self._ws))
+        bars: dict[int, Bar] = {}
+        for n in sorted(by_trial):
+            t = next(
+                sharpes[r.run_id][1] for r in records if r.trial_number == n and r.run_id in sharpes
+            )
+            if t >= 2:
+                upto = [v for k, v in by_trial.items() if k <= n]
+                bars[n] = _normal_bar(upto, n, t, self._mark)
+        rows, previous = [], None
+        for r in records:
+            changes: list[Change] = (
+                []
+                if previous is None
+                else [
+                    Change(name=k, before=previous.get(k), after=r.parameters.get(k))
+                    for k in sorted(set(previous) | set(r.parameters))
+                    if previous.get(k) != r.parameters.get(k)
+                ]
+            )
+            previous = r.parameters
+            sharpe = sharpes.get(r.run_id, (None, 0))[0]
+            bar = bars.get(r.trial_number)
+            rows.append(
+                TrialRow(
+                    trial_number=r.trial_number,
+                    run_id=r.run_id,
+                    created_at=r.created_at,
+                    mode=None if r.mode is None else r.mode.value,
+                    rerun_of=r.rerun_of,
+                    sweep_id=r.sweep_id,
+                    changes=changes,
+                    ending=endings.get(r.run_id),
+                    sharpe=annualised(sharpe),
+                    needed=None if bar is None else bar.sharpe,
+                    closing_hash=closing.get(r.run_id),
+                    synthetic=_synthetic(r.parameters),
+                )
+            )
+        return StrategyLedger(
+            summary=summary, trials=rows[::-1], bars=[bars[n] for n in sorted(bars)]
+        )
+
+    def _result(self, run_id: str, ending: Ending | None) -> tuple[RunOutput | None, str]:
+        if ending is None:
+            return None, "not kept: the run closed before results were kept, or is running"
+        if ending.result_hash is None:
+            return None, f"none: the run ended {ending.status}"
+        try:
+            return output_from_result(
+                self._outputs.get(self._ws, run_id, ending.result_hash)
+            ), "kept"
+        except OutputStoreError as exc:
+            return None, str(exc)
+
+    def run(self, run_id: str) -> RunDetail:
+        with self._db.begin() as conn:
+            set_workspace(conn, self._ws)
+            found = conn.execute(
+                text("SELECT 1 FROM runs WHERE workspace_id = :w AND run_id = :r"),
+                {"w": self._ws, "r": run_id},
+            ).first()
+            if found is None:
+                raise NotFoundError(run_id)
+            record = load_run(conn, self._ws, run_id)
+            ending = _endings(conn, self._ws).get(run_id)
+            gates = _gate_rows(conn, self._ws, run_id)
+        output, result = self._result(run_id, ending)
+        stats, equity, drawdown, trades = None, [], [], []
+        if output is not None:
+            trades = trades_from_fills(output.fills)
+            equity = [(t, str(v)) for t, v in output.equity]
+            drawdown = _drawdown(output.equity)
+            if output.equity and "cash" in record.parameters:
+                cash = Decimal(record.parameters["cash"])
+                values = [v for _, v in output.equity]
+                sharpe, n_returns = trial_sharpe(output)
+                stats = RunStats(
+                    sharpe=annualised(sharpe),
+                    n_returns=n_returns,
+                    net_pnl=str(values[-1] - cash),
+                    max_drawdown=str(max_drawdown(values, cash)),
+                    fills=len(output.fills),
+                    trades=len(trades),
+                )
+        return RunDetail(
+            **record.model_dump(
+                include={
+                    "run_id",
+                    "strategy_id",
+                    "trial_number",
+                    "created_at",
+                    "parameters",
+                    "seed",
+                    "code_hash",
+                    "data_snapshot_id",
+                    "engine_version",
+                    "pipeline_version",
+                    "thresholds_version",
+                    "data_until",
+                    "rerun_of",
+                    "sweep_id",
+                    "sweep_cell",
+                }
+            ),
+            mode=None if record.mode is None else record.mode.value,
+            ending=ending,
+            result=result,
+            stats=stats,
+            equity=equity,
+            drawdown=drawdown,
+            trades=trades,
+            gates=gates,
+            synthetic=_synthetic(record.parameters),
+        )
+
+    def sweeps(self, strategy_id: str) -> list[SweepSummary]:
+        with self._db.begin() as conn:
+            set_workspace(conn, self._ws)
+            rows = conn.execute(
+                text(
+                    "SELECT sweep_id, created_at, n_cells, trials_before, axes FROM sweeps"
+                    " WHERE workspace_id = :w AND strategy_id = :s ORDER BY created_at DESC"
+                ),
+                {"w": self._ws, "s": strategy_id},
+            ).all()
+        return [
+            SweepSummary(
+                sweep_id=r.sweep_id,
+                created_at=r.created_at,
+                n_cells=r.n_cells,
+                trials_before=r.trials_before,
+                axes={k: r.axes[k] for k in sorted(r.axes)},
+            )
+            for r in rows
+        ]
+
+    def sweep(self, sweep_id: str) -> SweepView:
+        ws = self._ws
+        with self._db.begin() as conn:
+            set_workspace(conn, ws)
+            row = conn.execute(
+                text(
+                    "SELECT strategy_id, created_at, axes, trials_before, shown FROM sweeps"
+                    " WHERE workspace_id = :w AND sweep_id = :s"
+                ),
+                {"w": ws, "s": sweep_id},
+            ).first()
+            if row is None:
+                raise NotFoundError(sweep_id)
+            ids = (
+                conn.execute(
+                    text(
+                        "SELECT run_id FROM runs WHERE workspace_id = :w AND sweep_id = :s"
+                        " ORDER BY sweep_cell"
+                    ),
+                    {"w": ws, "s": sweep_id},
+                )
+                .scalars()
+                .all()
+            )
+            records = [load_run(conn, ws, i) for i in ids]
+            sharpes = self._sharpes(conn, row.strategy_id)
+            by_trial = sharpes_by_trial(conn, ws, row.strategy_id)
+            endings = _endings(conn, ws)
+            trials = next_trial_number(conn, ws, row.strategy_id) - 1
+            choices = (
+                conn.execute(
+                    text(
+                        "SELECT run_id, suggested, created_at FROM sweep_choices"
+                        " WHERE workspace_id = :w AND sweep_id = :s ORDER BY created_at"
+                    ),
+                    {"w": ws, "s": sweep_id},
+                )
+                .mappings()
+                .all()
+            )
+        # jsonb does not keep key order; the grid's axes are in name order (decision 0037).
+        names = sorted(row.axes)
+        axes = {n: list(row.axes[n]) for n in names}
+        shape = tuple(len(axes[n]) for n in names)
+        cell_sharpes = [sharpes.get(r.run_id, (None, 0))[0] for r in records]
+        st = stability(shape, cell_sharpes)
+        pnls: list[Decimal | None] = []
+        for r in records:
+            output, _ = self._result(r.run_id, endings.get(r.run_id))
+            pnls.append(
+                output.equity[-1][1] - Decimal(r.parameters["cash"])
+                if output is not None and output.equity
+                else None
+            )
+        index = list(itertools.product(*(range(k) for k in shape)))
+        cells = [
+            SweepCellView(
+                index=list(index[i]),
+                run_id=r.run_id,
+                trial_number=r.trial_number,
+                values={n: r.parameters[n] for n in names},
+                status=None if (e := endings.get(r.run_id)) is None else e.status,
+                sharpe=annualised(cell_sharpes[i]),
+                neighbour_mean=annualised(st.neighbour_mean[i]),
+                worst_neighbour=annualised(st.worst_neighbour[i]),
+                net_pnl=None if pnls[i] is None else str(pnls[i]),
+            )
+            for i, r in enumerate(records)
+        ]
+        defined = [v for v in cell_sharpes if v is not None]
+        shown = dict(row.shown)
+        return SweepView(
+            sweep_id=sweep_id,
+            strategy_id=row.strategy_id,
+            created_at=row.created_at,
+            axes=axes,
+            trials_before=row.trials_before,
+            shown=shown,
+            cells=cells,
+            best=list(st.best),
+            suggested=st.suggested,
+            spread=annualised(float(np.std(defined, ddof=1))) if len(defined) >= 2 else None,
+            completed=sum(
+                e is not None and e.status == "completed"
+                for e in (endings.get(r.run_id) for r in records)
+            ),
+            profitable=sum(p is not None and p > 0 for p in pnls),
+            bar_now=_normal_bar(
+                list(by_trial.values()), trials + 1, int(shown["n_returns"]), self._mark
+            ),
+            choices=[dict(c) for c in choices],
+            synthetic=any(_synthetic(r.parameters) for r in records),
+        )
+
+    def chain(self) -> ChainView:
+        with self._db.begin() as conn:
+            set_workspace(conn, self._ws)
+            records = load_chain(conn, self._ws)
+        check = verify_chain(records)
+        head = records[-1] if records else None
+        return ChainView(
+            ok=check.ok,
+            records=len(records),
+            head_seq=None if head is None else head.seq,
+            head_hash=None if head is None else head.hash,
+            first_bad_seq=check.first_bad_seq,
+            reason=check.reason,
+        )

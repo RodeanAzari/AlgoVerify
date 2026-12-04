@@ -1,5 +1,5 @@
 # Commands listed in CLAUDE.md. Targets for parts not built yet fail loudly.
-.PHONY: setup dev db test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep snapshot-nq
+.PHONY: setup dev db api test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep snapshot-nq
 
 setup:
 	uv sync
@@ -12,6 +12,11 @@ dev:
 db:
 	docker compose -f infra/docker-compose.yml up -d --wait
 
+# The local viewer's read-only API on 127.0.0.1:8000 (docs/12, decision 0039). Reads the
+# sample database and sample results unless ALGOVERIFY_VIEWER_* say otherwise.
+api: db
+	uv run python -m api.app
+
 test: db
 	uv run pytest
 
@@ -23,7 +28,7 @@ lint:
 	uv run ruff format --check .
 
 typecheck:
-	uv run mypy pipeline engine tests
+	uv run mypy pipeline engine api tests
 
 audit:
 	uv run pip-audit --skip-editable

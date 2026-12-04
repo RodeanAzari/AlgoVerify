@@ -51,7 +51,8 @@ including ones found by the optimiser.
   since 0029 runs gates 00 and 02 with look-ahead reruns, diagnostic mode),
   `make snapshot-nq` (real NQ snapshot from the purchased files),
   `make sample-nq-research` (a research run and its rerun on synthetic data, sample DB),
-  `make sample-nq-sweep` (a five-cell counted sweep on synthetic data, sample DB).
+  `make sample-nq-sweep` (a five-cell counted sweep on synthetic data, sample DB),
+  `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB).
 
 ## Data on this machine (never in the repo)
 
@@ -96,7 +97,8 @@ including ones found by the optimiser.
      `algoverify-sample-outputs`. Runs closed before 0008 have neither.
    Owner, 4 Dec: read-only first; runs, sweeps and picks stay on the command line until a
    job queue and worker exist (the pages' action buttons wait for them).
-   - 10b: read-only FastAPI on 127.0.0.1 (strategies, runs, ledger, sweeps, trial count, bar).
+   - 10b DONE 4 Dec (0039): read-only FastAPI on 127.0.0.1 (`make api`): strategies, ledger, runs
+     (equity, drawdown, trades), sweeps, chain. No telemetry. Per-trade price chart waits.
    - 10c: Next.js pages from `design/` (strategies, research, optimiser heatmap, ledger, report).
 11. Exit harness: random-entry and overfit strategies (incl. optimiser-picked) rejected on every seed.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached.
@@ -122,7 +124,7 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 3 Dec (session 6): 877 passed, none skipped (LEAN included, 35 min), lint, mypy, audit, secrets.
+- `make verify` on 4 Dec: 909 passed, none skipped (LEAN included, 17 min), lint, mypy, audit, secrets.
 
 ## Open questions for the owner
 

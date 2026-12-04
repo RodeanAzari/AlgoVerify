@@ -40,6 +40,7 @@ Every tenant table carries `workspace_id` and has a row-level security policy.
 | `specs` | Structured strategy definitions, versioned | Content in object storage; the row holds a hash and a pointer. |
 | `trials` | One attempt: spec version, parameters, source | Created only together with a `trial_started` ledger record. |
 | `runs` | Execution of a trial: status, seed, snapshot, versions; for a research run, the data cut and the run it reruns (`decisions/0036-research-mode.md`) | Reproducible from its recorded inputs. |
+| `run_closes` | How each run ended: its closing payload (status, error type, result hash, mode, first failed gate), whose hash is the ledger's closing record; the result itself (fills, daily equity) is in object storage under its hash (`decisions/0038-run-results-for-the-viewer.md`) | One row per run, insert only. No strategy content. |
 | `gate_results` | One row per gate per run: value, mark, result, details | Result is `pass`, `fail`, `error`, `reported` or `not_run`. |
 | `ledger` | Append-only, hash-chained event log | Insert and select only. See `03-validation-pipeline.md`. |
 | `thresholds` | Published threshold versions | Immutable once published. |

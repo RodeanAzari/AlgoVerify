@@ -43,6 +43,7 @@ from pipeline.ledger.canonical import JSONValue, payload_hash
 from pipeline.ledger.chain import EventKind, LedgerEntry
 from pipeline.ledger.store import append_event, next_trial_number, set_workspace
 from pipeline.marketdata.futures import read_futures_snapshot
+from pipeline.outputs import OutputStore
 from pipeline.research import RequiredSharpe, gate_06_bar, gate_06_mark
 from pipeline.runs import (
     Backtest,
@@ -271,6 +272,7 @@ def run_planned_sweep(
     holdout: HoldoutWindows,
     spec_hash: str | None = None,
     backtest: Backtest = run_backtest,
+    outputs: OutputStore | None = None,
 ) -> SweepResult:
     """Record the planned sweep and every cell, run them, and report the surface."""
     sweep_id, runs = run_sweep(
@@ -278,7 +280,7 @@ def run_planned_sweep(
         algorithm=algorithm, snapshot_dir=snapshot_dir, axes=plan.axes, cells=plan.cells,
         trials_before=plan.trials_before, shown=plan.shown(), seed=seed,
         pipeline_version=pipeline_version, work=work, clock=clock, thresholds=thresholds,
-        holdout=holdout, spec_hash=spec_hash, backtest=backtest,
+        holdout=holdout, spec_hash=spec_hash, backtest=backtest, outputs=outputs,
     )  # fmt: skip
     with db.begin() as conn:
         set_workspace(conn, plan.workspace_id)

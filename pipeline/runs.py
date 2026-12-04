@@ -60,6 +60,7 @@ from pipeline.ledger.store import append_event, next_trial_number, set_workspace
 from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
 from pipeline.marketdata.permute import permute_futures
 from pipeline.marketdata.snapshot import SnapshotTables, read_snapshot
+from pipeline.outputs import OutputStore
 from pipeline.spec.schema import GateId
 from pipeline.stats.annualisation import sharpe_ratio, simple_returns
 
@@ -365,6 +366,12 @@ _INSERT_GATE = text(
 ).bindparams(bindparam("details", type_=JSONB))
 
 
+# The closing payload in readable form; its hash is the closing record's (decision 0038).
+_INSERT_CLOSE = text(
+    "INSERT INTO run_closes (workspace_id, run_id, kind, payload, created_at)"
+    " VALUES (:workspace_id, :run_id, :kind, :payload, :created_at)"
+).bindparams(bindparam("payload", type_=JSONB))
+
 _INSERT_SHARPE = text(
     "INSERT INTO trial_sharpes (workspace_id, run_id, sharpe, n_returns, created_at)"
     " VALUES (:workspace_id, :run_id, :sharpe, :n_returns, :created_at)"
@@ -451,8 +458,13 @@ def _close(
                 "sharpe": None if sharpe[0] is None else Decimal(repr(sharpe[0])),
                 "n_returns": sharpe[1], "created_at": clock(),
             })  # fmt: skip
-        closing = payload_hash({**payload, "run_id": record.run_id})
-        append_event(conn, entry(kind, closing, record.thresholds_version))
+        closing_payload: dict[str, JSONValue] = {**payload, "run_id": record.run_id}
+        e = entry(kind, payload_hash(closing_payload), record.thresholds_version)
+        conn.execute(_INSERT_CLOSE, {
+            "workspace_id": record.workspace_id, "run_id": record.run_id,
+            "kind": kind.value, "payload": closing_payload, "created_at": e.created_at,
+        })  # fmt: skip
+        append_event(conn, e)
 
 
 def load_gate_results(conn: Connection, workspace_id: str, run_id: str) -> list[GateResult]:
@@ -514,6 +526,18 @@ def _prior_sharpes(conn: Connection, record: RunRecord) -> list[float]:
     return [v for n, v in sorted(sharpes.items()) if n < record.trial_number]
 
 
+def _keep(outputs: OutputStore | None, record: RunRecord, output: RunOutput) -> str:
+    """The result's hash, after storing the result if there is a store (decision 0038).
+
+    Called inside a run's ``try``: a result that cannot be kept closes the run as an
+    error, which still counts, rather than leaving a completed run nobody can view.
+    """
+    result = result_payload(output)
+    if outputs is None:
+        return payload_hash(result)
+    return outputs.put(record.workspace_id, record.run_id, result)
+
+
 def _describe(exc: Exception) -> str:
     # EngineError messages are written to carry no strategy content (decision 0007).
     return f"EngineError: {exc}" if isinstance(exc, EngineError) else type(exc).__name__
@@ -561,6 +585,7 @@ def run_trial(
     lookahead: bool = False,
     neighbours: Sequence[dict[str, str]] = (),
     permutations: int = 0,
+    outputs: OutputStore | None = None,
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
@@ -713,6 +738,7 @@ def run_trial(
                             tuple(cut_runs), tuple(neighbour_runs),
                             tuple(permuted_runs))  # fmt: skip
         verdict = run_gates(gates(inputs), thresholds, mode=mode, applies=applies)
+        result_hash = _keep(outputs, record, output)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,
                {"status": "error", "error": _describe(exc)}, clock, grid=grid_runs,
@@ -725,7 +751,6 @@ def run_trial(
                permutations=permuted_runs)  # fmt: skip
         raise
 
-    result_hash = payload_hash(result_payload(output))
     finished: dict[str, JSONValue] = {
         "status": "completed",
         "result_hash": result_hash,
@@ -806,6 +831,7 @@ def run_exploration(
     holdout: HoldoutWindows,
     spec_hash: str | None = None,
     backtest: Backtest = run_backtest,
+    outputs: OutputStore | None = None,
 ) -> ExplorationResult:
     """Record a research run, then run it: one backtest with the trial's costs, no gates
     (docs/12-owner-first.md, "Research mode"; decision 0036). Futures only.
@@ -856,7 +882,7 @@ def run_exploration(
         _open_research(conn, record)
 
     return _execute_research(db, record, data, lambda: write_until(work / "lean", data_until),
-                             algorithm, work / "run", clock, backtest)  # fmt: skip
+                             algorithm, work / "run", clock, backtest, outputs)  # fmt: skip
 
 
 def _execute_research(
@@ -868,6 +894,7 @@ def _execute_research(
     work: Path,
     clock: Callable[[], datetime],
     backtest: Backtest,
+    outputs: OutputStore | None,
 ) -> ExplorationResult:
     """Run a recorded research run and append its closing record; re-raise a failure."""
     try:
@@ -880,6 +907,7 @@ def _execute_research(
                 data_mount=data.mount,
             )
         )
+        result_hash = _keep(outputs, record, output)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,
                {"status": "error", "error": _describe(exc)}, clock)  # fmt: skip
@@ -888,7 +916,6 @@ def _execute_research(
         _close(db, record, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock)
         raise
 
-    result_hash = payload_hash(result_payload(output))
     finished: dict[str, JSONValue] = {
         "status": "completed", "result_hash": result_hash, "mode": Mode.RESEARCH.value,
     }  # fmt: skip
@@ -930,6 +957,7 @@ def run_sweep(
     holdout: HoldoutWindows,
     spec_hash: str | None = None,
     backtest: Backtest = run_backtest,
+    outputs: OutputStore | None = None,
 ) -> tuple[str, list[SweepCellRun]]:
     """Record a counted sweep, then run each cell as a research run (docs/12, "Counted
     optimiser"; decision 0037). Returns the sweep id and every cell, in order.
@@ -1019,7 +1047,8 @@ def run_sweep(
     for i, record in enumerate(records):
         try:
             result = _execute_research(db, record, data, lambda: lean, algorithm,
-                                       work / "cells" / str(i), clock, backtest)  # fmt: skip
+                                       work / "cells" / str(i), clock, backtest,
+                                       outputs)  # fmt: skip
         except Exception as exc:  # noqa: BLE001 (recorded by _execute_research; the sweep goes on)
             out.append(SweepCellRun(record, None, _describe(exc)))
             continue

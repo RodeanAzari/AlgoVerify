@@ -90,6 +90,14 @@ including ones found by the optimiser.
    trial (owner); surface with neighbour means (diagonals), best never suggested (owner);
    `choose_setting` records the pick. Heatmap page and sweep resume wait for step 10/later.
 10. Local results viewer from `design/` (audit report, strategies list, ledger, research charts).
+   Owner, 4 Dec: Next.js (`web/`) and FastAPI (`api/`); sample database for now. In three parts:
+   - 10a DONE 4 Dec (0038): `run_closes` (closing payloads, checkable against the ledger) and
+     `pipeline/outputs.py` (fills and equity in MinIO under their hash); samples keep results in
+     `algoverify-sample-outputs`. Runs closed before 0008 have neither.
+   Owner, 4 Dec: read-only first; runs, sweeps and picks stay on the command line until a
+   job queue and worker exist (the pages' action buttons wait for them).
+   - 10b: read-only FastAPI on 127.0.0.1 (strategies, runs, ledger, sweeps, trial count, bar).
+   - 10c: Next.js pages from `design/` (strategies, research, optimiser heatmap, ledger, report).
 11. Exit harness: random-entry and overfit strategies (incl. optimiser-picked) rejected on every seed.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached.
 Threshold publishing (`threshold_change`) is needed before the first real verdict.
@@ -120,4 +128,7 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 
 - Research on real NQ needs an owner ledger database (only `algoverify_sample` and test
   databases exist). Owner, 3 Dec: not yet; finish the engine first. Raise it again at
-  step 10 (viewer) or when the owner asks.
+  step 10 (viewer) or when the owner asks. Owner, 4 Dec: sample database for now; the viewer
+  takes its database from config. Raise again at step 11 or when the owner asks.
+- Viewer stack, owner 4 Dec: Next.js (`web/`) talking to FastAPI (`api/`), as agreed; Node to
+  be installed in WSL.

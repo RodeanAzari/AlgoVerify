@@ -59,6 +59,9 @@ A parameter sweep that reports the whole surface and pays for its own search.
 
 Local web pages built from the reference designs: the audit report, the strategies list and the ledger. Research runs add an equity curve, a drawdown chart, the trade list, and a per-trade chart of entry and exit on the price bars.
 
+- Owner, 4 Dec 2026: built with Next.js and FastAPI, the agreed stack, on the sample database until the owner asks for an owner database.
+- Built 4 Dec 2026 (`decisions/0038-run-results-for-the-viewer.md`): each run's ending is readable in `run_closes`, and its fills and equity are kept in object storage under the hash the ledger committed to. A result that cannot be kept closes the run as an error.
+
 ## Portfolio view
 
 - Correlation of daily returns between every pair of strategies, on overlapping dates only.

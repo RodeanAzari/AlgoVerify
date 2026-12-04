@@ -28,6 +28,7 @@ from pipeline.futures_trial import (
     opening_range_parameters,
     opening_range_spec,
     sample_engines,
+    sample_outputs,
 )
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.ledger.chain import verify_chain
@@ -83,7 +84,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         app, plan, algorithm=ALGORITHM, snapshot_dir=snapshot_dir, seed=SEED,
         pipeline_version=git_pipeline_version(REPO), work=out / "sweep",
         clock=lambda: datetime.now(UTC), thresholds=thresholds, holdout=SAMPLE_HOLDOUT,
-        spec_hash=spec_hash(spec),
+        spec_hash=spec_hash(spec), outputs=sample_outputs(),
     )  # fmt: skip
     s = result.surface
     print("The whole surface (annualised Sharpe; mean is the cell with its neighbours):")

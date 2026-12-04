@@ -27,6 +27,7 @@ from pipeline.futures_trial import (
     opening_range_parameters,
     opening_range_spec,
     sample_engines,
+    sample_outputs,
 )
 from pipeline.gates.thresholds import load_thresholds
 from pipeline.holdout import HoldoutWindows
@@ -75,6 +76,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     params = opening_range_parameters(tables, opening_range_spec(), start=START, end=END,
                                       cash=CASH, margin=MARGIN, lean_future="NQ")  # fmt: skip
     thresholds = load_thresholds(THRESHOLDS_VERSION)
+    outputs = sample_outputs()
     print(f"Synthetic data, not market data. Hypothetical results. Output in {out}")
     print(f"holdout from {SAMPLE_HOLDOUT.starts['SYN_NQ']}: never mounted for research")
     for label in ("run", "rerun"):
@@ -83,6 +85,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             snapshot_dir=snapshot_dir, parameters=params, seed=SEED,
             pipeline_version=git_pipeline_version(REPO), work=out / label,
             clock=lambda: datetime.now(UTC), thresholds=thresholds, holdout=SAMPLE_HOLDOUT,
+            outputs=outputs,
         )  # fmt: skip
         _print(f"{label} (trial {result.record.trial_number})",
                research_statistics(app, result, thresholds))  # fmt: skip

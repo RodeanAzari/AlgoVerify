@@ -30,7 +30,8 @@ def _values_per_parameter(p: int) -> int:
     return k
 
 
-def _axis(param: Parameter, k: int) -> list[str]:
+def axis_values(param: Parameter, k: int) -> list[str]:
+    """k evenly spaced values of the declared range, both ends included (module notes)."""
     low, high = (Decimal(v) for v in param.range)
     points = [low + (high - low) * i / (k - 1) for i in range(k)]
     if all(isinstance(v, int) for v in (*param.range, param.value)):
@@ -47,7 +48,7 @@ def configuration_grid(
         raise ValueError("a grid needs at least one declared parameter")
     names = sorted(parameters)
     k = _values_per_parameter(len(names))
-    axes = [_axis(parameters[n], k) for n in names]
+    axes = [axis_values(parameters[n], k) for n in names]
     points = list(itertools.product(*axes))
     if len(points) > GRID_SIZE:
         chosen = np.sort(rng.choice(len(points), size=GRID_SIZE, replace=False))

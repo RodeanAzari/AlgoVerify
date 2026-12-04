@@ -50,7 +50,8 @@ including ones found by the optimiser.
 - `make sample-futures` (A0), `make sample-nq-trial` (A1 exit; its own DB `algoverify_sample`;
   since 0029 runs gates 00 and 02 with look-ahead reruns, diagnostic mode),
   `make snapshot-nq` (real NQ snapshot from the purchased files),
-  `make sample-nq-research` (a research run and its rerun on synthetic data, sample DB).
+  `make sample-nq-research` (a research run and its rerun on synthetic data, sample DB),
+  `make sample-nq-sweep` (a five-cell counted sweep on synthetic data, sample DB).
 
 ## Data on this machine (never in the repo)
 
@@ -84,8 +85,10 @@ including ones found by the optimiser.
    session before it, rerun dedupe (same strategy, code, parameters, snapshot, cut: keeps the
    trial number), research trials in gate 06's N and V, required Sharpe for the next gated
    trial (`pipeline/research.py`). Gated runs always count (owner). Notebooks deferred (owner).
-9. Counted optimiser: `sweep_started`, every cell a trial, full heatmap, centre of widest stable
-   region suggested, Sharpe spread feeds gate 06.
+9. DONE 3 Dec (0037): counted optimiser. `plan_sweep` shows trials added and gate 06's bar
+   before/after; `run_sweep` records the sweep and every cell before any runs; every cell a new
+   trial (owner); surface with neighbour means (diagonals), best never suggested (owner);
+   `choose_setting` records the pick. Heatmap page and sweep resume wait for step 10/later.
 10. Local results viewer from `design/` (audit report, strategies list, ledger, research charts).
 11. Exit harness: random-entry and overfit strategies (incl. optimiser-picked) rejected on every seed.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached.
@@ -111,7 +114,7 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 3 Dec (session 6): 842 passed, none skipped (LEAN included, 16 min), lint, mypy, audit, secrets.
+- `make verify` on 3 Dec (session 6): 877 passed, none skipped (LEAN included, 35 min), lint, mypy, audit, secrets.
 
 ## Open questions for the owner
 

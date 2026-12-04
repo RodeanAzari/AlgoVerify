@@ -50,6 +50,8 @@ class EventKind(StrEnum):
     RECONCILIATION_RUN = "reconciliation_run"
     ROBUSTNESS_RUN = "robustness_run"
     EXPLORATION_RUN = "exploration_run"
+    SWEEP_STARTED = "sweep_started"
+    SWEEP_CHOICE = "sweep_choice"
 
 
 class LedgerEntry(BaseModel):

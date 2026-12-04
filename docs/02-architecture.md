@@ -46,7 +46,7 @@ Every tenant table carries `workspace_id` and has a row-level security policy.
 | `data_snapshots` | Which data, as of when, with what adjustments | A run pins one snapshot. |
 | `reports` | Public verified reports: frozen snapshot plus forward record | The publisher cannot edit the numbers. |
 | `monitors`, `monitor_observations` | Live monitoring and its readings | Broker credentials live in a secrets store, not here. |
-| `sweeps` | A declared parameter grid, its combination count and the full result surface | Every cell is a trial. The best cell is never stored as a recommendation. |
+| `sweeps` | A declared parameter grid, its combination count and what was shown before it ran; each cell is a research `runs` row with `sweep_id` and `sweep_cell`; the owner's picks are in `sweep_choices` (`decisions/0037-counted-optimiser.md`) | Every cell is a trial. The best cell is never stored as a recommendation. |
 | `reconciliations` | A rerun of an unchanged build over live dates, with the trade-by-trade comparison against broker fills | Not a trial. Refused if the code hash differs from the monitored run. |
 | `uploads` | Trade logs and papers | Scanned and parsed in the worker. |
 

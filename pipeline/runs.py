@@ -172,6 +172,9 @@ class RunRecord(BaseModel):
     # run this one repeats with the same code, parameters and data, if any.
     data_until: date | None = None
     rerun_of: str | None = None
+    # A cell of a counted sweep (decision 0037): its sweep and its index in the grid.
+    sweep_id: str | None = None
+    sweep_cell: int | None = Field(default=None, ge=0)
 
 
 @dataclass(frozen=True)
@@ -244,14 +247,18 @@ _RUN_COLUMNS = tuple(RunRecord.model_fields)
 def record_payload(record: RunRecord) -> dict[str, JSONValue]:
     """The opening record's payload. Its hash is that record's ``payload_hash``.
 
-    ``data_until`` and ``rerun_of`` appear only when set, so the payloads of runs
-    recorded before they existed keep their hashes."""
-    values = record.model_dump(exclude={"data_until", "rerun_of"})
+    ``data_until``, ``rerun_of``, ``sweep_id`` and ``sweep_cell`` appear only when set,
+    so the payloads of runs recorded before they existed keep their hashes."""
+    values = record.model_dump(exclude={"data_until", "rerun_of", "sweep_id", "sweep_cell"})
     values["created_at"] = record.created_at.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     if record.data_until is not None:
         values["data_until"] = record.data_until.isoformat()
     if record.rerun_of is not None:
         values["rerun_of"] = record.rerun_of
+    if record.sweep_id is not None:
+        values["sweep_id"] = record.sweep_id
+    if record.sweep_cell is not None:
+        values["sweep_cell"] = record.sweep_cell
     return values
 
 
@@ -734,7 +741,53 @@ _FIND_ORIGINAL = text(
     "SELECT run_id, trial_number FROM runs WHERE workspace_id = :w AND strategy_id = :s"
     " AND mode = 'research' AND rerun_of IS NULL AND code_hash = :c"
     " AND parameters = :p AND data_snapshot_id = :d AND data_until = :u"
+    " ORDER BY trial_number LIMIT 1"  # sweep cells can repeat a setting: the first (0037)
 ).bindparams(bindparam("p", type_=JSONB))
+
+
+def _open_research(conn: Connection, record: RunRecord) -> None:
+    """Insert a research run's ``runs`` row and append its ``exploration_run`` record."""
+    _insert_run(conn, record)
+    append_event(
+        conn,
+        LedgerEntry(
+            workspace_id=record.workspace_id,
+            kind=EventKind.EXPLORATION_RUN,
+            created_at=record.created_at,
+            payload_hash=payload_hash(record_payload(record)),
+            strategy_id=record.strategy_id,
+            trial_number=record.trial_number,
+            run_id=record.run_id,
+            spec_hash=record.spec_hash,
+            code_hash=record.code_hash,
+            data_snapshot_id=record.data_snapshot_id,
+            thresholds_version=record.thresholds_version,
+            engine_version=record.engine_version,
+            seed=record.seed,
+        ),
+    )
+
+
+def _development_data(
+    snapshot_dir: Path, parameters: dict[str, str], holdout: HoldoutWindows
+) -> tuple[_TrialData, date, Callable[[Path, date], Path]]:
+    """A research run's data, its last development session and the writer of LEAN data
+    cut there. Refuses a window whose ``end`` parameter reaches past that session."""
+    data = _futures_data(snapshot_dir, dict(parameters))
+    write_until = data.write_lean_until
+    if write_until is None:  # every futures snapshot can be cut
+        raise ValueError("research runs need data that can be cut before the holdout")
+    data_until = holdout.last_development_session(parameters["root"], data.sessions)
+    try:
+        end = date.fromisoformat(parameters["end"])
+    except (KeyError, ValueError) as exc:
+        raise ValueError("a research run needs an end parameter as a date") from exc
+    if end > data_until:
+        raise ValueError(
+            f"the window ends after {data_until.isoformat()}, the last session before the"
+            " holdout; research never sees holdout data"
+        )
+    return data, data_until, write_until
 
 
 def run_exploration(
@@ -771,19 +824,7 @@ def run_exploration(
     ``thresholds`` is recorded with the run; gate 06's mark is what research statistics
     measure against (``pipeline.research``).
     """
-    data = _futures_data(snapshot_dir, dict(parameters))
-    if data.write_lean_until is None:  # every futures snapshot can be cut
-        raise ValueError("research runs need data that can be cut before the holdout")
-    data_until = holdout.last_development_session(parameters["root"], data.sessions)
-    try:
-        end = date.fromisoformat(parameters["end"])
-    except (KeyError, ValueError) as exc:
-        raise ValueError("a research run needs an end parameter as a date") from exc
-    if end > data_until:
-        raise ValueError(
-            f"the window ends after {data_until.isoformat()}, the last session before the"
-            " holdout; research never sees holdout data"
-        )
+    data, data_until, write_until = _development_data(snapshot_dir, parameters, holdout)
     code_hash = hash_code(algorithm)
     work.mkdir(parents=True, exist_ok=False)
 
@@ -812,33 +853,30 @@ def run_exploration(
             data_until=data_until,
             rerun_of=None if original is None else str(original.run_id),
         )
-        _insert_run(conn, record)
-        append_event(
-            conn,
-            LedgerEntry(
-                workspace_id=workspace_id,
-                kind=EventKind.EXPLORATION_RUN,
-                created_at=record.created_at,
-                payload_hash=payload_hash(record_payload(record)),
-                strategy_id=strategy_id,
-                trial_number=record.trial_number,
-                run_id=record.run_id,
-                spec_hash=spec_hash,
-                code_hash=code_hash,
-                data_snapshot_id=record.data_snapshot_id,
-                thresholds_version=record.thresholds_version,
-                engine_version=record.engine_version,
-                seed=seed,
-            ),
-        )
+        _open_research(conn, record)
 
+    return _execute_research(db, record, data, lambda: write_until(work / "lean", data_until),
+                             algorithm, work / "run", clock, backtest)  # fmt: skip
+
+
+def _execute_research(
+    db: Engine,
+    record: RunRecord,
+    data: _TrialData,
+    lean_data: Callable[[], Path],
+    algorithm: Path,
+    work: Path,
+    clock: Callable[[], datetime],
+    backtest: Backtest,
+) -> ExplorationResult:
+    """Run a recorded research run and append its closing record; re-raise a failure."""
     try:
         output = data.closes(
             backtest(
-                lean_data=data.write_lean_until(work / "lean", data_until),
+                lean_data=lean_data(),
                 algorithm=algorithm,
                 parameters=record.parameters,
-                work=work / "run",
+                work=work,
                 data_mount=data.mount,
             )
         )
@@ -856,3 +894,138 @@ def run_exploration(
     }  # fmt: skip
     _close(db, record, EventKind.RUN_FINISHED, finished, clock, sharpe=trial_sharpe(output))
     return ExplorationResult(record, output, result_hash)
+
+
+@dataclass(frozen=True)
+class SweepCellRun:
+    """One cell of a sweep: its run record, and its result or the type of its error."""
+
+    record: RunRecord
+    result: ExplorationResult | None
+    error: str | None
+
+
+_INSERT_SWEEP = text(
+    "INSERT INTO sweeps (workspace_id, sweep_id, strategy_id, created_at, axes, n_cells,"
+    " trials_before, shown) VALUES (:w, :id, :s, :t, :axes, :n, :before, :shown)"
+).bindparams(bindparam("axes", type_=JSONB), bindparam("shown", type_=JSONB))
+
+
+def run_sweep(
+    db: Engine,
+    *,
+    workspace_id: str,
+    strategy_id: str,
+    algorithm: Path,
+    snapshot_dir: Path,
+    axes: dict[str, list[str]],
+    cells: Sequence[dict[str, str]],
+    trials_before: int,
+    shown: dict[str, JSONValue],
+    seed: int,
+    pipeline_version: str,
+    work: Path,
+    clock: Callable[[], datetime],
+    thresholds: Thresholds,
+    holdout: HoldoutWindows,
+    spec_hash: str | None = None,
+    backtest: Backtest = run_backtest,
+) -> tuple[str, list[SweepCellRun]]:
+    """Record a counted sweep, then run each cell as a research run (docs/12, "Counted
+    optimiser"; decision 0037). Returns the sweep id and every cell, in order.
+
+    ``cells`` are the full parameter sets of the grid declared in ``axes``; ``shown`` is
+    what was shown before it ran (``pipeline.sweep.plan_sweep``), computed with
+    ``trials_before`` trials. If the strategy's trial count has changed since, nothing is
+    recorded and the sweep must be planned again.
+
+    In one transaction, before any cell runs: a ``sweeps`` row, a ``sweep_started``
+    record, and for each cell a ``runs`` row (mode research, its ``sweep_id`` and
+    ``sweep_cell``) with its ``exploration_run`` record. Every cell is a new trial, never a
+    rerun (owner, 3 Dec), numbered ``trials_before + 1`` onward, so the whole sweep counts
+    from the moment it starts. A cell that errors is closed with the error and the sweep
+    goes on; an interruption closes the current cell and every cell after it as cancelled.
+    """
+    if not cells:
+        raise ValueError("a sweep needs at least one cell")
+    checked = [_development_data(snapshot_dir, dict(c), holdout) for c in cells]
+    data, data_until, write_until = checked[0]
+    if any((d.snapshot_id, u) != (data.snapshot_id, data_until) for d, u, _ in checked):
+        raise ValueError("every cell of a sweep must run on the same data")
+    code_hash = hash_code(algorithm)
+    work.mkdir(parents=True, exist_ok=False)
+    sweep_id = str(uuid4())
+
+    with db.begin() as conn:
+        set_workspace(conn, workspace_id)
+        if next_trial_number(conn, workspace_id, strategy_id) != trials_before + 1:
+            raise ValueError("the trial count changed since the sweep was planned; plan again")
+        created_at = clock()
+        conn.execute(_INSERT_SWEEP, {
+            "w": workspace_id, "id": sweep_id, "s": strategy_id, "t": created_at,
+            "axes": axes, "n": len(cells), "before": trials_before, "shown": shown,
+        })  # fmt: skip
+        started: dict[str, JSONValue] = {
+            "sweep_id": sweep_id,
+            "n_cells": len(cells),
+            "axes_hash": payload_hash({k: list(v) for k, v in axes.items()}),
+            "cells_hash": payload_hash([dict(c) for c in cells]),
+            "trials_before": trials_before,
+            "shown": shown,
+            "data_until": data_until.isoformat(),
+        }
+        append_event(conn, LedgerEntry(
+            workspace_id=workspace_id, kind=EventKind.SWEEP_STARTED, created_at=created_at,
+            payload_hash=payload_hash(started), strategy_id=strategy_id,
+            spec_hash=spec_hash, code_hash=code_hash, data_snapshot_id=data.snapshot_id,
+            thresholds_version=thresholds.label, engine_version=LEAN_IMAGE, seed=seed,
+        ))  # fmt: skip
+        records = []
+        for i, params in enumerate(cells):
+            record = RunRecord(
+                workspace_id=workspace_id,
+                run_id=str(uuid4()),
+                strategy_id=strategy_id,
+                trial_number=trials_before + 1 + i,
+                created_at=clock(),
+                spec_hash=spec_hash,
+                code_hash=code_hash,
+                parameters=dict(params),
+                seed=seed,
+                data_snapshot_id=data.snapshot_id,
+                engine_version=LEAN_IMAGE,
+                pipeline_version=pipeline_version,
+                thresholds_version=thresholds.label,
+                mode=Mode.RESEARCH,
+                data_until=data_until,
+                sweep_id=sweep_id,
+                sweep_cell=i,
+            )
+            _open_research(conn, record)
+            records.append(record)
+
+    out: list[SweepCellRun] = []
+    try:
+        lean = write_until(work / "lean", data_until)
+    except Exception as exc:
+        for record in records:
+            _close(db, record, EventKind.RUN_FINISHED,
+                   {"status": "error", "error": _describe(exc)}, clock)  # fmt: skip
+        raise
+    except BaseException:
+        for record in records:
+            _close(db, record, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock)
+        raise
+    for i, record in enumerate(records):
+        try:
+            result = _execute_research(db, record, data, lambda: lean, algorithm,
+                                       work / "cells" / str(i), clock, backtest)  # fmt: skip
+        except Exception as exc:  # noqa: BLE001 (recorded by _execute_research; the sweep goes on)
+            out.append(SweepCellRun(record, None, _describe(exc)))
+            continue
+        except BaseException:
+            for later in records[i + 1 :]:
+                _close(db, later, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock)
+            raise
+        out.append(SweepCellRun(record, result, None))
+    return sweep_id, out

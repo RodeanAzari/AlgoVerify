@@ -53,6 +53,7 @@ A parameter sweep that reports the whole surface and pays for its own search.
 - The suggested setting is the centre of the widest stable region, chosen by the average of each cell and its neighbours. The single best cell is never suggested.
 - The owner picks the setting. The choice is recorded and then goes through the gates like any other trial.
 - The spread of Sharpe ratios across the sweep feeds the Deflated Sharpe calculation at gate 06, in place of an assumed value.
+- Built 3 Dec 2026 (`decisions/0037-counted-optimiser.md`): values per parameter from the spec's ranges; the sweep and every cell recorded before any cell runs; every cell a new trial, never a rerun (owner); the best cell, and any tie with it, never suggested, even on a smooth hill (owner); neighbours include diagonals, and a cell beside a failed one is not suggested; the owner's pick recorded as `sweep_choice`.
 
 ## Results viewer
 

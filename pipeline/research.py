@@ -63,6 +63,28 @@ class ResearchStats:
     required: RequiredSharpe | None
 
 
+def gate_06_mark(thresholds: Thresholds) -> Decimal:
+    """Gate 06's mark; it must be a >= mark."""
+    gate = thresholds.gates["06"]
+    if gate.op is not Op.GE or gate.mark is None:
+        raise ValueError("gate 06's threshold must be a >= mark")
+    return Decimal(gate.mark)
+
+
+def gate_06_bar(
+    sharpes: list[float], n_trials: int, n_returns: int, skewness: float, kurtosis: float,
+    mark: Decimal,
+) -> RequiredSharpe:  # fmt: skip
+    """The smallest per-period Sharpe at which trial number ``n_trials`` would reach
+    gate 06's ``mark``, with V by gate 06's rule over ``sharpes`` (decision 0015)."""
+    variance = sharpe_variance(sharpes, n_returns)
+    benchmark = expected_max_sharpe(n_trials, variance)
+    return RequiredSharpe(
+        n_trials, variance, benchmark, mark,
+        required_sharpe(benchmark, n_returns, skewness, kurtosis, float(mark)),
+    )  # fmt: skip
+
+
 def max_drawdown(equity: list[Decimal], cash: Decimal) -> Decimal:
     """Largest fall from a peak as a share of that peak; ``cash`` is the first peak."""
     if cash <= 0:
@@ -79,9 +101,7 @@ def research_statistics(
 ) -> ResearchStats:
     """Statistics of a completed research run. Read after it is recorded, so the trial
     count includes it."""
-    gate = thresholds.gates["06"]
-    if gate.op is not Op.GE or gate.mark is None:
-        raise ValueError("gate 06's threshold must be a >= mark")
+    mark = gate_06_mark(thresholds)
     record, output = result.record, result.output
     equity = [v for _, v in output.equity]
     cash = Decimal(record.parameters["cash"])
@@ -97,12 +117,7 @@ def research_statistics(
         # A defined Sharpe means the returns vary, so the moments are defined too.
         skew, kurt = skewness_kurtosis(simple_returns([float(v) for v in equity]))
         by_trial[record.trial_number] = sharpe  # this run's, for a rerun too
-        variance = sharpe_variance(list(by_trial.values()), n_returns)
-        benchmark = expected_max_sharpe(trials + 1, variance)
-        required = RequiredSharpe(
-            trials + 1, variance, benchmark, Decimal(gate.mark),
-            required_sharpe(benchmark, n_returns, skew, kurt, float(gate.mark)),
-        )  # fmt: skip
+        required = gate_06_bar(list(by_trial.values()), trials + 1, n_returns, skew, kurt, mark)
 
     return ResearchStats(
         sharpe=sharpe,

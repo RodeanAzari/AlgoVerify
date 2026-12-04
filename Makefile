@@ -1,5 +1,5 @@
 # Commands listed in CLAUDE.md. Targets for parts not built yet fail loudly.
-.PHONY: setup dev db test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research snapshot-nq
+.PHONY: setup dev db test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep snapshot-nq
 
 setup:
 	uv sync
@@ -48,6 +48,11 @@ sample-nq-trial: db
 # data, then an unchanged rerun, which is not a new trial. Sample database only.
 sample-nq-research: db
 	uv run python -m pipeline.research_sample
+
+# The counted optimiser (docs/12, decision 0037): a five-cell sweep on synthetic data, its
+# cost shown first, then the whole surface. Every cell is a trial. Sample database only.
+sample-nq-sweep: db
+	uv run python -m pipeline.sweep_sample
 
 # The owner's NQ snapshot from purchased Databento files (decision 0027). Data stays
 # outside the repo; override the paths if they move.

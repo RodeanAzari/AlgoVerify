@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-03 (session 6).
+Last updated: 2026-12-04 (session 7).
 
 ## Where we are
 
@@ -104,6 +104,13 @@ including ones found by the optimiser.
      report, research, optimiser heatmap; checked at 1440 and 390 px with axe. Sweep bars before
      and after now annualised in the API.
 11. Exit harness: random-entry and overfit strategies (incl. optimiser-picked) rejected on every seed.
+   Owner, 4 Dec: synthetic data (>= 5 full years, so gate 00 passes and rejection is on edge)
+   for every seed, then one confirmation on real NQ development data; 10 random-entry seeds;
+   overfit = best of 300 random parameter sets (each a counted research trial); harness trials
+   in their own database `algoverify_harness`, never the owner's ledger. Standard mode; a
+   rejection counts only if gate 00 passed and an edge gate (02 to 08) failed. Parts:
+   - 11a DONE 4 Dec: owner ledger `algoverify_owner` + bucket (`make owner-db`, `make api-owner`).
+   - 11b random entry; 11c overfit; 11d optimiser-picked; 11e real NQ check.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached.
 Threshold publishing (`threshold_change`) is needed before the first real verdict.
 
@@ -133,10 +140,9 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 
 ## Open questions for the owner
 
-- Research on real NQ needs an owner ledger database (only `algoverify_sample` and test
-  databases exist). Owner, 3 Dec: not yet; finish the engine first. Raise it again at
-  step 10 (viewer) or when the owner asks. Owner, 4 Dec: sample database for now; the viewer
-  takes its database from config. Raise again at step 11 or when the owner asks.
+- Owner ledger database `algoverify_owner`: set up 4 Dec (11a). No command yet runs research
+  on real NQ into it; ask the owner when they want one. It lives in Docker volume `pgdata`
+  with no backup: raise backups before it holds real trials.
 - Viewer stack, owner 4 Dec: Next.js (`web/`) talking to FastAPI (`api/`), as agreed. Node 26 and
   pnpm are in `~/.local/node` (the Makefile adds it to PATH); Playwright's Chromium is in
   `~/.cache/ms-playwright`.

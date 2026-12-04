@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep snapshot-nq
+.PHONY: setup dev db api owner-db api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep snapshot-nq
 
 setup:
 	uv sync
@@ -22,6 +22,16 @@ db:
 # The local viewer's read-only API on 127.0.0.1:8000 (docs/12, decision 0039). Reads the
 # sample database and sample results unless ALGOVERIFY_VIEWER_* say otherwise.
 api: db
+	uv run python -m api.app
+
+# The owner's ledger database and results bucket (owner, 4 Dec): created and migrated if
+# missing, never reset. `make api-owner` points the viewer at them.
+owner-db: db
+	uv run python -m pipeline.owner_db
+
+api-owner: owner-db
+	ALGOVERIFY_VIEWER_DATABASE_URL=postgresql+psycopg://algoverify_app@127.0.0.1:54329/algoverify_owner \
+	ALGOVERIFY_VIEWER_OUTPUTS_BUCKET=algoverify-owner-outputs \
 	uv run python -m api.app
 
 # Regenerate the committed OpenAPI schema and the web app's types from it (docs/07).

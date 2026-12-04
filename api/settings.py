@@ -1,9 +1,9 @@
 """Where the local viewer reads from (docs/12, "Results viewer"; decision 0039).
 
 Track A has one user and one workspace, so the API takes its workspace from config, never
-from a request. Until the owner asks for an owner database (owner, 4 Dec), the defaults
-are the sample database and the sample results bucket. Credentials come from the
-environment; the defaults are the local-only ones in ``infra/docker-compose.yml``.
+from a request. The defaults are the sample database and the sample results bucket;
+``make api-owner`` points it at the owner's (``pipeline/owner_db.py``). Credentials come
+from the environment; the defaults are the local-only ones in ``infra/docker-compose.yml``.
 """
 
 import os

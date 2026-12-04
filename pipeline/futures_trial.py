@@ -164,34 +164,44 @@ def reference_fills(
                     range_minutes=int(spec.parameters["range_minutes"].value))  # fmt: skip
 
 
-def sample_engines(admin_url: str = ADMIN_URL) -> tuple[Engine, Engine]:
-    """(owner, app) engines for the sample database, created and migrated if needed."""
+def local_engines(database: str, admin_url: str = ADMIN_URL) -> tuple[Engine, Engine]:
+    """(owner, app) engines for a local database, created and migrated if needed."""
     admin = make_url(admin_url)
     root = create_engine(admin, isolation_level="AUTOCOMMIT", poolclass=NullPool)
     with root.connect() as conn:
         exists = conn.execute(
-            text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": SAMPLE_DATABASE}
+            text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": database}
         ).first()
         if not exists:
-            conn.execute(text(f'CREATE DATABASE "{SAMPLE_DATABASE}" OWNER algoverify_owner'))
-    owner_url = admin.set(username="algoverify_owner", database=SAMPLE_DATABASE)
+            conn.execute(text(f'CREATE DATABASE "{database}" OWNER algoverify_owner'))
+    owner_url = admin.set(username="algoverify_owner", database=database)
     config = Config(str(ALEMBIC_INI))
     config.attributes["database_url"] = owner_url.render_as_string(hide_password=False)
     command.upgrade(config, "head")
-    app = create_engine(admin.set(username="algoverify_app", database=SAMPLE_DATABASE),
+    app = create_engine(admin.set(username="algoverify_app", database=database),
                         poolclass=NullPool)  # fmt: skip
     return create_engine(owner_url, poolclass=NullPool), app
 
 
-def sample_outputs() -> OutputStore:
-    """The sample runs' result store in local MinIO, its bucket created if needed."""
+def sample_engines(admin_url: str = ADMIN_URL) -> tuple[Engine, Engine]:
+    """(owner, app) engines for the sample database, created and migrated if needed."""
+    return local_engines(SAMPLE_DATABASE, admin_url)
+
+
+def local_outputs(bucket: str) -> OutputStore:
+    """A result store in local MinIO, its bucket created if needed."""
     client = boto3.client("s3", endpoint_url=S3_ENDPOINT, aws_access_key_id=S3_KEY,
                           aws_secret_access_key=S3_SECRET, region_name="us-east-1")  # fmt: skip
     try:
-        client.head_bucket(Bucket=SAMPLE_OUTPUTS_BUCKET)
+        client.head_bucket(Bucket=bucket)
     except ClientError:
-        client.create_bucket(Bucket=SAMPLE_OUTPUTS_BUCKET)
-    return OutputStore(client, SAMPLE_OUTPUTS_BUCKET)
+        client.create_bucket(Bucket=bucket)
+    return OutputStore(client, bucket)
+
+
+def sample_outputs() -> OutputStore:
+    """The sample runs' result store in local MinIO, its bucket created if needed."""
+    return local_outputs(SAMPLE_OUTPUTS_BUCKET)
 
 
 @dataclass(frozen=True)

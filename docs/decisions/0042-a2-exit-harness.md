@@ -18,7 +18,9 @@ Verification:
 - `tests/engine/test_random_entry_lean.py` (LEAN): fills match a reference written from the header's rule, fill for fill (time, side, price), at hold 30 and 120 and on two seeds. Three planted bugs in the algorithm were each caught: exit one bar late, entry one bar late, direction flipped.
 - `tests/pipeline/test_exit_harness.py`: what counts as a rejection, in seven cases. Two planted bugs were each caught: the gate 00 check skipped, an error counted as a rejection.
 
-First result, 5 Dec, at real costs, 10 seeds, 22 minutes: every seed was rejected at gate 02. Gate 00 passed with 1,522 to 1,525 independent trades, and gate 02's p ranged from 0.08 to 0.98 (mark 0.05). No seed reached gates 03 to 08. Gate 02 alone passes a no-edge strategy about 5% of the time (0019), so about 1 seed in 20 is expected to get past it; gates 03 to 08 must then reject it. The overfit and optimiser parts exercise those gates directly.
+First result, 5 Dec, at real costs, 10 seeds, 22 minutes: every seed was rejected at gate 02. Gate 00 passed with 1,522 to 1,525 independent trades, and gate 02's p ranged from 0.08 to 0.98 (mark 0.05). No seed reached gates 03 to 08. Gate 02 alone passes a no-edge strategy about 5% of the time (0019), so about 1 seed in 20 is expected to get past it; gates 03 to 08 must then reject it. The overfit and optimiser parts exercise those gates directly. That run's records carry pipeline version `b31ec1f…-dirty`: it ran the part 1 code before its commit (8f65289). They are in the harness database only.
+
+Rerun at the scaled costs, 5 Dec, at 71b1c11: again 10 of 10 rejected at gate 02, with gate 00 passing on 1,522 to 1,525 trades. The p-values barely moved (seed 3: 0.0799 to 0.0796; seed 6: 0.9803 both times), as expected: gate 02's random entries pay the same costs as the strategy and make about as many trades, so costs largely cancel out of the comparison (0028).
 
 **Part 2: overfit (built 5 Dec).** `nq_overfit`: momentum with four knobs, all whole numbers drawn uniformly from their ranges:
 - `entry_minute`: 5 to 300 minutes after 09:30.
@@ -34,5 +36,7 @@ Verification:
 - `tests/engine/test_overfit_lean.py` (LEAN): fills match a reference written from the header, in four settings, one of which never trades. Three planted bugs were each caught: the lookback bar off by one, the threshold scaled wrongly, fading instead of following.
 - `tests/pipeline/test_exit_harness.py`: settings are whole numbers covering each range at both ends, seeded and distinct; the best is the highest defined Sharpe, first on a tie, even when all lose, and refused if none is defined.
 - `tests/pipeline/spec/test_schema.py`: `with_parameter_values` changes only the values, and refuses a missing parameter, one out of range or one that is not a number.
+
+**First full run (5 Dec).** It stopped at overfit research trial 79 of 300 with "no space left on device". Each research trial wrote its own copy of the market data for LEAN, and the run's folder was in `/tmp`, which under WSL is a 16 GB RAM disk, not the main disk. The 79 research trials stay in the harness ledger, the crashed one included (it counts, as every started trial does); the rerun is a new set of trials of the same strategy. Fix: a research trial's folder is deleted once the trial returns (its output is in the bucket and its Sharpe in the ledger; `test_overfit_search_removes_each_research_folder_and_gates_the_best`, which caught the planted bug of skipping the delete), and `make exit-harness` writes to the git-ignored `runs/` folder instead of `/tmp`.
 
 **Still to build.** Part 3: the optimiser's best cell, picked against its suggestion, then gated. Part 4: one confirmation on real NQ development data.

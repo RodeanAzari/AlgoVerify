@@ -7,10 +7,14 @@ pass while the pipeline is broken.
 """
 
 from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pytest
 
+import pipeline.exit_harness as harness
 from pipeline.exit_harness import (
     best_setting,
     judge_rejection,
@@ -76,3 +80,36 @@ def test_best_is_the_highest_defined_sharpe_first_on_a_tie() -> None:
     assert best_setting([(a, -0.2), (b, -0.1)]) == b  # even when all lose
     with pytest.raises(ValueError, match="defined"):
         best_setting([(a, None)])
+
+
+def test_overfit_search_removes_each_research_folder_and_gates_the_best(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Each research trial writes its own copy of the market data for LEAN. Kept, 300 of
+    # them filled /tmp on 5 Dec and crashed the run at trial 79. The output is stored and
+    # the Sharpe is in the ledger, so the folder goes once the trial returns.
+    left: list[list[str]] = []
+    sharpes = iter([0.1, 0.5, None, 0.2])
+
+    def research(*_: Any, work: Path, parameters: dict[str, str], **__: Any) -> Any:
+        left.append(sorted(p.name for p in (tmp_path / "research").iterdir())
+                    if (tmp_path / "research").exists() else [])  # fmt: skip
+        (work / "lean").mkdir(parents=True)
+        (work / "lean" / "bars.zip").write_bytes(b"x")
+        return SimpleNamespace(output=next(sharpes), params=parameters)
+
+    gated: list[dict[str, str]] = []
+
+    def gate(*_: Any, params: dict[str, str], **__: Any) -> str:
+        gated.append(params)
+        return "result"
+
+    monkeypatch.setattr(harness, "_market", lambda *_: (tmp_path / "snap", {"cash": "1"}))
+    monkeypatch.setattr(harness, "run_exploration", research)
+    monkeypatch.setattr(harness, "trial_sharpe", lambda sh: (sh, 1))
+    monkeypatch.setattr(harness, "_gated", gate)
+    outcome = harness.run_overfit(0, tmp_path, app=None, n_sets=4)  # type: ignore[arg-type]
+    assert left == [[], [], [], []]  # nothing from an earlier trial is still there
+    assert list((tmp_path / "research").iterdir()) == []
+    assert outcome.searched == 4 and outcome.best_sharpe == 0.5
+    assert gated == [outcome.best] and outcome.best["cash"] == "1"

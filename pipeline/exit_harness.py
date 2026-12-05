@@ -21,6 +21,7 @@ data length, so a short window cannot "reject" a strategy for the wrong reason.
 """
 
 import argparse
+import shutil
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -262,15 +263,16 @@ def run_overfit(
     thresholds = load_thresholds(THRESHOLDS_VERSION)
     sharpes: list[tuple[dict[str, str], float | None]] = []
     for i, setting in enumerate(random_settings(spec, np.random.default_rng(seed), n_sets)):
-        params = {**base, **setting}
+        params, work = {**base, **setting}, out / "research" / str(i)
         run = run_exploration(
             app, workspace_id=WORKSPACE, strategy_id=strategy_id, algorithm=OVERFIT,
             snapshot_dir=snapshot_dir, parameters=params, seed=seed,
-            pipeline_version=git_pipeline_version(REPO), work=out / "research" / str(i),
+            pipeline_version=git_pipeline_version(REPO), work=work,
             clock=lambda: datetime.now(UTC), thresholds=thresholds, holdout=HARNESS_HOLDOUT,
             spec_hash=spec_hash(with_parameter_values(spec, setting)), outputs=outputs,
         )  # fmt: skip
         sharpes.append((params, trial_sharpe(run.output)[0]))
+        shutil.rmtree(work)  # its output is stored; 300 copies of the market data are not
     best = best_setting(sharpes)
     best_sharpe = max(sh for p, sh in sharpes if p == best and sh is not None)
     result = _gated(app, strategy_id=strategy_id, algorithm=OVERFIT,
@@ -298,7 +300,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--seeds", type=int, default=SEEDS)
     parser.add_argument("--sets", type=int, default=OVERFIT_SETS)
     args = parser.parse_args(argv)
-    out: Path = args.out or Path(tempfile.mkdtemp(prefix="algoverify-exit-harness-"))
+    # Not /tmp: under WSL it is a small RAM disk, and a run's data fills it.
+    (REPO / "runs").mkdir(exist_ok=True)  # git-ignored
+    out: Path = args.out or Path(tempfile.mkdtemp(prefix="exit-harness-", dir=REPO / "runs"))
     _, app = local_engines(HARNESS_DATABASE)
     outputs = local_outputs(HARNESS_OUTPUTS_BUCKET)
     print(f"Synthetic data, not market data. Hypothetical results. Output in {out}")

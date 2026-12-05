@@ -122,7 +122,8 @@ def opening_range_parameters(
     tables: FuturesTables, spec: Spec, *, start: date, end: date, cash: int,
     margin: tuple[int, int], lean_future: str,
 ) -> dict[str, str]:  # fmt: skip
-    """The algorithm's parameters, all derived from the spec and the snapshot."""
+    """The algorithm's parameters, all derived from the spec and the snapshot: the
+    window, cash, costs, contracts, skipped sessions and every declared parameter."""
     if not isinstance(spec.universe, FuturesUniverse) or not isinstance(spec.costs, FuturesCosts):
         raise ValueError("not a futures spec")
     root = spec.universe.root
@@ -138,7 +139,7 @@ def opening_range_parameters(
         "skip": ",".join(
             d.isoformat() for d in early_closes(tables, calendar) if start <= d <= end
         ),
-        "range_minutes": str(spec.parameters["range_minutes"].value),
+        **{name: str(p.value) for name, p in spec.parameters.items()},
         "root": root,
         "lean_future": lean_future,
         "margin_initial": str(margin[0]),

@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-04 (session 7).
+Last updated: 2026-12-05 (session 7).
 
 ## Where we are
 
@@ -104,17 +104,12 @@ including ones found by the optimiser.
      report, research, optimiser heatmap; checked at 1440 and 390 px with axe. Sweep bars before
      and after now annualised in the API.
 11. Exit harness: random-entry and overfit strategies (incl. optimiser-picked) rejected on every seed.
-   Owner, 4 Dec: synthetic data (>= 5 full years, so gate 00 passes and rejection is on edge)
-   for every seed, then one confirmation on real NQ development data; 10 random-entry seeds;
-   overfit = best of 300 random parameter sets (each a counted research trial); harness trials
-   in their own database `algoverify_harness`, never the owner's ledger. Standard mode; a
-   rejection counts only if gate 00 passed and an edge gate (02 to 08) failed. Parts:
+   Owner's choices (4 Dec) and the rejection rule are in 0042. Parts:
    - 11a DONE 4 Dec: owner ledger `algoverify_owner` + bucket (`make owner-db`, `make api-owner`).
-   - Measured 4 Dec, 6 y synthetic: snapshot 10 s, LEAN write 20 s, backtest 42 s; a gated
-     trial made all ~155 extra runs up front (~2.4 h), harness ~34 h. Owner: lazy runs first.
-   - Lazy DONE 4 Dec (0041): extra runs made when their gate is reached; standard runs that
-     stop at 02 skip them. A failed extra run is now that gate's error, not a trial error.
-   - 11b random entry; 11c overfit; 11d optimiser-picked; 11e real NQ check.
+   - Lazy DONE 4 Dec (0041, owner): extra runs made only when their gate is reached.
+   - 11b DONE 5 Dec (0042): `make exit-harness`, random entry: 10 of 10 seeds rejected at 02.
+   - Next: 11c overfit (best of 300, research trials, then gated); 11d optimiser-picked;
+     11e real NQ check.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached.
 Threshold publishing (`threshold_change`) is needed before the first real verdict.
 

@@ -29,7 +29,7 @@ Effort is a rough estimate for one developer. Build only the current phase, name
 | A5 AI layer | Plain English, a paper or Pine Script to an approved spec and a checked build | 7 to 10 weeks | AI builds of the owner's hand-coded strategies give matching trade lists |
 | A6 Options | Steps 6a, 6b and 6c in `11-options.md` | 8 to 12 weeks for 6a | 6a reproduces Cboe's PutWrite and BuyWrite indices from raw data |
 
-The owner can test futures ideas properly at the end of A2, roughly 14 to 21 weeks in. A5 and A6 can be swapped. Gate 10, the second engine, moves to Track B unless the owner asks for it earlier.
+The owner can test futures ideas properly at the end of A2, roughly 14 to 21 weeks in. A2's exit test is run by `make exit-harness` (`decisions/0042-a2-exit-harness.md`). A5 and A6 can be swapped. Gate 10, the second engine, moves to Track B unless the owner asks for it earlier.
 
 ## Research mode
 

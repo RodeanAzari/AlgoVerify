@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep snapshot-nq
+.PHONY: setup dev db api owner-db api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -93,6 +93,13 @@ sample-nq-research: db
 # cost shown first, then the whole surface. Every cell is a trial. Sample database only.
 sample-nq-sweep: db
 	uv run python -m pipeline.sweep_sample
+
+# Phase A2 exit test (docs/12, owner 4 Dec): strategies with no edge on synthetic data,
+# each rejected on edge (gate 00 passed, a later gate failed). Its own database,
+# algoverify_harness, never the owner's ledger. Long: hours of LEAN runs.
+HARNESS_SEEDS ?= 10
+exit-harness: db
+	uv run python -m pipeline.exit_harness --seeds $(HARNESS_SEEDS)
 
 # The owner's NQ snapshot from purchased Databento files (decision 0027). Data stays
 # outside the repo; override the paths if they move.

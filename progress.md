@@ -110,6 +110,10 @@ including ones found by the optimiser.
    in their own database `algoverify_harness`, never the owner's ledger. Standard mode; a
    rejection counts only if gate 00 passed and an edge gate (02 to 08) failed. Parts:
    - 11a DONE 4 Dec: owner ledger `algoverify_owner` + bucket (`make owner-db`, `make api-owner`).
+   - Measured 4 Dec, 6 y synthetic: snapshot 10 s, LEAN write 20 s, backtest 42 s; a gated
+     trial made all ~155 extra runs up front (~2.4 h), harness ~34 h. Owner: lazy runs first.
+   - Lazy DONE 4 Dec (0041): extra runs made when their gate is reached; standard runs that
+     stop at 02 skip them. A failed extra run is now that gate's error, not a trial error.
    - 11b random entry; 11c overfit; 11d optimiser-picked; 11e real NQ check.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached.
 Threshold publishing (`threshold_change`) is needed before the first real verdict.
@@ -134,7 +138,7 @@ Threshold publishing (`threshold_change`) is needed before the first real verdic
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
+- pytest after 0041: 920 passed, none skipped (LEAN incl., 18 min). `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
   e2e 7 passed (the phone-menu test is skipped at desktop width by design); lint, mypy, tsc,
   pip-audit, pnpm audit, secrets.
 

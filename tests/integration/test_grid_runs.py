@@ -76,9 +76,16 @@ class _Backtest:
         return RunOutput([], samples, "")
 
 
+def _read_grid(inputs: GateInputs) -> list[Gate]:
+    """A stand-in gate builder that makes the grid runs as the gates are built, as a run
+    reaching gate 05 would (decision 0041); lazy reads are tested in test_lazy_runs.py."""
+    len(inputs.grid)
+    return []
+
+
 def _run(
     dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path,
-    backtest: _Backtest, gates: Callable[[GateInputs], list[Gate]] = lambda _i: [],
+    backtest: _Backtest, gates: Callable[[GateInputs], list[Gate]] = _read_grid,
 ) -> TrialResult:  # fmt: skip
     ticks = itertools.count()
     return run_trial(
@@ -105,12 +112,12 @@ def test_grid_runs_are_backtested_and_given_to_the_gates(
 
     def record(inputs: GateInputs) -> list[Gate]:
         seen.append(inputs)
-        return []
+        return _read_grid(inputs)
 
     _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, record)
     assert [p for p, _ in bt.calls] == [{"fast": "7"}, *GRID]
     assert len({w for _, w in bt.calls}) == 4  # each run in its own work folder
-    assert seen[0].grid == tuple(GridRun(p, _output(p)) for p in GRID)
+    assert tuple(seen[0].grid) == tuple(GridRun(p, _output(p)) for p in GRID)
     # Gate 02 reprices trades from the snapshot and draws from the recorded seed.
     assert seen[0].seed == 0
     tables = seen[0].tables

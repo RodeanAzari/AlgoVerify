@@ -30,7 +30,7 @@ from decimal import Decimal
 from enum import StrEnum
 from fractions import Fraction
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, overload
 from uuid import uuid4
 
 import numpy as np
@@ -211,20 +211,55 @@ class LookaheadRun:
     output: RunOutput
 
 
+class LazyRuns[T](Sequence[T]):
+    """A trial's extra runs for one gate, made when the gate first reads them (decision
+    0041). A standard run stops at its first failed gate, so the runs of the gates after
+    it are never made. ``make`` runs them once; if it raises, every read raises."""
+
+    def __init__(self, make: Callable[[], Sequence[T]]) -> None:
+        self._make: Callable[[], Sequence[T]] | None = make
+        self._runs: tuple[T, ...] = ()
+        self._failed: Exception | None = None
+
+    def _get(self) -> tuple[T, ...]:
+        if self._failed is not None:
+            raise self._failed
+        if self._make is not None:
+            make, self._make = self._make, None
+            try:
+                self._runs = tuple(make())
+            except Exception as exc:
+                self._failed = exc
+                raise
+        return self._runs
+
+    @overload
+    def __getitem__(self, index: int) -> T: ...
+    @overload
+    def __getitem__(self, index: slice) -> Sequence[T]: ...
+    def __getitem__(self, index: int | slice) -> T | Sequence[T]:
+        return self._get()[index]
+
+    def __len__(self) -> int:
+        return len(self._get())
+
+
 @dataclass(frozen=True)
 class GateInputs:
     """What a gate builder gets: the trial's output, its history, its grid runs, the
     snapshot it ran on, its recorded seed, from which gates draw randomness, its
-    look-ahead reruns, its gate 04 neighbour runs and its gate 06 permutation runs."""
+    look-ahead reruns, its gate 04 neighbour runs and its gate 06 permutation runs.
+    In ``run_trial`` the four sets of runs are ``LazyRuns``: a gate builder must not
+    read them, only pass them to the gates that measure them."""
 
     output: RunOutput
     history: TrialHistory
-    grid: tuple[GridRun, ...]
+    grid: Sequence[GridRun]
     tables: SnapshotTables | FuturesTables
     seed: int
-    lookahead: tuple[LookaheadRun, ...] = ()
-    neighbours: tuple[GridRun, ...] = ()
-    permutations: tuple[GridRun, ...] = ()
+    lookahead: Sequence[LookaheadRun] = ()
+    neighbours: Sequence[GridRun] = ()
+    permutations: Sequence[GridRun] = ()
 
 
 @dataclass(frozen=True)
@@ -593,7 +628,10 @@ def run_trial(
     reduced to one close per session (decision 0018), the strategy's trial history and
     the grid runs. ``grid`` is gate 05's parameter sets
     (``pipeline.gates.grid``), each backtested on the same data after the trial's own
-    run. ``market`` picks the snapshot kind; a futures trial names its root, LEAN
+    run. Every set of extra runs below is made only when its gate first reads it
+    (``LazyRuns``, decision 0041): a standard run that stops at an earlier gate never
+    makes them, and a run that fails while being made is that gate's error. ``market``
+    picks the snapshot kind; a futures trial names its root, LEAN
     ticker and margins in its parameters (``FUTURES_DATA_PARAMETERS``) and its equity is
     reduced to one close per futures session. ``applies`` is the spec's
     declaration of which gates apply. The thresholds version is fixed when the trial
@@ -604,7 +642,7 @@ def run_trial(
     of the way through the window, each with ``end`` set to its cut session, for gate
     00 (decision 0029). Each rerun writes a ``robustness_run`` record. ``neighbours``
     are gate 04's parameter sets (``pipeline.gates.neighbours``, decision 0031), run on
-    the same data after the grid, each logged the same way. ``permutations`` (futures
+    the same data, each logged the same way. ``permutations`` (futures
     only) reruns the trial that many times on permuted markets
     (``pipeline.marketdata.permute``, decision 0033) for gate 06, each logged the same
     way; the generator is seeded from the run's seed and ``PERMUTATION_STREAM``, and
@@ -678,65 +716,78 @@ def run_trial(
                 data_mount=data.mount,
             )
         )
-        for i, params in enumerate(grid):
-            grid_output = data.closes(
-                backtest(
-                    lean_data=lean_data,
+
+        def make_grid() -> list[GridRun]:
+            for i, params in enumerate(grid):
+                grid_output = data.closes(
+                    backtest(
+                        lean_data=lean_data,
+                        algorithm=algorithm,
+                        parameters=dict(params),
+                        work=work / "grid" / str(i),
+                        data_mount=data.mount,
+                    )
+                )
+                grid_runs.append(GridRun(dict(params), grid_output))
+            return grid_runs
+
+        def make_neighbours() -> list[GridRun]:
+            for i, params in enumerate(neighbours):
+                neighbour_output = data.closes(
+                    backtest(
+                        lean_data=lean_data,
+                        algorithm=algorithm,
+                        parameters=dict(params),
+                        work=work / "neighbours" / str(i),
+                        data_mount=data.mount,
+                    )
+                )
+                neighbour_runs.append(GridRun(dict(params), neighbour_output))
+            return neighbour_runs
+
+        def make_lookahead() -> list[LookaheadRun]:
+            for i, cut in enumerate(cuts):
+                if data.write_lean_until is None:  # checked by _lookahead_cuts before recording
+                    raise ValueError("look-ahead reruns are built for futures trials only")
+                cut_params = {**record.parameters, "end": cut.isoformat()}
+                cut_output = backtest(
+                    lean_data=data.write_lean_until(work / "lookahead" / str(i) / "lean", cut),
                     algorithm=algorithm,
-                    parameters=dict(params),
-                    work=work / "grid" / str(i),
+                    parameters=cut_params,
+                    work=work / "lookahead" / str(i) / "run",
                     data_mount=data.mount,
                 )
-            )
-            grid_runs.append(GridRun(dict(params), grid_output))
-        for i, params in enumerate(neighbours):
-            neighbour_output = data.closes(
-                backtest(
-                    lean_data=lean_data,
-                    algorithm=algorithm,
-                    parameters=dict(params),
-                    work=work / "neighbours" / str(i),
-                    data_mount=data.mount,
+                cut_runs.append(LookaheadRun(cut, cut_params, cut_output))
+            return cut_runs
+
+        def make_permutations() -> list[GridRun]:
+            rng = np.random.default_rng([record.seed, PERMUTATION_STREAM])
+            for i in range(permutations):
+                if data.write_lean_permuted is None:  # checked before recording
+                    raise ValueError("permutation runs are built for futures trials only")
+                folder = work / "permutations" / str(i)
+                permuted_output = data.closes(
+                    backtest(
+                        lean_data=data.write_lean_permuted(folder / "lean", rng),
+                        algorithm=algorithm,
+                        parameters=record.parameters,
+                        work=folder / "run",
+                        data_mount=data.mount,
+                    )
                 )
-            )
-            neighbour_runs.append(GridRun(dict(params), neighbour_output))
-        for i, cut in enumerate(cuts):
-            if data.write_lean_until is None:  # checked by _lookahead_cuts before recording
-                raise ValueError("look-ahead reruns are built for futures trials only")
-            cut_params = {**record.parameters, "end": cut.isoformat()}
-            cut_output = backtest(
-                lean_data=data.write_lean_until(work / "lookahead" / str(i) / "lean", cut),
-                algorithm=algorithm,
-                parameters=cut_params,
-                work=work / "lookahead" / str(i) / "run",
-                data_mount=data.mount,
-            )
-            cut_runs.append(LookaheadRun(cut, cut_params, cut_output))
-        rng = np.random.default_rng([record.seed, PERMUTATION_STREAM])
-        for i in range(permutations):
-            if data.write_lean_permuted is None:  # checked before recording
-                raise ValueError("permutation runs are built for futures trials only")
-            folder = work / "permutations" / str(i)
-            permuted_output = data.closes(
-                backtest(
-                    lean_data=data.write_lean_permuted(folder / "lean", rng),
-                    algorithm=algorithm,
-                    parameters=record.parameters,
-                    work=folder / "run",
-                    data_mount=data.mount,
-                )
-            )
-            shutil.rmtree(folder / "lean")
-            permuted_runs.append(GridRun(dict(record.parameters), permuted_output))
+                shutil.rmtree(folder / "lean")
+                permuted_runs.append(GridRun(dict(record.parameters), permuted_output))
+            return permuted_runs
+
         sharpe = trial_sharpe(output)
         with db.begin() as conn:
             set_workspace(conn, workspace_id)
             prior = _prior_sharpes(conn, record)
         own = [] if sharpe[0] is None else [sharpe[0]]
         history = TrialHistory(record.trial_number, tuple(prior + own))
-        inputs = GateInputs(output, history, tuple(grid_runs), data.tables, record.seed,
-                            tuple(cut_runs), tuple(neighbour_runs),
-                            tuple(permuted_runs))  # fmt: skip
+        inputs = GateInputs(output, history, LazyRuns(make_grid), data.tables, record.seed,
+                            LazyRuns(make_lookahead), LazyRuns(make_neighbours),
+                            LazyRuns(make_permutations))  # fmt: skip
         verdict = run_gates(gates(inputs), thresholds, mode=mode, applies=applies)
         result_hash = _keep(outputs, record, output)
     except Exception as exc:

@@ -122,11 +122,20 @@ class _Backtest:
         return RunOutput([], samples, "")
 
 
+def _read_all(inputs: GateInputs) -> list[Gate]:
+    """A stand-in gate builder that makes every set of extra runs as the gates are built,
+    as a diagnostic run reaching gate 08 would (decision 0041). A failed run then fails
+    the trial; gates that read lazily are tested in test_lazy_runs.py."""
+    for runs in (inputs.lookahead, inputs.neighbours, inputs.grid, inputs.permutations):
+        len(runs)
+    return []
+
+
 def _run(dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, work: Path,
          backtest: _Backtest, params: dict[str, str],
          grid: tuple[dict[str, str], ...] = (), lookahead: bool = False,
          neighbours: tuple[dict[str, str], ...] = (), permutations: int = 0, seed: int = 0,
-         gates: Callable[[GateInputs], list[Gate]] = lambda _i: []) -> TrialResult:  # fmt: skip
+         gates: Callable[[GateInputs], list[Gate]] = _read_all) -> TrialResult:  # fmt: skip
     return run_trial(
         dbs.app, workspace_id=ws, strategy_id="nq", algorithm=algorithm,
         snapshot_dir=snapshot_dir, parameters=params, seed=seed, pipeline_version="test",
@@ -201,7 +210,7 @@ def test_lookahead_reruns_end_at_each_cut_and_are_logged(
 
     def gates(inputs: GateInputs) -> list[Gate]:
         seen.append(inputs)
-        return []
+        return _read_all(inputs)
 
     result = _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, params, lookahead=True,
                   gates=gates)  # fmt: skip
@@ -238,7 +247,7 @@ def test_neighbour_runs_use_the_same_data_and_are_logged(
 
     def gates(inputs: GateInputs) -> list[Gate]:
         seen.append(inputs)
-        return []
+        return _read_all(inputs)
 
     result = _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, params, neighbours=hood,
                   gates=gates)  # fmt: skip
@@ -267,7 +276,7 @@ def test_permutation_runs_use_permuted_markets_and_are_logged(
 
     def gates(inputs: GateInputs) -> list[Gate]:
         seen.append(inputs)
-        return []
+        return _read_all(inputs)
 
     result = _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, params, permutations=2,
                   seed=5, gates=gates)  # fmt: skip

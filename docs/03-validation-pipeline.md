@@ -113,7 +113,7 @@ gates:
 - The `trial_started` record is written before the run. Cancelled, crashed and errored runs count.
 - Drafts that never run are not trials.
 - A research run counts as one trial. Every combination in a parameter sweep counts as one trial. A rerun with the same code hash, parameters and data snapshot does not count again. Rules are in `12-owner-first.md`; dedupe applies among research runs only, and research trials count in gate 06's N and V (`decisions/0036-research-mode.md`). A sweep cell is always a new trial, recorded with the sweep before any cell runs (`decisions/0037-counted-optimiser.md`).
-- Runs the pipeline makes to test a trial are not trials: gate 04's neighbouring values and gate 05's configuration grid. Each is logged as a `robustness_run` ledger record tied to the trial (`decisions/0017-gate-05-grid.md`, reconfirmed in 0020). A sweep the owner runs to choose parameters is not this: every one of its combinations counts.
+- Runs the pipeline makes to test a trial are not trials: gate 04's neighbouring values and gate 05's configuration grid. Each is logged as a `robustness_run` ledger record tied to the trial (`decisions/0017-gate-05-grid.md`, reconfirmed in 0020). They are made only when their gate is reached, so a standard run that stops earlier never makes them (`decisions/0041-lazy-robustness-runs.md`). A sweep the owner runs to choose parameters is not this: every one of its combinations counts.
 - For trade logs the user declares how many versions they tried. The report labels the count "self-declared" everywhere it appears.
 - The report states that the count covers runs on AlgoVerify only.
 

@@ -17,6 +17,7 @@ The format is described in docs/04-ai-layer.md; decision 0002 records the choice
 """
 
 import re
+from collections.abc import Mapping
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
@@ -255,6 +256,18 @@ class Spec(_Closed):
         if self.applicable_gates == "all":
             return True
         return any(g.gate == gate for g in self.applicable_gates)
+
+
+def with_parameter_values(spec: Spec, values: Mapping[str, str]) -> Spec:
+    """``spec`` with each declared parameter's value set from ``values`` (a run's
+    parameters, as text), ranges unchanged: the spec of a chosen setting, which its
+    gated trial runs under. Raises if a declared parameter is missing or out of range."""
+    missing = sorted(set(spec.parameters) - set(values))
+    if missing:
+        raise ValueError(f"no value for declared parameters {missing}")
+    parameters = {name: {"value": values[name], "range": list(p.range)}
+                  for name, p in spec.parameters.items()}  # fmt: skip
+    return Spec.model_validate({**spec.model_dump(), "parameters": parameters})
 
 
 def spec_hash(spec: Spec) -> str:

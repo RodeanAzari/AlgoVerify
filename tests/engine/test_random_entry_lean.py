@@ -27,7 +27,7 @@ from pipeline.marketdata.synthetic_futures import build_futures_snapshot
 
 NY = "America/New_York"
 START, END = date(2024, 1, 3), date(2024, 2, 28)
-TICK, SLIP = Decimal("0.25"), Decimal("0.25")
+TICK, SLIP = Decimal("0.25"), Decimal("0.25")  # the runs below set 1 tick of slippage
 
 
 def _draws(seed: str, day: date) -> tuple[int, time]:
@@ -83,7 +83,7 @@ def test_lean_trades_the_stated_rule(
     market: tuple[FuturesTables, dict[str, str], Path], tmp_path: Path, seed: str, hold: int
 ) -> None:
     tables, params, lean = market
-    run = {**params, "entry_seed": seed, "hold_minutes": str(hold)}
+    run = {**params, "entry_seed": seed, "hold_minutes": str(hold), "slippage_ticks": "1"}
     out = run_backtest(lean_data=lean, algorithm=RANDOM_ENTRY, parameters=run,
                        work=tmp_path / "run", data_mount=FUTURES_CME_MOUNT)  # fmt: skip
     skip = {date.fromisoformat(d) for d in params["skip"].split(",") if d}

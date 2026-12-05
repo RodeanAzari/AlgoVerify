@@ -15,7 +15,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from pipeline.spec.schema import Section, Spec, Universe, spec_hash
+from pipeline.spec.schema import Section, Spec, Universe, spec_hash, with_parameter_values
 
 
 def example() -> dict[str, Any]:
@@ -286,3 +286,36 @@ def test_changing_the_roll_rule_is_a_new_trial() -> None:
     b["universe"]["roll"]["sessions"] = 9
     assert spec_hash(Spec.model_validate(a)) != spec_hash(Spec.model_validate(b))
     assert spec_hash(Spec.model_validate(a)) == spec_hash(Spec.model_validate(futures_example()))
+
+
+def test_a_chosen_setting_replaces_only_the_values() -> None:
+    """A gated trial of a chosen setting runs under the spec with that setting's values
+    (gate 04 checks them), so the values must change and nothing else may."""
+    spec = Spec.model_validate(example())
+    run = {"lookback_days": "7", "bucket_pct": "12.5", "hold_days": "3", "cash": "100000"}
+    chosen = with_parameter_values(spec, run)
+    assert {n: p.value for n, p in chosen.parameters.items()} == {
+        "lookback_days": 7, "bucket_pct": Decimal("12.5"), "hold_days": 3,
+    }  # fmt: skip
+    assert {n: p.range for n, p in chosen.parameters.items()} == {
+        n: p.range for n, p in spec.parameters.items()
+    }
+    assert chosen.model_dump(exclude={"parameters"}) == spec.model_dump(exclude={"parameters"})
+    assert spec_hash(chosen) != spec_hash(spec)
+    same = {"lookback_days": "5", "bucket_pct": "10", "hold_days": "5"}
+    assert spec_hash(with_parameter_values(spec, same)) == spec_hash(spec)
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"lookback_days": "7", "bucket_pct": "10"}, "no value"),
+        ({"lookback_days": "11", "bucket_pct": "10", "hold_days": "5"}, "inside range"),
+        ({"lookback_days": "x", "bucket_pct": "10", "hold_days": "5"}, "number"),
+    ],
+)
+def test_a_chosen_setting_must_cover_every_parameter_inside_its_range(
+    values: dict[str, str], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        with_parameter_values(Spec.model_validate(example()), values)

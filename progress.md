@@ -108,8 +108,9 @@ including ones found by the optimiser.
    - 11a DONE 4 Dec: owner ledger `algoverify_owner` + bucket (`make owner-db`, `make api-owner`).
    - Lazy DONE 4 Dec (0041, owner): extra runs made only when their gate is reached.
    - 11b DONE 5 Dec (0042): `make exit-harness`, random entry: 10 of 10 seeds rejected at 02.
-   - Next: 11c overfit (best of 300, research trials, then gated); 11d optimiser-picked;
-     11e real NQ check.
+   - 11c built 5 Dec (0042): `nq_overfit` (4 knobs), best of 300 research trials then gated;
+     fixture costs scaled to synthetic volatility ($0.36/side, 0 slip). Full run pending.
+   - Next: 11d optimiser-picked; 11e real NQ check.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached.
 Threshold publishing (`threshold_change`) is needed before the first real verdict.
 

@@ -8,9 +8,16 @@ pass while the pipeline is broken.
 
 from decimal import Decimal
 
+import numpy as np
 import pytest
 
-from pipeline.exit_harness import judge_rejection, random_entry_spec
+from pipeline.exit_harness import (
+    best_setting,
+    judge_rejection,
+    overfit_spec,
+    random_entry_spec,
+    random_settings,
+)
 from pipeline.gates.runner import GateResult, Mode, Outcome, Verdict
 from pipeline.spec.schema import GateId
 
@@ -49,3 +56,23 @@ def test_fixture_spec_declares_one_parameter_and_every_gate() -> None:
     spec = random_entry_spec()
     assert set(spec.parameters) == {"hold_minutes"}
     assert all(spec.applies(g) for g in ("00", "02", "05", "06", "08"))
+
+
+def test_settings_are_whole_numbers_inside_each_range_and_reach_both_ends() -> None:
+    spec = overfit_spec()
+    settings = random_settings(spec, np.random.default_rng(0), 2000)
+    assert len(settings) == 2000
+    for name, parameter in spec.parameters.items():
+        values = [int(s[name]) for s in settings]
+        low, high = parameter.range
+        assert min(values) == low and max(values) == high  # inclusive at both ends
+    assert random_settings(spec, np.random.default_rng(0), 5) == settings[:5]  # seeded
+    assert len({tuple(sorted(s.items())) for s in settings[:300]}) == 300
+
+
+def test_best_is_the_highest_defined_sharpe_first_on_a_tie() -> None:
+    a, b, c, d = ({"k": str(i)} for i in range(4))
+    assert best_setting([(a, 0.1), (b, None), (c, 0.3), (d, 0.3)]) == c
+    assert best_setting([(a, -0.2), (b, -0.1)]) == b  # even when all lose
+    with pytest.raises(ValueError, match="defined"):
+        best_setting([(a, None)])

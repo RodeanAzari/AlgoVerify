@@ -10,6 +10,9 @@ Parts (owner, 4 Dec):
 
 - ``random``: a random-entry strategy (``engine/algorithms/nq_random_entry``) on each of
   ``SEEDS`` seeds. Each seed is its own strategy, on its own synthetic market.
+- ``overfit``: a rule with four knobs (``engine/algorithms/nq_overfit``) run as research
+  on ``OVERFIT_SETS`` random settings, each a counted trial; the best in-sample Sharpe
+  then goes through the gates as the next trial of the same strategy.
 
 A rejection counts only if gate 00 passed, so the strategy had enough data and no
 look-ahead, and a later gate failed on its mark. A gate error is not a rejection: it is a
@@ -43,39 +46,61 @@ from pipeline.gates.neighbours import neighbour_parameters
 from pipeline.gates.runner import Mode, Outcome, Verdict
 from pipeline.gates.significance import N_PERMUTATIONS
 from pipeline.gates.thresholds import load_thresholds
+from pipeline.holdout import HoldoutWindows
 from pipeline.marketdata.futures import read_futures_snapshot
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
 from pipeline.outputs import OutputStore
-from pipeline.runs import Market, TrialResult, git_pipeline_version, run_trial
-from pipeline.spec.schema import Section, Spec, spec_hash
+from pipeline.runs import (
+    Market,
+    TrialResult,
+    git_pipeline_version,
+    run_exploration,
+    run_trial,
+    trial_sharpe,
+)
+from pipeline.spec.schema import Section, Spec, spec_hash, with_parameter_values
 
 HARNESS_DATABASE = "algoverify_harness"
 HARNESS_OUTPUTS_BUCKET = "algoverify-harness-outputs"
 RANDOM_ENTRY = REPO / "engine/algorithms/nq_random_entry"
+OVERFIT = REPO / "engine/algorithms/nq_overfit"
 SEEDS = 10  # owner, 4 Dec
+OVERFIT_SETS = 300  # owner, 4 Dec: "best of several hundred" (docs/03)
 # Six full calendar years, 2017 to 2022, with margin either side for the roll schedule.
 DATA_START, DATA_END = date(2016, 12, 1), date(2023, 1, 31)
 START, END = date(2016, 12, 15), date(2023, 1, 20)
+# Costs as large against the synthetic market's moves as real costs are against NQ's
+# (decision 0042, measured 5 Dec): a round trip of 1 tick slippage a side and $2.25
+# commission a side ($14.50) is 1.1% of real NQ's one-hour move (s.d. $1,275, 2019 to
+# Nov 2023); the synthetic one-hour move is $64, so $0.73: $0.36 a side, no slippage.
+# At real costs every setting on the quiet synthetic market loses, and the overfit part
+# would be rejected by costs alone, never testing gates 05 and 06.
+FIXTURE_COSTS = {"slippage_ticks": 0, "commission_per_contract": "0.36"}
+# Research sees development data only. The harness's synthetic holdout starts after the
+# window, so research and the gated trial judge the same sessions.
+HARNESS_HOLDOUT = HoldoutWindows(
+    version=1, note="exit harness, synthetic data only", starts={"SYN_NQ": date(2023, 2, 1)}
+)
 
 
-def random_entry_spec(root: str = "SYN_NQ") -> Spec:
-    """The random-entry fixture as a spec: the A1 strategy's costs and roll."""
+def _fixture_spec(name: str, rules: dict[str, dict[str, object]],
+                  parameters: dict[str, dict[str, object]], root: str) -> Spec:  # fmt: skip
+    """A harness fixture as a spec: the A1 strategy's roll, one contract, and costs
+    scaled to the synthetic market (``FIXTURE_COSTS``)."""
     return Spec.model_validate(
         {
             "schema_version": 1,
-            "name": "NQ random entries (exit-harness fixture, synthetic data)",
+            "name": f"{name} (exit-harness fixture, synthetic data)",
             "source": "code",
             "universe": {
                 "root": root,
                 "roll": {"rule": "sessions_before_last_trade", "sessions": 8},
             },
-            "signal": {"direction": "random_even_odds", "entry_minute": "random_0935_to_1500"},
-            "entry": {"window": "0935_to_1530", "contracts": 1, "per_session": 1},
-            "exit": {"after": "hold_minutes", "at": "15:45"},
+            **rules,
             "weighting": {"scheme": "fixed_contracts"},
             "index_changes": "not_applicable",
-            "costs": {"slippage_ticks": 1, "commission_per_contract": "2.25"},
-            "parameters": {"hold_minutes": {"value": 60, "range": [10, 120]}},
+            "costs": FIXTURE_COSTS,
+            "parameters": parameters,
             "rationale": "No edge by construction: the gates must reject it.",
             "expected_behaviour": {
                 "positions": 1,
@@ -88,6 +113,67 @@ def random_entry_spec(root: str = "SYN_NQ") -> Spec:
             "provenance": {s.value: "user_text" for s in Section},
         }
     )
+
+
+def random_entry_spec(root: str = "SYN_NQ") -> Spec:
+    """The random-entry fixture."""
+    return _fixture_spec(
+        "NQ random entries",
+        {
+            "signal": {"direction": "random_even_odds", "entry_minute": "random_0935_to_1500"},
+            "entry": {"window": "0935_to_1530", "contracts": 1, "per_session": 1},
+            "exit": {"after": "hold_minutes", "at": "15:45"},
+        },
+        {"hold_minutes": {"value": 60, "range": [10, 120]}},
+        root,
+    )
+
+
+def overfit_spec(root: str = "SYN_NQ") -> Spec:
+    """The many-knob fixture the overfit part searches."""
+    return _fixture_spec(
+        "NQ momentum with four knobs",
+        {
+            "signal": {
+                "move": "close_now_less_close_lookback_minutes_ago",
+                "trigger": "abs_move_at_least_threshold_tenths_of_a_tick",
+            },
+            "entry": {
+                "at": "0930_plus_entry_minute",
+                "side": "with_the_move",
+                "contracts": 1,
+                "per_session": 1,
+            },
+            "exit": {"after": "hold_minutes", "at": "15:45"},
+        },
+        {
+            "entry_minute": {"value": 60, "range": [5, 300]},
+            "lookback_minutes": {"value": 30, "range": [5, 120]},
+            "threshold_tenths": {"value": 20, "range": [0, 40]},
+            "hold_minutes": {"value": 60, "range": [10, 120]},
+        },
+        root,
+    )
+
+
+def random_settings(spec: Spec, rng: np.random.Generator, n: int) -> list[dict[str, str]]:
+    """``n`` settings, each parameter a whole number drawn uniformly from its range."""
+    names = sorted(spec.parameters)
+    return [
+        {name: str(int(rng.integers(int(spec.parameters[name].range[0]),
+                                    int(spec.parameters[name].range[1]) + 1)))
+         for name in names}
+        for _ in range(n)
+    ]  # fmt: skip
+
+
+def best_setting(sharpes: Sequence[tuple[dict[str, str], float | None]]) -> dict[str, str]:
+    """The setting with the highest in-sample Sharpe; the first on a tie. Settings with
+    an undefined Sharpe are never chosen. Raises if none is defined."""
+    defined = [(params, sharpe) for params, sharpe in sharpes if sharpe is not None]
+    if not defined:
+        raise ValueError("no setting has a defined Sharpe")
+    return max(defined, key=lambda item: item[1])[0]
 
 
 @dataclass(frozen=True)
@@ -112,30 +198,87 @@ def judge_rejection(verdict: Verdict) -> Rejection:
     return Rejection(True, f"failed gate {first}")
 
 
-def run_random_entry(
-    seed: int, out: Path, app: Engine, outputs: OutputStore | None = None,
-    permutations: int = N_PERMUTATIONS, grid_every: int = 1,
-) -> TrialResult:  # fmt: skip
-    """One random-entry trial on a synthetic market built from ``seed``, in standard mode.
-    Tests pass fewer ``permutations`` and every n-th grid configuration."""
+def _market(seed: int, out: Path, spec: Spec) -> tuple[Path, dict[str, str]]:
+    """A synthetic market built from ``seed`` and the spec's parameters on it."""
     snapshot_dir = out / "snapshot"
     build_futures_snapshot(snapshot_dir, seed=seed, start=DATA_START, end=DATA_END)
     tables = read_futures_snapshot(snapshot_dir).tables
-    spec = random_entry_spec()
     params = opening_range_parameters(tables, spec, start=START, end=END, cash=CASH,
                                       margin=MARGIN, lean_future="NQ")  # fmt: skip
-    params["entry_seed"] = str(seed)
+    return snapshot_dir, params
+
+
+def _gated(
+    app: Engine, *, strategy_id: str, algorithm: Path, spec: Spec, snapshot_dir: Path,
+    params: dict[str, str], seed: int, work: Path, outputs: OutputStore | None,
+    permutations: int, grid_every: int,
+) -> TrialResult:  # fmt: skip
     grid = configuration_grid(spec.parameters, np.random.default_rng(seed))[::grid_every]
     return run_trial(
-        app, workspace_id=WORKSPACE, strategy_id=f"harness-random-entry-seed-{seed}",
-        algorithm=RANDOM_ENTRY, snapshot_dir=snapshot_dir, parameters=params, seed=seed,
-        pipeline_version=git_pipeline_version(REPO), work=out / "trial",
+        app, workspace_id=WORKSPACE, strategy_id=strategy_id, algorithm=algorithm,
+        snapshot_dir=snapshot_dir, parameters=params, seed=seed,
+        pipeline_version=git_pipeline_version(REPO), work=work,
         clock=lambda: datetime.now(UTC), thresholds=load_thresholds(THRESHOLDS_VERSION),
         mode=Mode.STANDARD, gates=futures_gates(spec, params), applies=spec.applies,
         spec_hash=spec_hash(spec), market=Market.FUTURES, lookahead=True,
         neighbours=neighbour_parameters(spec.parameters, params),
         grid=[{**params, **g} for g in grid], permutations=permutations, outputs=outputs,
     )  # fmt: skip
+
+
+def run_random_entry(
+    seed: int, out: Path, app: Engine, outputs: OutputStore | None = None,
+    permutations: int = N_PERMUTATIONS, grid_every: int = 1,
+) -> TrialResult:  # fmt: skip
+    """One random-entry trial on a synthetic market built from ``seed``, in standard mode.
+    Tests pass fewer ``permutations`` and every n-th grid configuration."""
+    spec = random_entry_spec()
+    snapshot_dir, params = _market(seed, out, spec)
+    params["entry_seed"] = str(seed)
+    return _gated(app, strategy_id=f"harness-random-entry-seed-{seed}", algorithm=RANDOM_ENTRY,
+                  spec=spec, snapshot_dir=snapshot_dir, params=params, seed=seed,
+                  work=out / "trial", outputs=outputs, permutations=permutations,
+                  grid_every=grid_every)  # fmt: skip
+
+
+@dataclass(frozen=True)
+class OverfitOutcome:
+    searched: int  # research runs made, each a counted trial
+    best: dict[str, str]
+    best_sharpe: float
+    result: TrialResult
+
+
+def run_overfit(
+    seed: int, out: Path, app: Engine, outputs: OutputStore | None = None,
+    n_sets: int = OVERFIT_SETS, permutations: int = N_PERMUTATIONS, grid_every: int = 1,
+) -> OverfitOutcome:  # fmt: skip
+    """Search ``n_sets`` random settings of the many-knob rule as research on a synthetic
+    market built from ``seed``, then put the best in-sample one through the gates as the
+    next trial of the same strategy, in standard mode."""
+    spec = overfit_spec()
+    snapshot_dir, base = _market(seed, out, spec)
+    strategy_id = f"harness-overfit-seed-{seed}"
+    thresholds = load_thresholds(THRESHOLDS_VERSION)
+    sharpes: list[tuple[dict[str, str], float | None]] = []
+    for i, setting in enumerate(random_settings(spec, np.random.default_rng(seed), n_sets)):
+        params = {**base, **setting}
+        run = run_exploration(
+            app, workspace_id=WORKSPACE, strategy_id=strategy_id, algorithm=OVERFIT,
+            snapshot_dir=snapshot_dir, parameters=params, seed=seed,
+            pipeline_version=git_pipeline_version(REPO), work=out / "research" / str(i),
+            clock=lambda: datetime.now(UTC), thresholds=thresholds, holdout=HARNESS_HOLDOUT,
+            spec_hash=spec_hash(with_parameter_values(spec, setting)), outputs=outputs,
+        )  # fmt: skip
+        sharpes.append((params, trial_sharpe(run.output)[0]))
+    best = best_setting(sharpes)
+    best_sharpe = max(sh for p, sh in sharpes if p == best and sh is not None)
+    result = _gated(app, strategy_id=strategy_id, algorithm=OVERFIT,
+                    spec=with_parameter_values(spec, best),
+                    snapshot_dir=snapshot_dir, params=best, seed=seed, work=out / "trial",
+                    outputs=outputs, permutations=permutations,
+                    grid_every=grid_every)  # fmt: skip
+    return OverfitOutcome(len(sharpes), best, best_sharpe, result)
 
 
 def _summary(label: str, result: TrialResult) -> Rejection:
@@ -151,19 +294,32 @@ def _summary(label: str, result: TrialResult) -> Rejection:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("out", nargs="?", type=Path, help="new folder for data and run output")
+    parser.add_argument("--part", choices=("all", "random", "overfit"), default="all")
     parser.add_argument("--seeds", type=int, default=SEEDS)
+    parser.add_argument("--sets", type=int, default=OVERFIT_SETS)
     args = parser.parse_args(argv)
     out: Path = args.out or Path(tempfile.mkdtemp(prefix="algoverify-exit-harness-"))
     _, app = local_engines(HARNESS_DATABASE)
     outputs = local_outputs(HARNESS_OUTPUTS_BUCKET)
     print(f"Synthetic data, not market data. Hypothetical results. Output in {out}")
-    results = []
-    for seed in range(args.seeds):
-        result = run_random_entry(seed, out / f"random-{seed}", app, outputs)
-        results.append(_summary(f"random entry, seed {seed}", result))
+    results: list[Rejection] = []
+    if args.part in ("all", "random"):
+        for seed in range(args.seeds):
+            result = run_random_entry(seed, out / f"random-{seed}", app, outputs)
+            results.append(_summary(f"random entry, seed {seed}", result))
+    if args.part in ("all", "overfit"):
+        o = run_overfit(0, out / "overfit-0", app, outputs, n_sets=args.sets)
+        print(f"overfit: best of {o.searched} research trials, in-sample Sharpe "
+              f"{o.best_sharpe:.4f} per session at {_knobs(o.best)}")  # fmt: skip
+        results.append(_summary("overfit, best in-sample", o.result))
     rejected = sum(r.ok for r in results)
-    print(f"random entry: rejected on {rejected} of {len(results)} seeds")
+    print(f"rejected {rejected} of {len(results)}")
     return 0 if rejected == len(results) else 1
+
+
+def _knobs(params: dict[str, str]) -> str:
+    names = sorted(overfit_spec().parameters)
+    return ", ".join(f"{n}={params[n]}" for n in names)
 
 
 if __name__ == "__main__":

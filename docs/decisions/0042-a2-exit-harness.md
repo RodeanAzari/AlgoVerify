@@ -1,6 +1,6 @@
 # 0042 — The A2 exit harness
 
-Date: 2026-12-05. Status: in progress (part 1 of 4 built). Owner, 4 Dec: synthetic data for every seed, then one check on real NQ development data; 10 random-entry seeds; the overfit strategy is the best of 300 random parameter sets; harness trials in their own database. Code: `pipeline/exit_harness.py`, `engine/algorithms/nq_random_entry`, `make exit-harness`.
+Date: 2026-12-05. Status: in progress (parts 1 and 2 of 4 built). Owner, 4 Dec: synthetic data for every seed, then one check on real NQ development data; 10 random-entry seeds; the overfit strategy is the best of 300 random parameter sets; harness trials in their own database. Code: `pipeline/exit_harness.py`, `engine/algorithms/nq_random_entry`, `make exit-harness`.
 
 **What it proves.** The A2 exit test (docs/12): random-entry and deliberately overfit strategies are rejected every time, including ones found by the optimiser.
 
@@ -10,12 +10,29 @@ Date: 2026-12-05. Status: in progress (part 1 of 4 built). Owner, 4 Dec: synthet
 - A rejection counts only if gate 00 passed and a later gate failed on its mark (`judge_rejection`). A gate 00 failure, a gate error or no failure at all makes the harness fail.
 - Trials go to `algoverify_harness` and its bucket `algoverify-harness-outputs`, never the owner's ledger. Every harness run adds trials there.
 
-**Part 1: random entry (built 5 Dec).** `nq_random_entry`: each session, a direction (even odds) and an entry minute (09:35 to 15:00) drawn from `random.Random("<entry_seed>:<date>")`. One contract, closed after `hold_minutes` (60, range 10 to 120) or at 15:45. Drawing per session means a look-ahead rerun cut short makes the same choices, and `hold_minutes` changes no draw. Each seed is its own strategy on its own synthetic market (data seed = entry seed). Costs and roll are the A1 strategy's.
+**Costs (5 Dec).** The fixtures pay costs scaled to the synthetic market: $0.36 commission per contract per side and no slippage. The synthetic market is quiet, with a one-hour move of s.d. $64 (12.8 ticks) against real NQ's $1,275 (development data, 2019 to November 2023). The A1 strategy's real costs (1 tick a side plus $2.25 a side, $14.50 a round trip) are 1.1% of NQ's hour, and $0.73 is the same share of the synthetic hour. At real costs every setting lost (best of three: Sharpe -0.21 per session), so the overfit part would have been rejected by costs alone and never tested gates 05 and 06. The fixtures' LEAN tests still set 1 tick of slippage, so slippage handling stays tested. Changing costs changed the random-entry spec, so part 1 was run again.
+
+**Part 1: random entry (built 5 Dec).** `nq_random_entry`: each session, a direction (even odds) and an entry minute (09:35 to 15:00) drawn from `random.Random("<entry_seed>:<date>")`. One contract, closed after `hold_minutes` (60, range 10 to 120) or at 15:45. Drawing per session means a look-ahead rerun cut short makes the same choices, and `hold_minutes` changes no draw. Each seed is its own strategy on its own synthetic market (data seed = entry seed). The roll is the A1 strategy's.
 
 Verification:
 - `tests/engine/test_random_entry_lean.py` (LEAN): fills match a reference written from the header's rule, fill for fill (time, side, price), at hold 30 and 120 and on two seeds. Three planted bugs in the algorithm were each caught: exit one bar late, entry one bar late, direction flipped.
 - `tests/pipeline/test_exit_harness.py`: what counts as a rejection, in seven cases. Two planted bugs were each caught: the gate 00 check skipped, an error counted as a rejection.
 
-Result, 5 Dec, 10 seeds, 22 minutes: every seed was rejected at gate 02. Gate 00 passed with 1,522 to 1,525 independent trades, and gate 02's p ranged from 0.08 to 0.98 (mark 0.05). No seed reached gates 03 to 08. Gate 02 alone passes a no-edge strategy about 5% of the time (0019), so about 1 seed in 20 is expected to get past it; gates 03 to 08 must then reject it. The overfit and optimiser parts exercise those gates directly.
+First result, 5 Dec, at real costs, 10 seeds, 22 minutes: every seed was rejected at gate 02. Gate 00 passed with 1,522 to 1,525 independent trades, and gate 02's p ranged from 0.08 to 0.98 (mark 0.05). No seed reached gates 03 to 08. Gate 02 alone passes a no-edge strategy about 5% of the time (0019), so about 1 seed in 20 is expected to get past it; gates 03 to 08 must then reject it. The overfit and optimiser parts exercise those gates directly.
 
-**Still to build.** Part 2, overfit: best in-sample of 300 random parameter sets, each a counted research trial, then gated. Part 3: the optimiser's best cell, picked against its suggestion, then gated. Part 4: one confirmation on real NQ development data.
+**Part 2: overfit (built 5 Dec).** `nq_overfit`: momentum with four knobs, all whole numbers drawn uniformly from their ranges:
+- `entry_minute`: 5 to 300 minutes after 09:30.
+- `lookback_minutes`: 5 to 120.
+- `threshold_tenths`: 0 to 40 tenths of a tick. In whole ticks, the quietest settings would trade too seldom for gate 00, which would reject the strategy for the wrong reason.
+- `hold_minutes`: 10 to 120.
+
+At the decision bar it trades one contract with the move over the lookback, if that move is at least the threshold. LEAN delivers only regular-hours bars (ending 09:31 onwards; contracts are added without extended hours), so a lookback reaching before the open never trades. About a fifth of settings do that; their Sharpe is undefined and they are never picked.
+
+300 settings run as research trials of one strategy, each recording the spec with that setting's values (`with_parameter_values`). Research sees development data only: the harness holdout for SYN_NQ starts 1 February 2023, after the window. The best defined in-sample Sharpe (first on a tie; `best_setting`) then runs gated as the next trial, under its own setting's spec. Gate 04 requires the spec's values to be the trial's. Gate 06 counts all 300 research trials (0036).
+
+Verification:
+- `tests/engine/test_overfit_lean.py` (LEAN): fills match a reference written from the header, in four settings, one of which never trades. Three planted bugs were each caught: the lookback bar off by one, the threshold scaled wrongly, fading instead of following.
+- `tests/pipeline/test_exit_harness.py`: settings are whole numbers covering each range at both ends, seeded and distinct; the best is the highest defined Sharpe, first on a tie, even when all lose, and refused if none is defined.
+- `tests/pipeline/spec/test_schema.py`: `with_parameter_values` changes only the values, and refuses a missing parameter, one out of range or one that is not a number.
+
+**Still to build.** Part 3: the optimiser's best cell, picked against its suggestion, then gated. Part 4: one confirmation on real NQ development data.

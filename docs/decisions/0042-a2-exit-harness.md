@@ -1,6 +1,6 @@
 # 0042 — The A2 exit harness
 
-Date: 2026-12-05. Status: in progress (parts 1 and 2 of 4 built and run). Owner, 4 Dec: synthetic data for every seed, then one check on real NQ development data; 10 random-entry seeds; the overfit strategy is the best of 300 random parameter sets; harness trials in their own database. Code: `pipeline/exit_harness.py`, `engine/algorithms/nq_random_entry`, `make exit-harness`.
+Date: 2026-12-05. Status: in progress (parts 1 and 2 run; part 3 built). Owner, 4 Dec: synthetic data for every seed, then one check on real NQ development data; 10 random-entry seeds; the overfit strategy is the best of 300 random parameter sets; harness trials in their own database. Code: `pipeline/exit_harness.py`, `engine/algorithms/nq_random_entry`, `make exit-harness`.
 
 **What it proves.** The A2 exit test (docs/12): random-entry and deliberately overfit strategies are rejected every time, including ones found by the optimiser.
 
@@ -41,4 +41,10 @@ Verification:
 
 **Part 2 result (6 Dec, at 9716432, 7 h 50 min).** The run's first 79 settings were the crashed run's, with the same code, data and parameters, so research recorded them as reruns of trials 1 to 79 (0036) rather than new trials; settings 80 to 300 were new. Gate 06 counted 301 trials, 259 with a defined Sharpe. The best in-sample setting (entry_minute 237, lookback 25, threshold 8 tenths, hold 87; Sharpe 0.0368 per session) ran gated as trial 301 and was **rejected at gate 06**: DSR 0.075 against 0.95 (expected best Sharpe of 301 trials by luck: 0.073). It passed every earlier gate: 00 (1,445 trades), 02 (p 0.029), 03, 04 (0.75 of neighbours profitable) and 05 (PBO 0.16; walk-forward efficiency 0.22). That is the case the part was built for: the best of many random settings looks good on single-trial tests and on its own 16-configuration grid, and only the trial count exposes it. Gate 05 sees only the grid around the chosen setting, not the 300 searched, so it is not the gate that catches a wide search.
 
-**Still to build.** Part 3: the optimiser's best cell, picked against its suggestion, then gated. Part 4: one confirmation on real NQ development data.
+**Part 3: optimiser (built 6 Dec).** The counted optimiser (0037) sweeps the same four-knob rule on another market (seed 1): 4 values per knob, 256 cells, each a research trial. Two settings count as "found by the optimiser", and both run gated, in that order, as the owner's recorded pick (`choose_setting`), each under its own setting's spec: its single best cell, which it never suggests, so this pick is recorded as against the suggestion; and its suggestion, if it makes one. Gate 06 counts the 256 cells and any earlier gated trial.
+
+Verification:
+- `tests/pipeline/test_exit_harness.py`, with the sweep stubbed: the best cell is picked and gated first, then the suggestion, each under its own spec; with no suggestion only the best cell is gated; a sweep with no defined Sharpe is refused. Two planted bugs were each caught: the best cell skipped, the cell gated under the unswept spec.
+- Smoke run, 6 Dec, throwaway database, 2 values per knob (16 cells), 10 permutations, 26 minutes: the best cell was recorded as picked not suggested and gated as trial 17 (rejected at gate 02). A 2-value grid has no inner cell, so no suggestion was made; the suggestion path is checked by the unit test only until the full run.
+
+**Still to build.** Part 4: one confirmation on real NQ development data.

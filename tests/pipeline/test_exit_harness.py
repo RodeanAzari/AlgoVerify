@@ -113,3 +113,61 @@ def test_overfit_search_removes_each_research_folder_and_gates_the_best(
     assert list((tmp_path / "research").iterdir()) == []
     assert outcome.searched == 4 and outcome.best_sharpe == 0.5
     assert gated == [outcome.best] and outcome.best["cash"] == "1"
+
+
+def _knobs(cell: int) -> dict[str, str]:
+    return {"entry_minute": str(10 + cell), "lookback_minutes": "5", "threshold_tenths": "0",
+            "hold_minutes": "10"}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("best", "suggested", "want"),
+    [((5, 7), 2, [5, 2]), ((5,), None, [5])],
+)
+def test_optimiser_part_gates_the_best_cell_then_the_suggestion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    best: tuple[int, ...], suggested: int | None, want: list[int],
+) -> None:  # fmt: skip
+    # docs/12's A2 test names strategies "found by the optimiser". The optimiser never
+    # suggests its single best cell, so the harness gates that one (picked against the
+    # suggestion, as an owner chasing the top cell would) and the suggestion, each as the
+    # owner's recorded pick, under that cell's own spec.
+    chosen: list[int] = []
+    gated: list[tuple[dict[str, str], int]] = []
+    surface = SimpleNamespace(best=best, suggested=suggested)
+
+    def choose(_: Any, sweep: Any, cell: int, **__: Any) -> dict[str, str]:
+        assert sweep.surface is surface
+        chosen.append(cell)
+        return {"cash": "1", **_knobs(cell)}
+
+    def gate(*_: Any, spec: Any, params: dict[str, str], **__: Any) -> str:
+        gated.append((params, spec.parameters["entry_minute"].value))
+        return f"trial-{len(gated)}"
+
+    monkeypatch.setattr(harness, "_market", lambda *_: (tmp_path / "snap", {"cash": "1"}))
+    monkeypatch.setattr(harness, "plan_sweep", lambda *_, **__: SimpleNamespace(cells=[0] * 16))
+    monkeypatch.setattr(harness, "run_planned_sweep",
+                        lambda *_, **__: SimpleNamespace(surface=surface))  # fmt: skip
+    monkeypatch.setattr(harness, "choose_setting", choose)
+    monkeypatch.setattr(harness, "_gated", gate)
+    outcome = harness.run_optimiser(1, tmp_path, app=None, values=2)  # type: ignore[arg-type]
+    assert chosen == want
+    assert [int(p["entry_minute"]) - 10 for p, _ in gated] == want
+    assert all(int(p["entry_minute"]) == v for p, v in gated)  # gated under its own spec
+    results: list[object] = [outcome.best, outcome.suggested]
+    assert outcome.cells == 16
+    assert results == ["trial-1", None if suggested is None else "trial-2"]
+
+
+def test_optimiser_part_refuses_a_sweep_with_no_defined_sharpe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(harness, "_market", lambda *_: (tmp_path / "snap", {"cash": "1"}))
+    monkeypatch.setattr(harness, "plan_sweep", lambda *_, **__: SimpleNamespace(cells=[0]))
+    surface = SimpleNamespace(best=(), suggested=None)
+    monkeypatch.setattr(
+        harness, "run_planned_sweep", lambda *_, **__: SimpleNamespace(surface=surface)
+    )
+    with pytest.raises(ValueError, match="defined Sharpe"):
+        harness.run_optimiser(1, tmp_path, app=None)  # type: ignore[arg-type]

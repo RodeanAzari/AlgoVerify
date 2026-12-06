@@ -13,6 +13,10 @@ Parts (owner, 4 Dec):
 - ``overfit``: a rule with four knobs (``engine/algorithms/nq_overfit``) run as research
   on ``OVERFIT_SETS`` random settings, each a counted trial; the best in-sample Sharpe
   then goes through the gates as the next trial of the same strategy.
+- ``optimiser``: the counted optimiser (``pipeline.sweep``) on the same rule, on another
+  market: ``SWEEP_VALUES`` values per knob, every cell a trial. Both settings it can be
+  said to find go through the gates, each recorded as the owner's pick: the single best
+  cell, which it never suggests, and its suggestion.
 
 A rejection counts only if gate 00 passed, so the strategy had enough data and no
 look-ahead, and a later gate failed on its mark. A gate error is not a rejection: it is a
@@ -60,6 +64,7 @@ from pipeline.runs import (
     trial_sharpe,
 )
 from pipeline.spec.schema import Section, Spec, spec_hash, with_parameter_values
+from pipeline.sweep import choose_setting, plan_sweep, run_planned_sweep
 
 HARNESS_DATABASE = "algoverify_harness"
 HARNESS_OUTPUTS_BUCKET = "algoverify-harness-outputs"
@@ -67,6 +72,7 @@ RANDOM_ENTRY = REPO / "engine/algorithms/nq_random_entry"
 OVERFIT = REPO / "engine/algorithms/nq_overfit"
 SEEDS = 10  # owner, 4 Dec
 OVERFIT_SETS = 300  # owner, 4 Dec: "best of several hundred" (docs/03)
+SWEEP_VALUES = 4  # per knob: 4**4 = 256 cells, near the overfit part's 300
 # Six full calendar years, 2017 to 2022, with margin either side for the roll schedule.
 DATA_START, DATA_END = date(2016, 12, 1), date(2023, 1, 31)
 START, END = date(2016, 12, 15), date(2023, 1, 20)
@@ -283,6 +289,49 @@ def run_overfit(
     return OverfitOutcome(len(sharpes), best, best_sharpe, result)
 
 
+@dataclass(frozen=True)
+class OptimiserOutcome:
+    cells: int  # sweep cells, each a counted trial
+    best: TrialResult  # the single best cell, picked against the suggestion
+    suggested: TrialResult | None  # None if the optimiser suggested nothing
+
+
+def run_optimiser(
+    seed: int, out: Path, app: Engine, outputs: OutputStore | None = None,
+    values: int = SWEEP_VALUES, permutations: int = N_PERMUTATIONS, grid_every: int = 1,
+) -> OptimiserOutcome:  # fmt: skip
+    """Sweep the many-knob rule with the counted optimiser on a synthetic market built
+    from ``seed``, then gate its best cell and its suggested cell, each recorded as the
+    owner's pick, as the next trials of the same strategy, in standard mode."""
+    spec = overfit_spec()
+    snapshot_dir, base = _market(seed, out, spec)
+    strategy_id = f"harness-optimiser-seed-{seed}"
+    thresholds = load_thresholds(THRESHOLDS_VERSION)
+    plan = plan_sweep(app, workspace_id=WORKSPACE, strategy_id=strategy_id, spec=spec,
+                      base_parameters=base, values={n: values for n in spec.parameters},
+                      snapshot_dir=snapshot_dir, thresholds=thresholds)  # fmt: skip
+    sweep = run_planned_sweep(
+        app, plan, algorithm=OVERFIT, snapshot_dir=snapshot_dir, seed=seed,
+        pipeline_version=git_pipeline_version(REPO), work=out / "sweep",
+        clock=lambda: datetime.now(UTC), thresholds=thresholds, holdout=HARNESS_HOLDOUT,
+        spec_hash=spec_hash(spec), outputs=outputs,
+    )  # fmt: skip
+    if not sweep.surface.best:
+        raise ValueError("no cell of the sweep has a defined Sharpe")
+    picks = [sweep.surface.best[0]]
+    if sweep.surface.suggested is not None:
+        picks.append(sweep.surface.suggested)
+    gated: list[TrialResult] = []
+    for i, cell in enumerate(picks):
+        setting = choose_setting(app, sweep, cell, clock=lambda: datetime.now(UTC))
+        gated.append(_gated(app, strategy_id=strategy_id, algorithm=OVERFIT,
+                            spec=with_parameter_values(spec, setting), snapshot_dir=snapshot_dir,
+                            params=setting, seed=seed, work=out / f"trial-{i}",
+                            outputs=outputs, permutations=permutations,
+                            grid_every=grid_every))  # fmt: skip
+    return OptimiserOutcome(len(plan.cells), gated[0], gated[1] if len(gated) > 1 else None)
+
+
 def _summary(label: str, result: TrialResult) -> Rejection:
     rejection = judge_rejection(result.verdict)
     gates = " ".join(f"{r.gate}:{r.result.value}({r.value})" for r in result.verdict.results
@@ -296,7 +345,8 @@ def _summary(label: str, result: TrialResult) -> Rejection:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("out", nargs="?", type=Path, help="new folder for data and run output")
-    parser.add_argument("--part", choices=("all", "random", "overfit"), default="all")
+    parser.add_argument("--part", choices=("all", "random", "overfit", "optimiser"),
+                        default="all")  # fmt: skip
     parser.add_argument("--seeds", type=int, default=SEEDS)
     parser.add_argument("--sets", type=int, default=OVERFIT_SETS)
     args = parser.parse_args(argv)
@@ -316,6 +366,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"overfit: best of {o.searched} research trials, in-sample Sharpe "
               f"{o.best_sharpe:.4f} per session at {_knobs(o.best)}")  # fmt: skip
         results.append(_summary("overfit, best in-sample", o.result))
+    if args.part in ("all", "optimiser"):
+        sw = run_optimiser(1, out / "optimiser-1", app, outputs)
+        print(f"optimiser: {sw.cells} cells swept, each a trial")
+        results.append(_summary("optimiser, best cell (not suggested)", sw.best))
+        if sw.suggested is None:
+            print("optimiser: no cell suggested")
+        else:
+            results.append(_summary("optimiser, suggested cell", sw.suggested))
     rejected = sum(r.ok for r in results)
     print(f"rejected {rejected} of {len(results)}")
     return 0 if rejected == len(results) else 1

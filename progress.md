@@ -108,9 +108,9 @@ including ones found by the optimiser.
    - 11a DONE 4 Dec: owner ledger `algoverify_owner` + bucket (`make owner-db`, `make api-owner`).
    - Lazy DONE 4 Dec (0041, owner): extra runs made only when their gate is reached.
    - 11b DONE 5 Dec (0042): `make exit-harness`, random entry: 10 of 10 seeds rejected at 02.
-   - 11c built 5 Dec (0042): `nq_overfit` (4 knobs), best of 300 research trials then gated;
-     costs scaled ($0.36/side, 0 slip); 11b rerun: 10/10 rejected at 02. Overfit run crashed at
-     trial 79 (/tmp is a 16 GB RAM disk under WSL); fixed (folders removed, output in `runs/`).
+   - 11c DONE 6 Dec (0042): `nq_overfit` best of 300 research trials, gated: passed 00-05,
+     rejected at 06 (DSR 0.075, 301 trials). Costs scaled ($0.36/side); 11b rerun 10/10 at 02.
+     /tmp (16 GB RAM disk under WSL) filled once; harness now writes to `runs/`.
    - Next: 11d optimiser-picked; 11e real NQ check.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached. Threshold publishing (`threshold_change`) is needed before the first real verdict.
 

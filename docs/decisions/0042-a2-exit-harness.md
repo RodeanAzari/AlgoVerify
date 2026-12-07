@@ -1,6 +1,6 @@
 # 0042 — The A2 exit harness
 
-Date: 2026-12-05. Status: in progress (parts 1 and 2 run; part 3 built). Owner, 4 Dec: synthetic data for every seed, then one check on real NQ development data; 10 random-entry seeds; the overfit strategy is the best of 300 random parameter sets; harness trials in their own database. Code: `pipeline/exit_harness.py`, `engine/algorithms/nq_random_entry`, `make exit-harness`.
+Date: 2026-12-05. Status: in progress (parts 1 to 3 run; part 4 to build). Owner, 4 Dec: synthetic data for every seed, then one check on real NQ development data; 10 random-entry seeds; the overfit strategy is the best of 300 random parameter sets; harness trials in their own database. Code: `pipeline/exit_harness.py`, `engine/algorithms/nq_random_entry`, `make exit-harness`.
 
 **What it proves.** The A2 exit test (docs/12): random-entry and deliberately overfit strategies are rejected every time, including ones found by the optimiser.
 
@@ -48,5 +48,11 @@ Verification:
 - Smoke run, 6 Dec, throwaway database, 2 values per knob (16 cells), 10 permutations, 26 minutes: the best cell was recorded as picked not suggested and gated as trial 17 (rejected at gate 02). A 2-value grid has no inner cell, so no suggestion was made; the suggestion path is checked by the unit test only until the full run.
 
 First full run (6 Dec): stopped twice by memory before any cell was recorded, so the ledger was untouched. `run_sweep` checked every cell's data before recording and kept each cell's copy of the market tables, about 75 MB each: 19 GB and climbing at 256 cells (a memory log every minute showed it). Fixed in `pipeline/runs.py`: every cell is still checked, but only the first cell's tables are kept. `test_a_sweep_keeps_one_copy_of_the_market_data_in_memory` fails on the old code (5 copies alive) and passes on the new.
+
+**Part 3 result (7 Dec, at 9883f97, 5 h 30 min).** All 256 cells completed; 176 have a defined Sharpe, 47 of them positive. The 80 without are the settings whose lookback reaches before the open and never trade (all 64 at entry_minute 5, and 103 with lookback 120). Both picks were rejected:
+- Best cell, picked as not suggested (entry_minute 300, lookback 120, threshold 40 tenths, hold 47; Sharpe 0.0469 per session), gated as trial 257: **rejected at gate 05**, PBO 0.70 against 0.3. It passed 00 (1,254 trades), 02 (p 0.0097), 03 and 04 (every neighbour profitable). It sits at the top edge of three of its four ranges, and its 2x-cost Sharpe and neighbours looked sound; the grid around it is what showed the choice was luck.
+- The suggestion (entry_minute 202, lookback 43, threshold 27 tenths, hold 83; Sharpe 0.0098), gated as trial 258: **rejected at gate 02**, p 0.22.
+
+With part 2, the three gate-reaching rejections fell at gates 02, 05 and 06, so each of the gates the A2 test leans on was seen to reject something on its own.
 
 **Still to build.** Part 4: one confirmation on real NQ development data.

@@ -126,6 +126,7 @@ def seeded(dbs: Databases, storage: Storage, tmp_path_factory: pytest.TempPathFa
         work=root / uuid4().hex, clock=_clock(), thresholds=THRESHOLDS, mode=Mode.STANDARD,
         gates=gates, applies=lambda _g: True, backtest=_SweepBacktest(closes),
         market=Market.FUTURES, outputs=outputs,
+        holdout=HOLDOUT,
     )  # fmt: skip
     unkept = explore("nq", _params(snapshot_dir, range_minutes="17"), None)
     explore("other", _params(snapshot_dir), outputs)

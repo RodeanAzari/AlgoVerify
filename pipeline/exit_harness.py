@@ -16,7 +16,7 @@ Parts (owner, 4 Dec):
 - ``real`` (with ``--snapshot``): one confirmation on the owner's real NQ development
   data, at real costs: one random-entry seed, and the best of ``REAL_SETS`` overfit
   settings. The snapshot must end before the NQ holdout (``real_market`` refuses it
-  otherwise): gated trials read their whole snapshot.
+  otherwise).
 - ``optimiser``: the counted optimiser (``pipeline.sweep``) on the same rule, on another
   market: ``SWEEP_VALUES`` values per knob, every cell a trial. Both settings it can be
   said to find go through the gates, each recorded as the owner's pick: the single best
@@ -235,7 +235,7 @@ def _market(seed: int, out: Path, spec: Spec) -> tuple[Path, dict[str, str]]:
 def _gated(
     app: Engine, *, strategy_id: str, algorithm: Path, spec: Spec, snapshot_dir: Path,
     params: dict[str, str], seed: int, work: Path, outputs: OutputStore | None,
-    permutations: int, grid_every: int,
+    permutations: int, grid_every: int, holdout: HoldoutWindows,
 ) -> TrialResult:  # fmt: skip
     grid = configuration_grid(spec.parameters, np.random.default_rng(seed))[::grid_every]
     return run_trial(
@@ -247,6 +247,7 @@ def _gated(
         spec_hash=spec_hash(spec), market=Market.FUTURES, lookahead=True,
         neighbours=neighbour_parameters(spec.parameters, params),
         grid=[{**params, **g} for g in grid], permutations=permutations, outputs=outputs,
+        holdout=holdout,
     )  # fmt: skip
 
 
@@ -262,7 +263,7 @@ def run_random_entry(
     return _gated(app, strategy_id=f"harness-random-entry-seed-{seed}", algorithm=RANDOM_ENTRY,
                   spec=spec, snapshot_dir=snapshot_dir, params=params, seed=seed,
                   work=out / "trial", outputs=outputs, permutations=permutations,
-                  grid_every=grid_every)  # fmt: skip
+                  grid_every=grid_every, holdout=HARNESS_HOLDOUT)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -311,14 +312,15 @@ def _search_and_gate(
                     spec=with_parameter_values(spec, best),
                     snapshot_dir=snapshot_dir, params=best, seed=seed, work=out / "trial",
                     outputs=outputs, permutations=permutations,
-                    grid_every=grid_every)  # fmt: skip
+                    grid_every=grid_every, holdout=holdout)  # fmt: skip
     return OverfitOutcome(len(sharpes), best, best_sharpe, result)
 
 
 def real_market(snapshot_dir: Path, spec: Spec, holdout: HoldoutWindows) -> dict[str, str]:
     """The spec's parameters on a real snapshot, which must end before the root's
-    holdout. Gated trials read their whole snapshot (LEAN data, gate tables, permuted
-    markets), so a snapshot holding holdout sessions is refused (CLAUDE.md rule 6)."""
+    holdout. Gated trials and research both cut their data at the holdout (0036, 0043);
+    the real check also runs only on a snapshot that never held it, so its results can be
+    reproduced from data that cannot leak (CLAUDE.md rule 6)."""
     tables = read_futures_snapshot(snapshot_dir).tables
     if not isinstance(spec.universe, FuturesUniverse):
         raise ValueError("the real-data check needs a futures spec")
@@ -354,7 +356,7 @@ def run_real(
     random_entry = _gated(app, strategy_id="harness-real-random-entry", algorithm=RANDOM_ENTRY,
                           spec=random_spec, snapshot_dir=snapshot_dir, params=params, seed=0,
                           work=out / "random", outputs=outputs, permutations=permutations,
-                          grid_every=grid_every)  # fmt: skip
+                          grid_every=grid_every, holdout=holdout)  # fmt: skip
     spec = overfit_spec("NQ", REAL_COSTS)
     base = real_market(snapshot_dir, spec, holdout)
     overfit = _search_and_gate("harness-real-overfit", spec, snapshot_dir, base, 0,
@@ -402,7 +404,7 @@ def run_optimiser(
                             spec=with_parameter_values(spec, setting), snapshot_dir=snapshot_dir,
                             params=setting, seed=seed, work=out / f"trial-{i}",
                             outputs=outputs, permutations=permutations,
-                            grid_every=grid_every))  # fmt: skip
+                            grid_every=grid_every, holdout=HARNESS_HOLDOUT))  # fmt: skip
     return OptimiserOutcome(len(plan.cells), gated[0], gated[1] if len(gated) > 1 else None)
 
 

@@ -437,6 +437,7 @@ def test_cells_feed_gate_06_like_any_trial(
         work=tmp_path / uuid4().hex, clock=_clock(), thresholds=THRESHOLDS,
         mode=Mode.STANDARD, gates=gates, applies=lambda _g: True,
         backtest=_SweepBacktest(closes), market=Market.FUTURES,
+        holdout=HOLDOUT,
     )  # fmt: skip
     assert gated.record.trial_number == 6  # the chosen setting is a new trial
     cells = [c.sharpe for c in result.surface.cells]

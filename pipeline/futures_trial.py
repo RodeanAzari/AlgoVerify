@@ -43,6 +43,7 @@ from pipeline.gates.neighbours import neighbour_parameters
 from pipeline.gates.runner import Mode
 from pipeline.gates.significance import N_PERMUTATIONS
 from pipeline.gates.thresholds import load_thresholds
+from pipeline.holdout import HoldoutWindows
 from pipeline.ledger.chain import verify_chain
 from pipeline.ledger.store import load_chain, set_workspace
 from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
@@ -77,6 +78,10 @@ WORKSPACE = "local"
 STRATEGY = "nq-opening-range-synthetic"
 SEED = 0
 DATA_START, DATA_END = date(2024, 1, 2), date(2024, 6, 28)  # the March and June rolls
+# Gated trials are cut before the holdout (decision 0043); the sample's starts after its data.
+SAMPLE_HOLDOUT = HoldoutWindows(
+    version=1, note="synthetic sample only", starts={"SYN_NQ": date(2024, 7, 1)}
+)
 START, END = date(2024, 1, 3), date(2024, 6, 27)
 CASH = 1_000_000
 MARGIN = (20_000, 18_000)  # stated for the synthetic sample; real margins are the owner's
@@ -244,6 +249,7 @@ def run_sample(
         spec_hash=spec_hash(spec), market=Market.FUTURES, lookahead=True,
         neighbours=neighbour_parameters(spec.parameters, params),
         grid=[{**params, **g} for g in grid], permutations=permutations, outputs=outputs,
+        holdout=SAMPLE_HOLDOUT,
     )  # fmt: skip
     ref, fees = reference_fills(tables, spec, START, END)
     got = [(pd.Timestamp(f.time_utc), f.quantity, f.price) for f in result.output.fills]

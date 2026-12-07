@@ -349,6 +349,7 @@ def test_research_and_gated_trials_share_one_count_and_feed_gate_06(
         mode=Mode.STANDARD, gates=gates, applies=lambda _g: True,
         backtest=_Backtest(closes, lambda k: Decimal(CASH - 50 * k + (k % 4) * 120)),
         market=Market.FUTURES,
+        holdout=HOLDOUT,
     )  # fmt: skip
 
     assert gated.record.trial_number == 2

@@ -108,6 +108,7 @@ including ones found by the optimiser.
    Owner's choices (4 Dec) and the rejection rule are in 0042. Parts:
    - 11a DONE 4 Dec: owner ledger `algoverify_owner` + bucket (`make owner-db`, `make api-owner`).
    - Lazy DONE 4 Dec (0041, owner): extra runs made only when their gate is reached.
+   - Holdout DONE 7 Dec (0043): gated futures trials cut at the holdout, like research.
    - 11b-e DONE 5-7 Dec (0042), 15 of 15 gated trials rejected: 10 random seeds at 02; overfit
      best of 300 at 06; optimiser best at 05, suggestion at 02; real NQ random at 02, best of 30 at 05.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached. Threshold publishing (`threshold_change`) is needed before the first real verdict.
@@ -138,8 +139,6 @@ Open: gate 01 (second independent build) for hand-written strategies; ask the ow
 
 ## Open questions for the owner
 
-- 7 Dec: `run_trial` does not cut at the holdout, so a gated trial on the full NQ snapshot reads
-  it (rule 6). Fix before the owner's first gated trial on real data (0042, part 4).
 - Owner ledger database `algoverify_owner`: set up 4 Dec (11a). No command yet runs research
   on real NQ into it; ask the owner when they want one. It lives in Docker volume `pgdata`
   with no backup: raise backups before it holds real trials.

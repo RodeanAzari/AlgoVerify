@@ -11,10 +11,12 @@ must match the independent reference and the ledger chain must verify.
 import hashlib
 import itertools
 import math
+import zipfile
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import numpy as np
@@ -32,10 +34,11 @@ from pipeline.gates.futures import roll_rule
 from pipeline.gates.neighbours import neighbour_parameters
 from pipeline.gates.runner import Gate, Mode, Outcome
 from pipeline.gates.thresholds import load_thresholds
+from pipeline.holdout import HoldoutWindows
 from pipeline.ledger.canonical import payload_hash
 from pipeline.ledger.chain import EventKind
 from pipeline.ledger.store import load_chain, set_workspace
-from pipeline.marketdata.futures import read_futures_snapshot
+from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
 from pipeline.marketdata.permute import permute_futures
 from pipeline.marketdata.rolls import SessionsBeforeLastTrade, VolumeCrossover
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
@@ -56,6 +59,8 @@ START, END = date(2024, 2, 13), date(2024, 3, 21)
 PEEK = Path(__file__).resolve().parents[2] / "engine/algorithms/nq_opening_range_peek"
 GRID_EVERY = 10  # 5 of gate 05's 50 configurations: about 40 s of LEAN each
 PERMUTATIONS = 2  # of gate 06's 100, for the same reason
+# A holdout starting after the snapshot's data: nothing is cut (decision 0043).
+AFTER_DATA = HoldoutWindows(version=1, note="test", starts={"SYN_NQ": date(2024, 3, 25)})
 
 
 @pytest.fixture(scope="module")
@@ -135,14 +140,15 @@ def _run(dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, work: Pat
          backtest: _Backtest, params: dict[str, str],
          grid: tuple[dict[str, str], ...] = (), lookahead: bool = False,
          neighbours: tuple[dict[str, str], ...] = (), permutations: int = 0, seed: int = 0,
-         gates: Callable[[GateInputs], list[Gate]] = _read_all) -> TrialResult:  # fmt: skip
+         gates: Callable[[GateInputs], list[Gate]] = _read_all,
+         holdout: HoldoutWindows | None = None) -> TrialResult:  # fmt: skip
     return run_trial(
         dbs.app, workspace_id=ws, strategy_id="nq", algorithm=algorithm,
         snapshot_dir=snapshot_dir, parameters=params, seed=seed, pipeline_version="test",
         work=work / uuid4().hex, clock=_clock(), thresholds=load_thresholds(2),
         mode=Mode.STANDARD, gates=gates, applies=lambda _g: True,
         backtest=backtest, market=Market.FUTURES, grid=grid, lookahead=lookahead,
-        neighbours=neighbours, permutations=permutations,
+        neighbours=neighbours, permutations=permutations, holdout=holdout or AFTER_DATA,
     )  # fmt: skip
 
 
@@ -482,3 +488,95 @@ def test_a_planted_look_ahead_is_caught_by_gate_00(dbs: Databases, tmp_path: Pat
     assert isinstance(match, dict)
     assert match["result"] == "fail" and Decimal(str(match["value"])) < 1
     assert outcome.result.verdict.first_failed == "00"
+
+
+# Gated trials never read the holdout (CLAUDE.md rule 6, decision 0043): only gate 09, in
+# phase A3, will. A holdout from Monday 18 March leaves the sessions to Friday 15 March.
+CUT = HoldoutWindows(version=1, note="test", starts={"SYN_NQ": date(2024, 3, 18)})
+LAST_DEV = date(2024, 3, 15)
+
+
+def _last_bar(lean: Path) -> pd.Timestamp:
+    """The start of the latest minute bar in LEAN futures data."""
+    latest = []
+    for z in (lean / "minute/nq").glob("*_trade.zip"):
+        day = pd.Timestamp(z.name[:8], tz="UTC")
+        with zipfile.ZipFile(z) as f:
+            for name in f.namelist():
+                rows = f.read(name).decode().split()
+                if not rows:
+                    continue
+                latest.append(
+                    day + pd.Timedelta(milliseconds=max(int(r.split(",")[0]) for r in rows))
+                )
+    return max(latest)
+
+
+class _CutBacktest(_Backtest):
+    def __init__(self, sessions: list[datetime]) -> None:
+        super().__init__(sessions)
+        self.last_bars: list[pd.Timestamp] = []
+
+    def __call__(self, *, lean_data: Path, **kwargs: Any) -> RunOutput:
+        self.last_bars.append(_last_bar(lean_data))
+        return super().__call__(lean_data=lean_data, **kwargs)
+
+
+def _cut_params(snapshot_dir: Path, end: date) -> dict[str, str]:
+    tables = read_futures_snapshot(snapshot_dir).tables
+    return opening_range_parameters(tables, opening_range_spec(), start=START, end=end,
+                                    cash=1_000_000, margin=(20_000, 18_000),
+                                    lean_future="NQ")  # fmt: skip
+
+
+def test_no_run_of_a_gated_trial_and_no_gate_sees_the_holdout(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    sessions = read_futures_snapshot(snapshot_dir).tables.sessions
+    cut_close = pd.Timestamp(sessions.loc[sessions["date"].dt.date == LAST_DEV, "close"].iloc[0])
+    params = _cut_params(snapshot_dir, LAST_DEV)
+    seen: list[GateInputs] = []
+
+    def gates(inputs: GateInputs) -> list[Gate]:
+        seen.append(inputs)
+        return _read_all(inputs)
+
+    uncut = _CutBacktest(_window_closes(snapshot_dir))
+    _run(dbs, ws, snapshot_dir, algorithm, tmp_path, uncut, params)
+    assert uncut.last_bars[0] >= cut_close  # the snapshot does hold holdout bars
+
+    bt = _CutBacktest(_window_closes(snapshot_dir))
+    hood = tuple(neighbour_parameters(opening_range_spec().parameters, params))
+    result = _run(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, params, grid=(params,),
+                  lookahead=True, neighbours=hood[:1], permutations=2, gates=gates,
+                  holdout=CUT)  # fmt: skip
+    assert len(bt.last_bars) == 1 + 2 + 1 + 1 + 2  # trial, look-ahead, neighbour, grid, permuted
+    assert all(t < cut_close for t in bt.last_bars)
+    assert bt.last_bars[0] == cut_close - pd.Timedelta(minutes=1)  # development data all kept
+    tables = seen[0].tables
+    assert isinstance(tables, FuturesTables)
+    assert tables.bars["time"].max() < cut_close
+    assert tables.sessions["date"].max().date() == LAST_DEV
+    assert result.record.data_until == LAST_DEV
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        assert load_run(conn, ws, result.record.run_id).data_until == LAST_DEV
+
+
+def test_a_gated_window_reaching_the_holdout_or_no_holdout_is_refused_before_recording(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(ValueError, match="before the holdout"):
+        _run(dbs, ws, snapshot_dir, algorithm, tmp_path, _Backtest([]),
+             _cut_params(snapshot_dir, date(2024, 3, 18)), holdout=CUT)  # fmt: skip
+    with pytest.raises(ValueError, match="holdout windows"):
+        run_trial(
+            dbs.app, workspace_id=ws, strategy_id="nq", algorithm=algorithm,
+            snapshot_dir=snapshot_dir, parameters=_params(snapshot_dir), seed=0,
+            pipeline_version="test", work=tmp_path / uuid4().hex, clock=_clock(),
+            thresholds=load_thresholds(2), mode=Mode.STANDARD, gates=_read_all,
+            applies=lambda _g: True, backtest=_Backtest([]), market=Market.FUTURES,
+        )  # fmt: skip
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        assert load_chain(conn, ws) == []

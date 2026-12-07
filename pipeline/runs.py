@@ -101,6 +101,8 @@ class _TrialData:
     sessions: tuple[date, ...] = ()
     # (dest, rng) -> LEAN data of a permuted market (decision 0033); None for equity.
     write_lean_permuted: Callable[[Path, np.random.Generator], Path] | None = None
+    # The last session kept when the data was cut before the root's holdout (0043).
+    data_until: date | None = None
 
 
 def _equity_data(snapshot_dir: Path) -> _TrialData:
@@ -115,7 +117,13 @@ def _equity_data(snapshot_dir: Path) -> _TrialData:
                       lambda output: session_closes(output, sessions))  # fmt: skip
 
 
-def _futures_data(snapshot_dir: Path, parameters: dict[str, str]) -> _TrialData:
+def _futures_data(
+    snapshot_dir: Path, parameters: dict[str, str], holdout: HoldoutWindows | None = None
+) -> _TrialData:
+    """A futures trial's data. With ``holdout``, the snapshot's tables are cut first at
+    the close of the root's last session before its holdout (decision 0043): the bars
+    and sessions after it are dropped, so nothing built from this data (LEAN's data, the
+    gates' tables, look-ahead reruns, permuted markets) can read the holdout."""
     missing = [k for k in FUTURES_DATA_PARAMETERS if k not in parameters]
     if missing:
         raise ValueError(f"a futures trial needs parameters {missing}")
@@ -130,6 +138,16 @@ def _futures_data(snapshot_dir: Path, parameters: dict[str, str]) -> _TrialData:
         raise ValueError("root is not in the snapshot")
     s = tables.sessions[tables.sessions["calendar"] == roots.loc[root, "calendar"]]
     sessions = [(d.date(), c.to_pydatetime()) for d, c in zip(s["date"], s["close"], strict=True)]
+    data_until = None
+    if holdout is not None:
+        data_until = holdout.last_development_session(root, [d for d, _ in sessions])
+        close = pd.Timestamp(dict(sessions)[data_until])
+        tables = replace(
+            tables,
+            bars=tables.bars[tables.bars["time"] < close],
+            sessions=tables.sessions[tables.sessions["close"] <= close],
+        )
+        sessions = [(d, c) for d, c in sessions if d <= data_until]
 
     def write(dest: Path) -> Path:
         return write_lean_futures(tables, root, lean, dest, margin=margin)
@@ -147,7 +165,7 @@ def _futures_data(snapshot_dir: Path, parameters: dict[str, str]) -> _TrialData:
 
     return _TrialData(snapshot.snapshot_id, tables, FUTURES_CME_MOUNT, write,
                       lambda output: futures_session_closes(output, sessions), write_until,
-                      tuple(d for d, _ in sessions), write_permuted)  # fmt: skip
+                      tuple(d for d, _ in sessions), write_permuted, data_until)  # fmt: skip
 
 
 class RunRecord(BaseModel):
@@ -597,6 +615,20 @@ def _lookahead_cuts(data: _TrialData, parameters: dict[str, str]) -> list[date]:
     return [window[int(len(window) * f)] for f in LOOKAHEAD_FRACTIONS]
 
 
+def _refuse_window_past(parameters: dict[str, str], data: _TrialData) -> None:
+    if data.data_until is None or "end" not in parameters:
+        return
+    try:
+        end = date.fromisoformat(parameters["end"])
+    except ValueError as exc:
+        raise ValueError("the end parameter must be a date") from exc
+    if end > data.data_until:
+        raise ValueError(
+            f"the window ends after {data.data_until.isoformat()}, the last session before"
+            " the holdout; only gate 09 reads the holdout"
+        )
+
+
 def run_trial(
     db: Engine,
     *,
@@ -621,6 +653,7 @@ def run_trial(
     neighbours: Sequence[dict[str, str]] = (),
     permutations: int = 0,
     outputs: OutputStore | None = None,
+    holdout: HoldoutWindows | None = None,
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
@@ -648,15 +681,22 @@ def run_trial(
     way; the generator is seeded from the run's seed and ``PERMUTATION_STREAM``, and
     each permuted market's LEAN data is deleted once its run is done.
 
+    A futures trial needs ``holdout``: its data is cut before the root's holdout
+    (decision 0043; CLAUDE.md rule 6), the last session kept is recorded as
+    ``data_until``, and a window whose ``end`` is after it is refused. Gate 09 (phase A3)
+    will be the holdout's only reader.
+
     ``work`` must not exist yet. Inputs are checked first (the snapshot's hashes, the
     algorithm folder); a failure there raises before anything is recorded, since nothing
     ran. From the moment ``trial_started`` commits, the trial counts whatever happens.
     """
-    data = (
-        _equity_data(snapshot_dir)
-        if market is Market.EQUITY
-        else _futures_data(snapshot_dir, dict(parameters))
-    )
+    if market is Market.EQUITY:
+        data = _equity_data(snapshot_dir)
+    else:
+        if holdout is None:
+            raise ValueError("a futures trial needs the holdout windows: gates never read them")
+        data = _futures_data(snapshot_dir, dict(parameters), holdout)
+        _refuse_window_past(parameters, data)
     cuts = _lookahead_cuts(data, parameters) if lookahead else []
     if permutations < 0 or (permutations and data.write_lean_permuted is None):
         raise ValueError("permutation runs are built for futures trials only")
@@ -680,6 +720,7 @@ def run_trial(
             pipeline_version=pipeline_version,
             thresholds_version=thresholds.label,
             mode=mode,
+            data_until=data.data_until,
         )
         _insert_run(conn, record)
         append_event(

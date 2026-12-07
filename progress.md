@@ -111,7 +111,7 @@ including ones found by the optimiser.
    - 11c DONE 6 Dec (0042): `nq_overfit` best of 300 research trials, gated: passed 00-05,
      rejected at 06 (DSR 0.075, 301 trials). Costs scaled ($0.36/side); 11b rerun 10/10 at 02.
      /tmp (16 GB RAM disk under WSL) filled once; harness now writes to `runs/`.
-   - 11d built 6 Dec (0042): 256-cell sweep, best cell and suggestion gated; run next. Then 11e.
+   - 11d built 6 Dec (0042): 256-cell sweep, both picks gated; sweep memory bug fixed. Then 11e.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached. Threshold publishing (`threshold_change`) is needed before the first real verdict.
 
 ## Known limits

@@ -1027,9 +1027,15 @@ def run_sweep(
     """
     if not cells:
         raise ValueError("a sweep needs at least one cell")
-    checked = [_development_data(snapshot_dir, dict(c), holdout) for c in cells]
-    data, data_until, write_until = checked[0]
-    if any((d.snapshot_id, u) != (data.snapshot_id, data_until) for d, u, _ in checked):
+    # Every cell is checked, but only the first cell's tables are kept: holding one copy
+    # per cell filled memory at 256 cells (A2 exit harness, 6 Dec).
+    data, data_until, write_until = _development_data(snapshot_dir, dict(cells[0]), holdout)
+
+    def same_data(cell: dict[str, str]) -> bool:
+        d, u, _ = _development_data(snapshot_dir, dict(cell), holdout)
+        return (d.snapshot_id, u) == (data.snapshot_id, data_until)
+
+    if not all(same_data(dict(c)) for c in cells[1:]):
         raise ValueError("every cell of a sweep must run on the same data")
     code_hash = hash_code(algorithm)
     work.mkdir(parents=True, exist_ok=False)

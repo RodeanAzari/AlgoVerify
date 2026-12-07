@@ -16,6 +16,8 @@ The engine is replaced by a stand-in whose equity rises with a per-setting drift
 LEAN-marked test runs the real engine.
 """
 
+import gc
+import weakref
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -27,6 +29,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+import pipeline.runs
 from engine.runner import EngineError, RunOutput
 from pipeline.futures_trial import ALGORITHM, opening_range_spec
 from pipeline.gates.runner import Gate, Measurement, Mode
@@ -541,3 +544,32 @@ def test_sweep_in_lean(dbs: Databases, ws: str, snapshot_dir: Path, tmp_path: Pa
     assert END <= LAST_DEV
     assert _next(dbs, ws) == 3
     assert verify_chain(_chain(dbs, ws)).ok
+
+
+def test_a_sweep_keeps_one_copy_of_the_market_data_in_memory(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    # Every cell's data is checked before recording, but a copy per cell held at once
+    # filled 19 GB at 256 cells and the run was killed (A2 exit harness, 6 Dec).
+    loaded: list[weakref.ref[object]] = []
+    real = pipeline.runs._development_data
+
+    def tracked(*args: object, **kwargs: object) -> object:
+        out = real(*args, **kwargs)  # type: ignore[arg-type]
+        loaded.append(weakref.ref(out[0]))
+        return out
+
+    alive: list[int] = []
+    bt = _SweepBacktest(_closes(snapshot_dir))
+
+    def backtest(**kwargs: object) -> RunOutput:
+        gc.collect()
+        alive.append(sum(r() is not None for r in loaded))
+        return bt(**kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(pipeline.runs, "_development_data", tracked)
+    plan = _plan(dbs, ws, snapshot_dir)
+    _sweep(dbs, plan, snapshot_dir, algorithm, tmp_path, backtest)
+    assert len(loaded) == len(plan.cells) == 5  # every cell still checked
+    assert alive and max(alive) == 1

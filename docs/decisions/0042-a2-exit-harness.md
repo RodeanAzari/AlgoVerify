@@ -47,4 +47,6 @@ Verification:
 - `tests/pipeline/test_exit_harness.py`, with the sweep stubbed: the best cell is picked and gated first, then the suggestion, each under its own spec; with no suggestion only the best cell is gated; a sweep with no defined Sharpe is refused. Two planted bugs were each caught: the best cell skipped, the cell gated under the unswept spec.
 - Smoke run, 6 Dec, throwaway database, 2 values per knob (16 cells), 10 permutations, 26 minutes: the best cell was recorded as picked not suggested and gated as trial 17 (rejected at gate 02). A 2-value grid has no inner cell, so no suggestion was made; the suggestion path is checked by the unit test only until the full run.
 
+First full run (6 Dec): stopped twice by memory before any cell was recorded, so the ledger was untouched. `run_sweep` checked every cell's data before recording and kept each cell's copy of the market tables, about 75 MB each: 19 GB and climbing at 256 cells (a memory log every minute showed it). Fixed in `pipeline/runs.py`: every cell is still checked, but only the first cell's tables are kept. `test_a_sweep_keeps_one_copy_of_the_market_data_in_memory` fails on the old code (5 copies alive) and passes on the new.
+
 **Still to build.** Part 4: one confirmation on real NQ development data.

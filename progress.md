@@ -108,10 +108,8 @@ including ones found by the optimiser.
    - 11a DONE 4 Dec: owner ledger `algoverify_owner` + bucket (`make owner-db`, `make api-owner`).
    - Lazy DONE 4 Dec (0041, owner): extra runs made only when their gate is reached.
    - 11b DONE 5 Dec (0042): `make exit-harness`, random entry: 10 of 10 seeds rejected at 02.
-   - 11c DONE 6 Dec (0042): `nq_overfit` best of 300 research trials, gated: passed 00-05,
-     rejected at 06 (DSR 0.075, 301 trials). Costs scaled ($0.36/side); 11b rerun 10/10 at 02.
-     /tmp (16 GB RAM disk under WSL) filled once; harness now writes to `runs/`.
-   - 11d DONE 7 Dec (0042): best of 256 cells rejected at 05 (PBO 0.70), suggestion at 02. Next 11e.
+   - 11c DONE 6 Dec (0042): best of 300 overfit settings passed 00-05, rejected at 06 (DSR 0.075).
+   - 11d DONE 7 Dec (0042): best of 256 rejected at 05, suggestion at 02. 11e built, run next.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached. Threshold publishing (`threshold_change`) is needed before the first real verdict.
 
 ## Known limits
@@ -140,6 +138,8 @@ Open: gate 01 (second independent build) for hand-written strategies; ask the ow
 
 ## Open questions for the owner
 
+- 7 Dec: `run_trial` does not cut at the holdout, so a gated trial on the full NQ snapshot reads
+  it (rule 6). Fix before the owner's first gated trial on real data (0042, part 4).
 - Owner ledger database `algoverify_owner`: set up 4 Dec (11a). No command yet runs research
   on real NQ into it; ask the owner when they want one. It lives in Docker volume `pgdata`
   with no backup: raise backups before it holds real trials.

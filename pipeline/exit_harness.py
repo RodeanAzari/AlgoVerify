@@ -13,6 +13,10 @@ Parts (owner, 4 Dec):
 - ``overfit``: a rule with four knobs (``engine/algorithms/nq_overfit``) run as research
   on ``OVERFIT_SETS`` random settings, each a counted trial; the best in-sample Sharpe
   then goes through the gates as the next trial of the same strategy.
+- ``real`` (with ``--snapshot``): one confirmation on the owner's real NQ development
+  data, at real costs: one random-entry seed, and the best of ``REAL_SETS`` overfit
+  settings. The snapshot must end before the NQ holdout (``real_market`` refuses it
+  otherwise): gated trials read their whole snapshot.
 - ``optimiser``: the counted optimiser (``pipeline.sweep``) on the same rule, on another
   market: ``SWEEP_VALUES`` values per knob, every cell a trial. Both settings it can be
   said to find go through the gates, each recorded as the owner's pick: the single best
@@ -51,7 +55,7 @@ from pipeline.gates.neighbours import neighbour_parameters
 from pipeline.gates.runner import Mode, Outcome, Verdict
 from pipeline.gates.significance import N_PERMUTATIONS
 from pipeline.gates.thresholds import load_thresholds
-from pipeline.holdout import HoldoutWindows
+from pipeline.holdout import HoldoutWindows, load_holdout_windows
 from pipeline.marketdata.futures import read_futures_snapshot
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
 from pipeline.outputs import OutputStore
@@ -63,7 +67,13 @@ from pipeline.runs import (
     run_trial,
     trial_sharpe,
 )
-from pipeline.spec.schema import Section, Spec, spec_hash, with_parameter_values
+from pipeline.spec.schema import (
+    FuturesUniverse,
+    Section,
+    Spec,
+    spec_hash,
+    with_parameter_values,
+)
 from pipeline.sweep import choose_setting, plan_sweep, run_planned_sweep
 
 HARNESS_DATABASE = "algoverify_harness"
@@ -83,6 +93,9 @@ START, END = date(2016, 12, 15), date(2023, 1, 20)
 # At real costs every setting on the quiet synthetic market loses, and the overfit part
 # would be rejected by costs alone, never testing gates 05 and 06.
 FIXTURE_COSTS = {"slippage_ticks": 0, "commission_per_contract": "0.36"}
+# The real-data check pays the A1 strategy's real costs (decision 0026).
+REAL_COSTS = {"slippage_ticks": 1, "commission_per_contract": "2.25"}
+REAL_SETS = 30
 # Research sees development data only. The harness's synthetic holdout starts after the
 # window, so research and the gated trial judge the same sessions.
 HARNESS_HOLDOUT = HoldoutWindows(
@@ -91,13 +104,15 @@ HARNESS_HOLDOUT = HoldoutWindows(
 
 
 def _fixture_spec(name: str, rules: dict[str, dict[str, object]],
-                  parameters: dict[str, dict[str, object]], root: str) -> Spec:  # fmt: skip
-    """A harness fixture as a spec: the A1 strategy's roll, one contract, and costs
-    scaled to the synthetic market (``FIXTURE_COSTS``)."""
+                  parameters: dict[str, dict[str, object]], root: str,
+                  costs: dict[str, object]) -> Spec:  # fmt: skip
+    """A harness fixture as a spec: the A1 strategy's roll, one contract, and the given
+    costs (``FIXTURE_COSTS`` on the synthetic market, ``REAL_COSTS`` on real NQ)."""
+    data = "synthetic data" if costs == FIXTURE_COSTS else "real data"
     return Spec.model_validate(
         {
             "schema_version": 1,
-            "name": f"{name} (exit-harness fixture, synthetic data)",
+            "name": f"{name} (exit-harness fixture, {data})",
             "source": "code",
             "universe": {
                 "root": root,
@@ -106,7 +121,7 @@ def _fixture_spec(name: str, rules: dict[str, dict[str, object]],
             **rules,
             "weighting": {"scheme": "fixed_contracts"},
             "index_changes": "not_applicable",
-            "costs": FIXTURE_COSTS,
+            "costs": costs,
             "parameters": parameters,
             "rationale": "No edge by construction: the gates must reject it.",
             "expected_behaviour": {
@@ -122,7 +137,7 @@ def _fixture_spec(name: str, rules: dict[str, dict[str, object]],
     )
 
 
-def random_entry_spec(root: str = "SYN_NQ") -> Spec:
+def random_entry_spec(root: str = "SYN_NQ", costs: dict[str, object] = FIXTURE_COSTS) -> Spec:
     """The random-entry fixture."""
     return _fixture_spec(
         "NQ random entries",
@@ -133,10 +148,11 @@ def random_entry_spec(root: str = "SYN_NQ") -> Spec:
         },
         {"hold_minutes": {"value": 60, "range": [10, 120]}},
         root,
+        costs,
     )
 
 
-def overfit_spec(root: str = "SYN_NQ") -> Spec:
+def overfit_spec(root: str = "SYN_NQ", costs: dict[str, object] = FIXTURE_COSTS) -> Spec:
     """The many-knob fixture the overfit part searches."""
     return _fixture_spec(
         "NQ momentum with four knobs",
@@ -160,6 +176,7 @@ def overfit_spec(root: str = "SYN_NQ") -> Spec:
             "hold_minutes": {"value": 60, "range": [10, 120]},
         },
         root,
+        costs,
     )
 
 
@@ -265,7 +282,16 @@ def run_overfit(
     next trial of the same strategy, in standard mode."""
     spec = overfit_spec()
     snapshot_dir, base = _market(seed, out, spec)
-    strategy_id = f"harness-overfit-seed-{seed}"
+    return _search_and_gate(f"harness-overfit-seed-{seed}", spec, snapshot_dir, base, seed,
+                            out, app, outputs, n_sets, HARNESS_HOLDOUT, permutations,
+                            grid_every)  # fmt: skip
+
+
+def _search_and_gate(
+    strategy_id: str, spec: Spec, snapshot_dir: Path, base: dict[str, str], seed: int,
+    out: Path, app: Engine, outputs: OutputStore | None, n_sets: int,
+    holdout: HoldoutWindows, permutations: int, grid_every: int,
+) -> OverfitOutcome:  # fmt: skip
     thresholds = load_thresholds(THRESHOLDS_VERSION)
     sharpes: list[tuple[dict[str, str], float | None]] = []
     for i, setting in enumerate(random_settings(spec, np.random.default_rng(seed), n_sets)):
@@ -274,7 +300,7 @@ def run_overfit(
             app, workspace_id=WORKSPACE, strategy_id=strategy_id, algorithm=OVERFIT,
             snapshot_dir=snapshot_dir, parameters=params, seed=seed,
             pipeline_version=git_pipeline_version(REPO), work=work,
-            clock=lambda: datetime.now(UTC), thresholds=thresholds, holdout=HARNESS_HOLDOUT,
+            clock=lambda: datetime.now(UTC), thresholds=thresholds, holdout=holdout,
             spec_hash=spec_hash(with_parameter_values(spec, setting)), outputs=outputs,
         )  # fmt: skip
         sharpes.append((params, trial_sharpe(run.output)[0]))
@@ -287,6 +313,54 @@ def run_overfit(
                     outputs=outputs, permutations=permutations,
                     grid_every=grid_every)  # fmt: skip
     return OverfitOutcome(len(sharpes), best, best_sharpe, result)
+
+
+def real_market(snapshot_dir: Path, spec: Spec, holdout: HoldoutWindows) -> dict[str, str]:
+    """The spec's parameters on a real snapshot, which must end before the root's
+    holdout. Gated trials read their whole snapshot (LEAN data, gate tables, permuted
+    markets), so a snapshot holding holdout sessions is refused (CLAUDE.md rule 6)."""
+    tables = read_futures_snapshot(snapshot_dir).tables
+    if not isinstance(spec.universe, FuturesUniverse):
+        raise ValueError("the real-data check needs a futures spec")
+    root = spec.universe.root
+    if root not in holdout.starts:
+        raise ValueError(f"no holdout window is set for root {root}")
+    last = max(d.date() for d in tables.sessions["date"])
+    if last >= holdout.starts[root]:
+        raise ValueError(
+            f"the snapshot runs to {last.isoformat()}, into the holdout from"
+            f" {holdout.starts[root].isoformat()}: build one that ends before it"
+        )
+    return opening_range_parameters(tables, spec, start=START, end=END, cash=CASH,
+                                    margin=MARGIN, lean_future="NQ")  # fmt: skip
+
+
+@dataclass(frozen=True)
+class RealOutcome:
+    random_entry: TrialResult
+    overfit: OverfitOutcome
+
+
+def run_real(
+    snapshot_dir: Path, out: Path, app: Engine, outputs: OutputStore | None = None,
+    n_sets: int = REAL_SETS, permutations: int = N_PERMUTATIONS, grid_every: int = 1,
+    holdout: HoldoutWindows | None = None,
+) -> RealOutcome:  # fmt: skip
+    """The real-data confirmation: one random-entry trial and the best of ``n_sets``
+    overfit settings, gated, on a real NQ snapshot that ends before the holdout."""
+    holdout = holdout or load_holdout_windows()
+    random_spec = random_entry_spec("NQ", REAL_COSTS)
+    params = {**real_market(snapshot_dir, random_spec, holdout), "entry_seed": "0"}
+    random_entry = _gated(app, strategy_id="harness-real-random-entry", algorithm=RANDOM_ENTRY,
+                          spec=random_spec, snapshot_dir=snapshot_dir, params=params, seed=0,
+                          work=out / "random", outputs=outputs, permutations=permutations,
+                          grid_every=grid_every)  # fmt: skip
+    spec = overfit_spec("NQ", REAL_COSTS)
+    base = real_market(snapshot_dir, spec, holdout)
+    overfit = _search_and_gate("harness-real-overfit", spec, snapshot_dir, base, 0,
+                               out / "overfit", app, outputs, n_sets, holdout, permutations,
+                               grid_every)  # fmt: skip
+    return RealOutcome(random_entry, overfit)
 
 
 @dataclass(frozen=True)
@@ -345,8 +419,11 @@ def _summary(label: str, result: TrialResult) -> Rejection:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("out", nargs="?", type=Path, help="new folder for data and run output")
-    parser.add_argument("--part", choices=("all", "random", "overfit", "optimiser"),
+    parser.add_argument("--part", choices=("all", "random", "overfit", "optimiser", "real"),
                         default="all")  # fmt: skip
+    parser.add_argument(
+        "--snapshot", type=Path, help="real NQ snapshot ending before the holdout (part real only)"
+    )
     parser.add_argument("--seeds", type=int, default=SEEDS)
     parser.add_argument("--sets", type=int, default=OVERFIT_SETS)
     args = parser.parse_args(argv)
@@ -355,7 +432,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     out: Path = args.out or Path(tempfile.mkdtemp(prefix="exit-harness-", dir=REPO / "runs"))
     _, app = local_engines(HARNESS_DATABASE)
     outputs = local_outputs(HARNESS_OUTPUTS_BUCKET)
-    print(f"Synthetic data, not market data. Hypothetical results. Output in {out}")
+    if (args.part == "real") != (args.snapshot is not None):
+        parser.error("--snapshot is given with --part real, and only with it")
+    data = "Real NQ development data" if args.part == "real" else "Synthetic data, not market data"
+    print(f"{data}. Hypothetical results. Output in {out}")
     results: list[Rejection] = []
     if args.part in ("all", "random"):
         for seed in range(args.seeds):
@@ -374,6 +454,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("optimiser: no cell suggested")
         else:
             results.append(_summary("optimiser, suggested cell", sw.suggested))
+    if args.part == "real":
+        real = run_real(args.snapshot, out / "real", app, outputs)
+        results.append(_summary("real NQ, random entry", real.random_entry))
+        print(
+            f"real NQ overfit: best of {real.overfit.searched} research trials, in-sample "
+            f"Sharpe {real.overfit.best_sharpe:.4f} per session at {_knobs(real.overfit.best)}"
+        )
+        results.append(_summary("real NQ, overfit best in-sample", real.overfit.result))
     rejected = sum(r.ok for r in results)
     print(f"rejected {rejected} of {len(results)}")
     return 0 if rejected == len(results) else 1

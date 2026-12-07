@@ -6,6 +6,7 @@ whether the gates catch a strategy with no edge; counting either would let the h
 pass while the pipeline is broken.
 """
 
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,7 +24,10 @@ from pipeline.exit_harness import (
     random_settings,
 )
 from pipeline.gates.runner import GateResult, Mode, Outcome, Verdict
-from pipeline.spec.schema import GateId
+from pipeline.holdout import HoldoutWindows
+from pipeline.marketdata.futures import read_futures_snapshot
+from pipeline.marketdata.synthetic_futures import build_futures_snapshot
+from pipeline.spec.schema import GateId, spec_hash
 
 
 def _verdict(*results: tuple[GateId, Outcome]) -> Verdict:
@@ -171,3 +175,67 @@ def test_optimiser_part_refuses_a_sweep_with_no_defined_sharpe(
     )
     with pytest.raises(ValueError, match="defined Sharpe"):
         harness.run_optimiser(1, tmp_path, app=None)  # type: ignore[arg-type]
+
+
+@pytest.fixture(scope="module")
+def synthetic_snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("harness-market") / "snap"
+    build_futures_snapshot(out, seed=0, start=harness.DATA_START, end=harness.DATA_END)
+    return out
+
+
+def _holdout(start: date, root: str = "SYN_NQ") -> HoldoutWindows:
+    return HoldoutWindows(version=1, note="test", starts={root: start})
+
+
+def test_the_real_check_refuses_a_snapshot_reaching_the_holdout(synthetic_snapshot: Path) -> None:
+    # Gated trials read their whole snapshot: LEAN data, gate tables and permuted markets.
+    # Only a snapshot that ends before the holdout keeps it unseen (CLAUDE.md rule 6).
+    spec = random_entry_spec("SYN_NQ", harness.REAL_COSTS)
+    last = max(d.date() for d in read_futures_snapshot(synthetic_snapshot).tables.sessions["date"])
+    with pytest.raises(ValueError, match="into the holdout"):
+        harness.real_market(synthetic_snapshot, spec, _holdout(last))  # last session is holdout
+    with pytest.raises(ValueError, match="no holdout window"):
+        harness.real_market(synthetic_snapshot, spec, _holdout(last, root="NQ"))
+    params = harness.real_market(synthetic_snapshot, spec, _holdout(last + timedelta(days=1)))
+    assert (params["start"], params["end"]) == (harness.START.isoformat(), harness.END.isoformat())
+    assert params["slippage_ticks"] == "1" and params["commission"] == "2.25"
+
+
+def test_real_specs_pay_real_costs_and_are_new_strategies() -> None:
+    for make in (random_entry_spec, overfit_spec):
+        real, synthetic = make("NQ", harness.REAL_COSTS), make()
+        assert real.costs.model_dump() == {
+            "slippage_ticks": 1,
+            "commission_per_contract": Decimal("2.25"),
+        }
+        assert "real data" in real.name and "synthetic data" in synthetic.name
+        assert real.parameters == synthetic.parameters
+        assert spec_hash(real) != spec_hash(make("NQ"))
+
+
+def test_the_real_check_gates_random_entry_then_the_best_overfit_setting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    holdout = _holdout(date(2023, 12, 1), root="NQ")
+    seen: list[tuple[str, str]] = []
+
+    def market(_: Path, spec: Any, h: HoldoutWindows) -> dict[str, str]:
+        assert h is holdout and spec.costs.slippage_ticks == 1
+        return {"root": "NQ"}
+
+    def gate(*_: Any, strategy_id: str, params: dict[str, str], **__: Any) -> str:
+        seen.append((strategy_id, params.get("entry_seed", "-")))
+        return strategy_id
+
+    def search(strategy_id: str, spec: Any, *args: Any) -> Any:
+        seen.append((strategy_id, str(args[-3] is holdout)))  # research uses the real holdout
+        return "searched"
+
+    monkeypatch.setattr(harness, "real_market", market)
+    monkeypatch.setattr(harness, "_gated", gate)
+    monkeypatch.setattr(harness, "_search_and_gate", search)
+    out = harness.run_real(tmp_path / "snap", tmp_path, app=None, holdout=holdout)  # type: ignore[arg-type]
+    assert seen == [("harness-real-random-entry", "0"), ("harness-real-overfit", "True")]
+    results: list[object] = [out.random_entry, out.overfit]
+    assert results == ["harness-real-random-entry", "searched"]

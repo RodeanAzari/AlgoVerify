@@ -1,6 +1,6 @@
 # 0042 — The A2 exit harness
 
-Date: 2026-12-05. Status: in progress (parts 1 to 3 run; part 4 to build). Owner, 4 Dec: synthetic data for every seed, then one check on real NQ development data; 10 random-entry seeds; the overfit strategy is the best of 300 random parameter sets; harness trials in their own database. Code: `pipeline/exit_harness.py`, `engine/algorithms/nq_random_entry`, `make exit-harness`.
+Date: 2026-12-05. Status: in progress (parts 1 to 3 run; part 4 built). Owner, 4 Dec: synthetic data for every seed, then one check on real NQ development data; 10 random-entry seeds; the overfit strategy is the best of 300 random parameter sets; harness trials in their own database. Code: `pipeline/exit_harness.py`, `engine/algorithms/nq_random_entry`, `make exit-harness`.
 
 **What it proves.** The A2 exit test (docs/12): random-entry and deliberately overfit strategies are rejected every time, including ones found by the optimiser.
 
@@ -55,4 +55,8 @@ First full run (6 Dec): stopped twice by memory before any cell was recorded, so
 
 With part 2, the three gate-reaching rejections fell at gates 02, 05 and 06, so each of the gates the A2 test leans on was seen to reject something on its own.
 
-**Still to build.** Part 4: one confirmation on real NQ development data.
+**Part 4: real NQ (built 7 Dec).** `--part real --snapshot <dir>`: on the owner's NQ data at the A1 strategy's real costs (1 tick and $2.25 a side), the random-entry fixture on one seed (`harness-real-random-entry`), then the best of 30 overfit settings searched as research and gated (`harness-real-overfit`). Same window as the synthetic parts, 15 December 2016 to 20 January 2023. Research uses the owner's holdout windows (version 1, NQ from 1 December 2023).
+
+Gated trials read their whole snapshot: LEAN's data, the gates' tables and gate 06's permuted markets. Only research cuts at the holdout. So the real check runs on a snapshot built to end before the holdout (`make snapshot-nq NQ_DATA_END=2023-12-01`; the end is exclusive, so the last session is 30 November 2023), and `real_market` refuses any snapshot whose last session is on or after the root's holdout start. This leaves a gap in the pipeline itself, recorded in progress.md for the owner: `run_trial` does not cut at the holdout, so a gated trial on the full NQ snapshot would read holdout data.
+
+Verification (`tests/pipeline/test_exit_harness.py`): a snapshot whose last session is the holdout's first is refused, so is a root with no window, and one ending the day before is accepted, with real costs in the run parameters; the real specs pay real costs, keep the fixture parameters and hash differently from the synthetic ones (whose hashes are unchanged); the random-entry trial and then the overfit search are run, the search with the owner's holdout. Three planted bugs were each caught: the holdout comparison off by one, the check removed, the random entry run at synthetic costs.

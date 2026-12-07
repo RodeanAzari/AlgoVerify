@@ -60,7 +60,8 @@ including ones found by the optimiser.
 - Raw Databento NQ: `~/algoverify-data/databento/GLBX.MDP3/NQ.FUT/` with `SHA256SUMS`,
   `REQUEST.txt`, `condition.json`. Bought 1 Dec, June 2010 to Nov 2026, ~$27 (+ up to $1.55 from
   re-fetching 2010 three times; check the Databento billing page).
-- Snapshot: `~/algoverify-data/snapshots/nq-databento-20261130` (6.83M bars, 78 contracts).
+- Snapshots: `~/algoverify-data/snapshots/nq-databento-20261130` (6.83M bars, 78 contracts);
+  `nq-databento-20231201` (development only, to 30 Nov 2023; the exit harness's real check).
 - Databento key: `~/.config/algoverify/databento.env` (mode 600). Claude's shell does not load
   `~/.bashrc`; source that file explicitly. Databento returns HTTP 206 for complete downloads.
   Every purchase is quoted to the owner first (free `metadata.get_cost`).
@@ -107,9 +108,8 @@ including ones found by the optimiser.
    Owner's choices (4 Dec) and the rejection rule are in 0042. Parts:
    - 11a DONE 4 Dec: owner ledger `algoverify_owner` + bucket (`make owner-db`, `make api-owner`).
    - Lazy DONE 4 Dec (0041, owner): extra runs made only when their gate is reached.
-   - 11b DONE 5 Dec (0042): `make exit-harness`, random entry: 10 of 10 seeds rejected at 02.
-   - 11c DONE 6 Dec (0042): best of 300 overfit settings passed 00-05, rejected at 06 (DSR 0.075).
-   - 11d DONE 7 Dec (0042): best of 256 rejected at 05, suggestion at 02. 11e built, run next.
+   - 11b-e DONE 5-7 Dec (0042), 15 of 15 gated trials rejected: 10 random seeds at 02; overfit
+     best of 300 at 06; optimiser best at 05, suggestion at 02; real NQ random at 02, best of 30 at 05.
 Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached. Threshold publishing (`threshold_change`) is needed before the first real verdict.
 
 ## Known limits

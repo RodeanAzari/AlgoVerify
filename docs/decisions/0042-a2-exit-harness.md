@@ -1,6 +1,6 @@
 # 0042 — The A2 exit harness
 
-Date: 2026-12-05. Status: in progress (parts 1 to 3 run; part 4 built). Owner, 4 Dec: synthetic data for every seed, then one check on real NQ development data; 10 random-entry seeds; the overfit strategy is the best of 300 random parameter sets; harness trials in their own database. Code: `pipeline/exit_harness.py`, `engine/algorithms/nq_random_entry`, `make exit-harness`.
+Date: 2026-12-05. Status: all four parts built and run; every gated trial rejected on edge (7 Dec). Whether this meets A2's exit test is the owner's call. Owner, 4 Dec: synthetic data for every seed, then one check on real NQ development data; 10 random-entry seeds; the overfit strategy is the best of 300 random parameter sets; harness trials in their own database. Code: `pipeline/exit_harness.py`, `engine/algorithms/nq_random_entry`, `make exit-harness`.
 
 **What it proves.** The A2 exit test (docs/12): random-entry and deliberately overfit strategies are rejected every time, including ones found by the optimiser.
 
@@ -60,3 +60,9 @@ With part 2, the three gate-reaching rejections fell at gates 02, 05 and 06, so 
 Gated trials read their whole snapshot: LEAN's data, the gates' tables and gate 06's permuted markets. Only research cuts at the holdout. So the real check runs on a snapshot built to end before the holdout (`make snapshot-nq NQ_DATA_END=2023-12-01`; the end is exclusive, so the last session is 30 November 2023), and `real_market` refuses any snapshot whose last session is on or after the root's holdout start. This leaves a gap in the pipeline itself, recorded in progress.md for the owner: `run_trial` does not cut at the holdout, so a gated trial on the full NQ snapshot would read holdout data.
 
 Verification (`tests/pipeline/test_exit_harness.py`): a snapshot whose last session is the holdout's first is refused, so is a root with no window, and one ending the day before is accepted, with real costs in the run parameters; the real specs pay real costs, keep the fixture parameters and hash differently from the synthetic ones (whose hashes are unchanged); the random-entry trial and then the overfit search are run, the search with the owner's holdout. Three planted bugs were each caught: the holdout comparison off by one, the check removed, the random entry run at synthetic costs.
+
+**Part 4 result (7 Dec, at e1f9fc6, 57 minutes).** Snapshot `790a7df9…`, built 7 Dec from the purchased files with `--data-end 2023-12-01`: sessions 7 June 2010 to 30 November 2023, last bar ending 16:59 New York time on 30 November. Every research run recorded `data_until` 30 November 2023.
+- Random entry (`harness-real-random-entry`, trial 1): **rejected at gate 02**, p 0.34; gate 00 passed with 1,525 trades.
+- Overfit: 30 research trials, 23 with a defined Sharpe. The best (entry_minute 256, lookback 64, threshold 11 tenths, hold 80; Sharpe 0.0581 per session) gated as trial 31: **rejected at gate 05**, PBO 0.84 against 0.3. It passed 00 (1,501 trades), 02 (p 0.0022), 03 at double costs and 04 (0.875 of neighbours profitable). On real NQ, as on the synthetic market, a searched-for setting looked strong on every single-trial test, and the grid around it showed the luck.
+
+**Summary of the exit test, 7 Dec.** 15 gated trials, all rejected with gate 00 passed, none by error: 10 synthetic random-entry seeds at gate 02; the synthetic overfit best of 300 at 06; the optimiser's best cell at 05 and its suggestion at 02; on real NQ, random entry at 02 and the overfit best of 30 at 05.

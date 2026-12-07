@@ -3,17 +3,17 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-05 (session 7).
+Last updated: 2026-12-07 (session 8).
 
 ## Where we are
 
-**Track A, phase A2: pipeline, research mode, viewer** (`docs/12-owner-first.md`). A0 and A1 exit
-tests met on 1 Dec; the owner confirmed the move to A2. Track B (customer product,
+**Track A, phase A3: holdout and portfolio** (`docs/12-owner-first.md`). A0 and A1 exit tests
+met on 1 Dec, A2 on 7 Dec (0042); the owner confirmed the move to A3. Track B (customer product,
 `docs/08-roadmap.md`) is paused: workspace isolation/RLS already built stays, not extended.
 Decisions 0001-0019 stand (0020). Owner's first market is NQ; history bought from Databento (0023).
 
-A2 exit test: random-entry and deliberately overfit strategies are rejected every time,
-including ones found by the optimiser.
+A3 exit test: a second read of the holdout is refused; two strategies show combined drawdown
+and correlation. A3 plan: not yet proposed to the owner.
 
 ## Built, by area (decision records in docs/decisions/)
 
@@ -66,7 +66,7 @@ including ones found by the optimiser.
   `~/.bashrc`; source that file explicitly. Databento returns HTTP 206 for complete downloads.
   Every purchase is quoted to the owner first (free `metadata.get_cost`).
 
-## A2 plan (proposed 1 Dec; build in this order)
+## A2 plan (proposed 1 Dec; done 7 Dec)
 
 1. DONE 1 Dec (0028): gate builder for futures trials, gate 02 on futures; wired into
    `make sample-nq-trial`.

@@ -27,7 +27,7 @@ This file holds only what is true in every session. The detail lives in `docs/`.
 
 ## Current phase
 
-**Track A, phase A2, Pipeline, research mode, viewer.** A1's exit test was met on 1 December 2026, on synthetic and real NQ data (`docs/decisions/0026-a1-textbook-futures-strategy.md`, `0027-databento-nq-adapter.md`); the owner confirmed the move to A2. Change this line when a phase's exit test is met. Track A phases are in `docs/12-owner-first.md`; Track B phases are in `docs/08-roadmap.md` and are not started. Build only the current phase. Do not start a later phase's work because it looks easy. Do not buy or assume a commercial data licence, hosting or legal review during Track A.
+**Track A, phase A3, Holdout and portfolio.** A2's exit test was met on 7 December 2026: all 15 gated trials of the exit harness, random-entry and overfit strategies including ones found by the optimiser, on synthetic and real NQ data, were rejected (`docs/decisions/0042-a2-exit-harness.md`); the owner confirmed the move to A3. Change this line when a phase's exit test is met. Track A phases are in `docs/12-owner-first.md`; Track B phases are in `docs/08-roadmap.md` and are not started. Build only the current phase. Do not start a later phase's work because it looks easy. Do not buy or assume a commercial data licence, hosting or legal review during Track A.
 
 ## Rules that are never broken
 

@@ -8,11 +8,13 @@ same as one that does not exist (CLAUDE.md rule 10). Responses are never cached,
 the ledger grows while the viewer is open.
 """
 
+import re
 from collections.abc import Awaitable, Callable
+from decimal import Decimal
 from typing import Annotated
 
 import boto3
-from fastapi import FastAPI, HTTPException, Path, Request, Response
+from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.telemetry import TelemetryConfig
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
@@ -20,6 +22,8 @@ from sqlalchemy.pool import NullPool
 from api.reads import (
     ChainView,
     NotFoundError,
+    PortfolioError,
+    PortfolioView,
     Reader,
     RunDetail,
     StrategyLedger,
@@ -35,7 +39,10 @@ HOST = "127.0.0.1"
 PORT = 8000
 
 # Ids are workspace-scoped text; a narrow alphabet keeps odd input out of queries and logs.
-Id = Annotated[str, Path(pattern=r"^[A-Za-z0-9_.-]{1,128}$")]
+ID_TEXT = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+Id = Annotated[str, Path(pattern=f"^{ID_TEXT.pattern}$")]
+WEIGHT_TEXT = re.compile(r"(0|[1-9][0-9]{0,5})(\.[0-9]{1,6})?")
+MAX_MEMBERS = 20
 
 
 def reader_from(settings: Settings) -> Reader:
@@ -95,6 +102,25 @@ def create_app(reader: Reader) -> FastAPI:
     @app.get("/api/sweeps/{sweep_id}")
     def sweep(sweep_id: Id) -> SweepView:
         return found(lambda: reader.sweep(sweep_id))
+
+    @app.get("/api/portfolio")
+    def portfolio_view(
+        member: Annotated[list[str], Query(max_length=MAX_MEMBERS)] = [],  # noqa: B006
+        weight: Annotated[list[str], Query(max_length=MAX_MEMBERS)] = [],  # noqa: B006
+    ) -> PortfolioView:
+        """Members are run ids, repeated; weights, if given, one per member in order.
+        With no members: each strategy's latest completed run, at equal weights."""
+        if any(not ID_TEXT.fullmatch(m) for m in member) or any(
+            not WEIGHT_TEXT.fullmatch(w) for w in weight
+        ):
+            raise HTTPException(status_code=422, detail="bad member or weight")
+        if weight and len(weight) != len(member):
+            raise HTTPException(status_code=422, detail="one weight per member, or none")
+        chosen = [(m, Decimal(weight[i]) if weight else Decimal(1)) for i, m in enumerate(member)]
+        try:
+            return found(lambda: reader.portfolio(chosen or None))
+        except PortfolioError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
 
     @app.get("/api/chain")
     def chain() -> ChainView:

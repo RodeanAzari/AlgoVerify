@@ -1,6 +1,45 @@
 {
   "components": {
     "schemas": {
+      "AdditionView": {
+        "properties": {
+          "highest_correlation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Correlated"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "with_it": {
+            "$ref": "#/components/schemas/CombinedView"
+          },
+          "without": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CombinedView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "strategy_id",
+          "without",
+          "with_it",
+          "highest_correlation"
+        ],
+        "title": "AdditionView",
+        "type": "object"
+      },
       "Bar": {
         "description": "Gate 06's bar for trial ``n_trials``: the annualised Sharpe it must reach.",
         "properties": {
@@ -143,6 +182,54 @@
           "after"
         ],
         "title": "Change",
+        "type": "object"
+      },
+      "CombinedView": {
+        "properties": {
+          "max_drawdown": {
+            "title": "Max Drawdown",
+            "type": "number"
+          },
+          "peak_margin": {
+            "title": "Peak Margin",
+            "type": "number"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          }
+        },
+        "required": [
+          "sharpe",
+          "max_drawdown",
+          "peak_margin"
+        ],
+        "title": "CombinedView",
+        "type": "object"
+      },
+      "Correlated": {
+        "properties": {
+          "correlation": {
+            "title": "Correlation",
+            "type": "number"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "correlation"
+        ],
+        "title": "Correlated",
         "type": "object"
       },
       "Ending": {
@@ -331,6 +418,207 @@
           "gates"
         ],
         "title": "LatestGated",
+        "type": "object"
+      },
+      "PortfolioMember": {
+        "properties": {
+          "max_drawdown": {
+            "title": "Max Drawdown",
+            "type": "number"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "peak_margin": {
+            "title": "Peak Margin",
+            "type": "number"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "share_of_risk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Of Risk"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "synthetic": {
+            "title": "Synthetic",
+            "type": "boolean"
+          },
+          "trial_number": {
+            "title": "Trial Number",
+            "type": "integer"
+          },
+          "trials": {
+            "title": "Trials",
+            "type": "integer"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "run_id",
+          "trial_number",
+          "mode",
+          "weight",
+          "sharpe",
+          "max_drawdown",
+          "share_of_risk",
+          "peak_margin",
+          "trials",
+          "status",
+          "synthetic"
+        ],
+        "title": "PortfolioMember",
+        "type": "object"
+      },
+      "PortfolioView": {
+        "description": "How the members behave together on their overlapping sessions (decision 0048).\nReported, with no pass mark.",
+        "properties": {
+          "additions": {
+            "items": {
+              "$ref": "#/components/schemas/AdditionView"
+            },
+            "title": "Additions",
+            "type": "array"
+          },
+          "average_correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Correlation"
+          },
+          "combined": {
+            "$ref": "#/components/schemas/CombinedView"
+          },
+          "correlation": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Correlation",
+            "type": "array"
+          },
+          "dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "drawdown_range": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Drawdown Range",
+            "type": "array"
+          },
+          "equity": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "member_equity": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Member Equity",
+            "type": "array"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioMember"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "paths": {
+            "title": "Paths",
+            "type": "integer"
+          },
+          "synthetic": {
+            "title": "Synthetic",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "members",
+          "dates",
+          "equity",
+          "member_equity",
+          "combined",
+          "drawdown_range",
+          "paths",
+          "correlation",
+          "average_correlation",
+          "additions",
+          "synthetic"
+        ],
+        "title": "PortfolioView",
         "type": "object"
       },
       "RunDetail": {
@@ -1224,6 +1512,65 @@
           }
         },
         "summary": "Chain"
+      }
+    },
+    "/api/portfolio": {
+      "get": {
+        "description": "Members are run ids, repeated; weights, if given, one per member in order.\nWith no members: each strategy's latest completed run, at equal weights.",
+        "operationId": "portfolio_view_api_portfolio_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "member",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20,
+              "title": "Member",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "weight",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20,
+              "title": "Weight",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portfolio View"
       }
     },
     "/api/runs/{run_id}": {

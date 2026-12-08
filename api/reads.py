@@ -24,13 +24,18 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Connection, Engine, text
 
 from engine.runner import Fill, RunOutput
+from pipeline.gates.risk import RISK_CONFIG_VERSION, load_risk_config
 from pipeline.gates.thresholds import Thresholds
 from pipeline.ledger.chain import EventKind, LedgerRecord, verify_chain
 from pipeline.ledger.store import load_chain, next_trial_number, set_workspace
 from pipeline.outputs import OutputStore, OutputStoreError
+from pipeline.portfolio import Combined, Member, portfolio
 from pipeline.research import RequiredSharpe, annualised, gate_06_bar, gate_06_mark, max_drawdown
 from pipeline.runs import RunRecord, load_gate_results, load_run, sharpes_by_trial, trial_sharpe
 from pipeline.sweep import NORMAL_KURTOSIS, NORMAL_SKEWNESS, stability
+
+# The drawdown range's resampling is seeded, so the page shows the same range each time.
+PORTFOLIO_SEED = 0
 
 
 class NotFoundError(LookupError):
@@ -214,6 +219,60 @@ class ChainView(_Model):
     head_hash: str | None
     first_bad_seq: int | None
     reason: str | None
+
+
+class PortfolioError(ValueError):
+    """A portfolio that can't be built: the reason is safe to show."""
+
+
+class CombinedView(_Model):
+    sharpe: float | None  # annualised
+    max_drawdown: float  # share of the peak
+    peak_margin: float  # share of the stated capital
+
+
+class Correlated(_Model):
+    strategy_id: str
+    correlation: float
+
+
+class AdditionView(_Model):
+    strategy_id: str
+    without: CombinedView | None  # None for a portfolio of one
+    with_it: CombinedView
+    highest_correlation: Correlated | None
+
+
+class PortfolioMember(_Model):
+    strategy_id: str
+    run_id: str
+    trial_number: int
+    mode: str | None
+    weight: float  # share of the stated capital
+    sharpe: float | None  # annualised, on the overlapping dates
+    max_drawdown: float
+    share_of_risk: float | None
+    peak_margin: float  # share of its own cash
+    trials: int
+    status: str  # research, failed NN, cleared 00-08, passed 09
+    synthetic: bool
+
+
+class PortfolioView(_Model):
+    """How the members behave together on their overlapping sessions (decision 0048).
+    Reported, with no pass mark."""
+
+    members: list[PortfolioMember]
+    dates: list[date]
+    equity: list[float]  # combined, from 1.0
+    member_equity: list[list[float]]  # in member order, each from 1.0
+    combined: CombinedView
+    drawdown_range: tuple[float, float]  # 5th and 95th percentile, resampled
+    paths: int
+    correlation: list[list[float | None]]
+    average_correlation: float | None
+    additions: list[AdditionView]
+    synthetic: bool
 
 
 def _synthetic(parameters: dict[str, str]) -> bool:
@@ -717,3 +776,111 @@ class Reader:
             first_bad_seq=check.first_bad_seq,
             reason=check.reason,
         )
+
+    def _status(self, conn: Connection, record: RunRecord, ending: Ending) -> str:
+        if record.mode is None or record.mode.value == "research":
+            return "research"
+        if ending.first_failed is not None:
+            return f"failed {ending.first_failed}"
+        nine = next((g for g in _gate_rows(conn, self._ws, record.run_id) if g.gate == "09"), None)
+        if nine is None:
+            return "cleared 00-08"
+        return "passed 09" if nine.result == "pass" else f"{nine.result} 09"
+
+    def _default_members(self, conn: Connection) -> list[tuple[str, Decimal]]:
+        """Each strategy's latest trial (highest number) that completed with its result kept,
+        at equal weights."""
+        rows = conn.execute(text(
+            "SELECT r.strategy_id, r.run_id, c.payload->>'result_hash' AS result_hash"
+            " FROM runs r JOIN run_closes c"
+            " ON c.workspace_id = r.workspace_id AND c.run_id = r.run_id"
+            " WHERE r.workspace_id = :w AND c.payload->>'status' = 'completed'"
+            " ORDER BY r.strategy_id, r.trial_number DESC, r.created_at DESC, r.run_id DESC"
+        ), {"w": self._ws}).all()  # fmt: skip
+        chosen: dict[str, str] = {}
+        for row in rows:
+            if row.strategy_id in chosen or row.result_hash is None:
+                continue
+            try:
+                self._outputs.get(self._ws, row.run_id, row.result_hash)
+            except OutputStoreError:
+                continue
+            chosen[row.strategy_id] = row.run_id
+        return [(run_id, Decimal(1)) for run_id in chosen.values()]
+
+    def portfolio(self, members: Sequence[tuple[str, Decimal]] | None = None) -> PortfolioView:
+        """The portfolio of ``members`` (run id, weight), or of each strategy's latest
+        completed run at equal weights. Raises ``NotFoundError`` for a run outside the
+        workspace and ``PortfolioError`` for one that can't be a member."""
+        with self._db.begin() as conn:
+            set_workspace(conn, self._ws)
+            chosen = list(members) if members is not None else self._default_members(conn)
+            endings = _endings(conn, self._ws)
+            rows = []
+            for run_id, weight in chosen:
+                found = conn.execute(
+                    text("SELECT 1 FROM runs WHERE workspace_id = :w AND run_id = :r"),
+                    {"w": self._ws, "r": run_id},
+                ).first()
+                if found is None:
+                    raise NotFoundError(run_id)
+                record = load_run(conn, self._ws, run_id)
+                ending = endings.get(run_id)
+                if ending is None or ending.result_hash is None:  # only a completed run has one
+                    raise PortfolioError(f"run {run_id} did not complete with a kept result")
+                trials = next_trial_number(conn, self._ws, record.strategy_id) - 1
+                rows.append((record, weight, ending, trials, self._status(conn, record, ending)))
+        if not rows:
+            raise PortfolioError("no completed runs to combine")
+        built = []
+        for record, weight, ending, _, _ in rows:
+            output, result = self._result(record.run_id, ending)
+            if output is None:
+                raise PortfolioError(f"run {record.run_id}: {result}")
+            if "cash" not in record.parameters:
+                raise PortfolioError(f"run {record.run_id} has no cash parameter")
+            built.append(Member(
+                record.strategy_id, weight, Decimal(record.parameters["cash"]), output.equity,
+                output.fills, Decimal(record.parameters.get("margin_initial", "0")),
+            ))  # fmt: skip
+        n_paths = load_risk_config(RISK_CONFIG_VERSION).n_paths
+        try:
+            p = portfolio(built, np.random.default_rng(PORTFOLIO_SEED), n_paths)
+        except ValueError as exc:
+            raise PortfolioError(str(exc)) from None
+
+        def view(c: Combined) -> CombinedView:
+            return CombinedView(sharpe=c.sharpe, max_drawdown=c.max_drawdown,
+                                peak_margin=c.peak_margin)  # fmt: skip
+
+        return PortfolioView(
+            members=[
+                PortfolioMember(
+                    strategy_id=r.strategy_id, run_id=r.run_id, trial_number=r.trial_number,
+                    mode=None if r.mode is None else r.mode.value, weight=m.weight,
+                    sharpe=m.sharpe, max_drawdown=m.max_drawdown,
+                    share_of_risk=m.share_of_risk, peak_margin=m.peak_margin, trials=trials,
+                    status=status, synthetic=_synthetic(r.parameters),
+                )
+                for (r, _, _, trials, status), m in zip(rows, p.members, strict=True)
+            ],
+            dates=p.dates,
+            equity=p.equity,
+            member_equity=[p.member_equity[m.name] for m in built],
+            combined=view(p.combined),
+            drawdown_range=p.drawdown_range,
+            paths=n_paths,
+            correlation=p.correlation,
+            average_correlation=p.average_correlation,
+            additions=[
+                AdditionView(
+                    strategy_id=a.name, without=None if a.without is None else view(a.without),
+                    with_it=view(a.with_it),
+                    highest_correlation=None if a.highest_correlation is None else Correlated(
+                        strategy_id=a.highest_correlation[0],
+                        correlation=a.highest_correlation[1]),
+                )
+                for a in p.additions
+            ],
+            synthetic=any(_synthetic(r.parameters) for r, *_ in rows),
+        )  # fmt: skip

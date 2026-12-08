@@ -21,6 +21,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Portfolio View
+         * @description Members are run ids, repeated; weights, if given, one per member in order.
+         *     With no members: each strategy's latest completed run, at equal weights.
+         */
+        get: operations["portfolio_view_api_portfolio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}": {
         parameters: {
             query?: never;
@@ -110,6 +131,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdditionView */
+        AdditionView: {
+            highest_correlation: components["schemas"]["Correlated"] | null;
+            /** Strategy Id */
+            strategy_id: string;
+            with_it: components["schemas"]["CombinedView"];
+            without: components["schemas"]["CombinedView"] | null;
+        };
         /**
          * Bar
          * @description Gate 06's bar for trial ``n_trials``: the annualised Sharpe it must reach.
@@ -152,6 +181,22 @@ export interface components {
             before: string | null;
             /** Name */
             name: string;
+        };
+        /** CombinedView */
+        CombinedView: {
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Peak Margin */
+            peak_margin: number;
+            /** Sharpe */
+            sharpe: number | null;
+        };
+        /** Correlated */
+        Correlated: {
+            /** Correlation */
+            correlation: number;
+            /** Strategy Id */
+            strategy_id: string;
         };
         /**
          * Ending
@@ -202,6 +247,64 @@ export interface components {
             run_id: string;
             /** Trial Number */
             trial_number: number;
+        };
+        /** PortfolioMember */
+        PortfolioMember: {
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Mode */
+            mode: string | null;
+            /** Peak Margin */
+            peak_margin: number;
+            /** Run Id */
+            run_id: string;
+            /** Share Of Risk */
+            share_of_risk: number | null;
+            /** Sharpe */
+            sharpe: number | null;
+            /** Status */
+            status: string;
+            /** Strategy Id */
+            strategy_id: string;
+            /** Synthetic */
+            synthetic: boolean;
+            /** Trial Number */
+            trial_number: number;
+            /** Trials */
+            trials: number;
+            /** Weight */
+            weight: number;
+        };
+        /**
+         * PortfolioView
+         * @description How the members behave together on their overlapping sessions (decision 0048).
+         *     Reported, with no pass mark.
+         */
+        PortfolioView: {
+            /** Additions */
+            additions: components["schemas"]["AdditionView"][];
+            /** Average Correlation */
+            average_correlation: number | null;
+            combined: components["schemas"]["CombinedView"];
+            /** Correlation */
+            correlation: (number | null)[][];
+            /** Dates */
+            dates: string[];
+            /** Drawdown Range */
+            drawdown_range: [
+                number,
+                number
+            ];
+            /** Equity */
+            equity: number[];
+            /** Member Equity */
+            member_equity: number[][];
+            /** Members */
+            members: components["schemas"]["PortfolioMember"][];
+            /** Paths */
+            paths: number;
+            /** Synthetic */
+            synthetic: boolean;
         };
         /** RunDetail */
         RunDetail: {
@@ -482,6 +585,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChainView"];
+                };
+            };
+        };
+    };
+    portfolio_view_api_portfolio_get: {
+        parameters: {
+            query?: {
+                member?: string[];
+                weight?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

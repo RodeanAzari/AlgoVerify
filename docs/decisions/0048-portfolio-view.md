@@ -31,3 +31,16 @@ Date: 2026-12-08. Status: accepted (owner, 8 Dec: A3 plan step 5). Code: `pipeli
 - The drawdown range is seeded and brackets the observed drawdown.
 - Bad portfolios are refused.
 - Ten planted bugs were each caught: union of dates, first return from the first close, risk share unweighted, weights not normalised, carried positions dropped, long and short netted, no starting peak, the rounding tolerance removed, Sharpe not annualised, and the others not renormalised.
+
+**5b, the API** (`api/reads.py` `Reader.portfolio`, `GET /api/portfolio`):
+- Members are given as `member=<run_id>&weight=<w>`, repeated in order. Weights are optional and default to equal; there are at most 20 members.
+- With no members, the view takes each strategy's latest trial (highest number) that completed and whose result can be read from the results store.
+- A member must be a completed run whose kept result hashes to its ledger record (0038), with a `cash` parameter. Margin per contract is its `margin_initial` parameter.
+- Each member's status is `research`, `failed NN` (its first failed gate), `cleared 00-08`, or gate 09's result.
+- The drawdown range is seeded (`PORTFOLIO_SEED = 0`) and uses gate 08's path count (`risk_config/1.json`).
+- A run in another workspace, or none, is a 404. A portfolio that can't be built is a 422 with a reason that carries no strategy content.
+- Verified (`tests/integration/test_viewer_api.py`, 3 tests):
+  - The default members skip a later run whose result wasn't kept. The numbers equal `pipeline.portfolio` on the stored results.
+  - Stated weights of 3 and 1 show 75% and 25%, and "what it adds" equals the portfolio without the member.
+  - Unkept, errored, zero, negative, exponent, mismatched, duplicate, oddly named and too many members are refused with their reasons. Another workspace finds nothing.
+  - Six planted bugs were each caught. A seventh exposed a check that couldn't fail on its own: only a completed run has a result hash. It was removed.

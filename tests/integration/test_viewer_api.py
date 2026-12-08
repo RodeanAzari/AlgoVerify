@@ -17,17 +17,19 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from api.app import HOST, create_app
-from api.reads import Reader
+from api.reads import PORTFOLIO_SEED, Reader, output_from_result
 from pipeline.futures_trial import opening_range_spec
 from pipeline.gates.runner import Gate, Measurement, Mode
 from pipeline.ledger.chain import EventKind
 from pipeline.ledger.store import next_trial_number, set_workspace
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
 from pipeline.outputs import OutputStore, output_key
+from pipeline.portfolio import Member, portfolio
 from pipeline.research import annualised, gate_06_bar, gate_06_mark, max_drawdown
 from pipeline.runs import (
     ExplorationResult,
@@ -359,3 +361,90 @@ def test_a_two_parameter_sweep_keeps_its_grid_order(
         annualised(c.neighbour_mean) for c in s.cells
     ]
     assert all(c["net_pnl"] is None for c in body["cells"])  # results not kept: no P&L shown
+
+
+def _member(seeded: Seeded, run_id: str, name: str, weight: str) -> Member:
+    with_result = seeded.client.get(f"/api/runs/{run_id}").json()
+    equity = [(int(t), Decimal(v)) for t, v in with_result["equity"]]
+    result_hash = with_result["ending"]["result_hash"]
+    output = output_from_result(seeded.outputs.get(seeded.ws, run_id, result_hash))
+    params = with_result["parameters"]
+    return Member(name, Decimal(weight), Decimal(params["cash"]), equity, output.fills,
+                  Decimal(params["margin_initial"]))  # fmt: skip
+
+
+def test_the_portfolio_shows_what_the_pipeline_computes_from_kept_results(
+    seeded: Seeded,
+) -> None:
+    # Decision 0048: by default, each strategy's latest trial with a kept result.
+    other = next(s for s in seeded.client.get("/api/strategies").json()
+                 if s["strategy_id"] == "other")  # fmt: skip
+    other_run = seeded.client.get("/api/strategies/other").json()["trials"][0]["run_id"]
+    body = seeded.client.get("/api/portfolio").json()
+    gated = seeded.gated.record.run_id  # the unkept research run after it is skipped
+    assert [(m["strategy_id"], m["run_id"]) for m in body["members"]] == [
+        ("nq", gated),
+        ("other", other_run),
+    ]
+    assert [m["status"] for m in body["members"]] == ["failed 06", "research"]
+    assert [m["weight"] for m in body["members"]] == [0.5, 0.5]
+    assert [m["trials"] for m in body["members"]][1] == other["trials"]
+    assert body["synthetic"] is True
+    expected = portfolio(
+        [_member(seeded, gated, "nq", "1"), _member(seeded, other_run, "other", "1")],
+        np.random.default_rng(PORTFOLIO_SEED), body["paths"],
+    )  # fmt: skip
+    assert body["dates"] == [d.isoformat() for d in expected.dates]
+    assert body["equity"] == pytest.approx(expected.equity)
+    assert body["combined"]["sharpe"] == pytest.approx(expected.combined.sharpe)
+    assert body["combined"]["max_drawdown"] == pytest.approx(expected.combined.max_drawdown)
+    assert body["combined"]["peak_margin"] == pytest.approx(expected.combined.peak_margin)
+    assert body["drawdown_range"] == pytest.approx(list(expected.drawdown_range))
+    assert body["correlation"][0][1] == pytest.approx(expected.correlation[0][1])
+    assert body["paths"] == 10_000
+
+
+def test_stated_weights_are_shares_of_the_capital(seeded: Seeded) -> None:
+    research = seeded.research.record.run_id
+    other_run = seeded.client.get("/api/strategies/other").json()["trials"][0]["run_id"]
+    body = seeded.client.get(
+        f"/api/portfolio?member={research}&weight=3&member={other_run}&weight=1"
+    ).json()
+    assert [m["weight"] for m in body["members"]] == [0.75, 0.25]
+    assert [m["status"] for m in body["members"]] == ["research", "research"]
+    (addition,) = [a for a in body["additions"] if a["strategy_id"] == "other"]
+    alone = seeded.client.get(f"/api/portfolio?member={research}").json()["combined"]
+    assert addition["without"] == pytest.approx(alone)
+    assert addition["with_it"] == body["combined"]
+
+
+def test_a_portfolio_that_cannot_be_built_is_refused_with_its_reason(
+    dbs: Databases, seeded: Seeded
+) -> None:
+    c = seeded.client
+    research = seeded.research.record.run_id
+    failed_cell = seeded.sweep.runs[1].record.run_id  # cell "23" raised
+    cases = {
+        f"member={seeded.unkept.record.run_id}": "result not stored",
+        f"member={failed_cell}": "did not complete",
+        f"member={research}&weight=0": "above zero",
+        f"member={research}&weight=-1": "bad member or weight",
+        f"member={research}&weight=1e3": "bad member or weight",
+        f"member={research}&weight=1&weight=2": "one weight per member",
+        f"member={research}&member={research}": "distinct",
+        "member=a%20b": "bad member or weight",
+    }
+    for query, reason in cases.items():
+        response = c.get(f"/api/portfolio?{query}")
+        assert response.status_code == 422, query
+        assert reason in str(response.json()["detail"]), query
+    too_many = "&".join(f"member={research}" for _ in range(21))
+    assert c.get(f"/api/portfolio?{too_many}").status_code == 422
+    assert c.get("/api/portfolio?member=no-such-run").status_code == 404
+    stranger = TestClient(create_app(Reader(dbs.app, seeded.outputs, f"ws-{uuid4()}", THRESHOLDS)))
+    assert stranger.get(f"/api/portfolio?member={research}").status_code == 404
+    response = stranger.get("/api/portfolio")
+    assert (response.status_code, response.json()["detail"]) == (
+        422,
+        "no completed runs to combine",
+    )

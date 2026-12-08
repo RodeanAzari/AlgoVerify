@@ -144,7 +144,7 @@ Append-only and hash-chained. It stores hashes and metadata, never strategy cont
 - Research runs and gated trials (gates 00 to 08 and every run they make) see only data before it: their data is cut at the close of the root's last session before the start, recorded as `runs.data_until` (`decisions/0043-gated-trials-cut-at-holdout.md`).
 - Locally it is one folder, the holdout store (`ALGOVERIFY_HOLDOUT_DIR`, default `~/algoverify-data/holdout`). The snapshot reader refuses anything in it, and data reaching a holdout can be written nowhere else (`decisions/0045-holdout-store.md`).
 - Only `holdout-runner` can mount it, and only for a run whose gates 00 to 08 all show `pass` or `reported`.
-- One read per strategy. The read writes `holdout_read` before the data is mounted.
+- One read per strategy. The read writes `holdout_read` before the data is mounted. A read is refused for a strategy id or code hash that has read before, for anything but a completed standard trial judged by published marks, and unless each of gates 00 to 08 shows `pass` or `reported` (`decisions/0046-one-holdout-read.md`).
 - After a read, further trials of that strategy can never claim an unread holdout. The report shows the read date.
 
 ## Statistics

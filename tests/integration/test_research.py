@@ -16,6 +16,7 @@ The engine is replaced by a stand-in; the LEAN-marked test runs the real engine.
 """
 
 import itertools
+import shutil
 import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -34,6 +35,7 @@ from pipeline.gates.runner import Gate, Measurement, Mode
 from pipeline.gates.significance import sharpe_variance
 from pipeline.gates.thresholds import Thresholds, load_thresholds
 from pipeline.holdout import HoldoutWindows, load_holdout_windows
+from pipeline.holdout_store import HOLDOUT_DIR_ENV
 from pipeline.ledger.canonical import payload_hash
 from pipeline.ledger.chain import EventKind, LedgerRecord, verify_chain
 from pipeline.ledger.store import load_chain, next_trial_number, set_workspace
@@ -212,6 +214,25 @@ def test_research_on_unpublished_marks_is_refused_before_recording(
     with pytest.raises(ValueError, match="no threshold_change"):
         _explore(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, _params(snapshot_dir),
                  thresholds=PUBLISHED)  # fmt: skip
+    assert bt.lean_data == []
+    assert _chain(dbs, ws) == []
+
+
+def test_research_on_a_snapshot_in_the_holdout_store_is_refused_before_recording(
+    dbs: Databases,
+    ws: str,
+    snapshot_dir: Path,
+    algorithm: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = tmp_path / "store"
+    store.mkdir()
+    shutil.copytree(snapshot_dir, store / "s")
+    monkeypatch.setenv(HOLDOUT_DIR_ENV, str(store))
+    bt = _Backtest(_closes(snapshot_dir), _rising)
+    with pytest.raises(PermissionError, match="only gate 09 reads it"):
+        _explore(dbs, ws, store / "s", algorithm, tmp_path, bt, _params(snapshot_dir))
     assert bt.lean_data == []
     assert _chain(dbs, ws) == []
 

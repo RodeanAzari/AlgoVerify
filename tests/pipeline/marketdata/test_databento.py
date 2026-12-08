@@ -17,10 +17,13 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from pipeline.holdout import HoldoutWindows
 from pipeline.marketdata.databento import AdapterError, build_snapshot, read_definitions
 from pipeline.marketdata.futures import read_futures_snapshot
 
 NY = "America/New_York"
+# After the fixture's data, so these snapshots may be written anywhere (decision 0045).
+HOLDOUT = HoldoutWindows(version=1, note="test", starts={"NQ": date(2025, 1, 1)})
 E9 = 10**9
 TICK = 250_000_000  # 0.25 in 1e-9 dollars
 DEF_HEADER = ("ts_recv,instrument_id,raw_symbol,instrument_class,asset,min_price_increment,"
@@ -84,7 +87,8 @@ def _raw(tmp: Path, bars: list[str] = BARS, definitions: list[str] = DEFINITIONS
 
 def _build(tmp: Path, **kw: list[str]) -> Path:
     out = tmp / "snap"
-    build_snapshot(_raw(tmp, **kw), out, root="NQ", calendar="CMES", data_end=date(2024, 3, 16))
+    build_snapshot(_raw(tmp, **kw), out, root="NQ", calendar="CMES", data_end=date(2024, 3, 16),
+                   holdout=HOLDOUT)  # fmt: skip
     return out
 
 
@@ -156,7 +160,8 @@ def test_root_without_known_multiplier_is_refused(tmp_path: Path) -> None:
     bars = [b.replace("NQ", "ES") for b in BARS]
     raw = _raw(tmp_path, bars=bars, definitions=defs)
     with pytest.raises(AdapterError, match="multiplier"):
-        build_snapshot(raw, tmp_path / "s", root="ES", calendar="CMES", data_end=date(2024, 3, 16))
+        build_snapshot(raw, tmp_path / "s", root="ES", calendar="CMES", data_end=date(2024, 3, 16),
+                       holdout=HOLDOUT)  # fmt: skip
 
 
 def test_latest_definition_wins(tmp_path: Path) -> None:
@@ -175,7 +180,9 @@ def test_a_session_cut_by_the_data_end_is_not_kept(tmp_path: Path) -> None:
     # Data ends 15 March 00:00 UTC, two hours into the 15 March session (opened 18:00
     # New York on the 14th). That session is incomplete: its bars are excluded.
     out = tmp_path / "snap"
-    build_snapshot(_raw(tmp_path), out, root="NQ", calendar="CMES", data_end=date(2024, 3, 15))
+    build_snapshot(
+        _raw(tmp_path), out, root="NQ", calendar="CMES", data_end=date(2024, 3, 15), holdout=HOLDOUT
+    )
     snap = read_futures_snapshot(out)
     assert snap.tables.sessions["date"].max() == pd.Timestamp("2024-03-14")
     source = snap.manifest["source"]

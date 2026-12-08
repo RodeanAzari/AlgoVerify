@@ -60,8 +60,9 @@ and correlation. A3 plan: not yet proposed to the owner.
 - Raw Databento NQ: `~/algoverify-data/databento/GLBX.MDP3/NQ.FUT/` with `SHA256SUMS`,
   `REQUEST.txt`, `condition.json`. Bought 1 Dec, June 2010 to Nov 2026, ~$27 (+ up to $1.55 from
   re-fetching 2010 three times; check the Databento billing page).
-- Snapshots: `~/algoverify-data/snapshots/nq-databento-20261130` (6.83M bars, 78 contracts);
-  `nq-databento-20231201` (development only, to 30 Nov 2023; the exit harness's real check).
+- Snapshots: `~/algoverify-data/snapshots/nq-databento-20231201` (development, to 30 Nov 2023).
+  Full `nq-databento-20261130` (6.83M bars, 78 contracts) is in the holdout store
+  `~/algoverify-data/holdout/` since 8 Dec (0045): only gate 09 reads it.
 - Databento key: `~/.config/algoverify/databento.env` (mode 600). Claude's shell does not load
   `~/.bashrc`; source that file explicitly. Databento returns HTTP 206 for complete downloads.
   Every purchase is quoted to the owner first (free `metadata.get_cost`).
@@ -85,7 +86,8 @@ Holdout storage: a separate folder plus tests proving nothing else reads it.
 1. DONE 8 Dec (0044): publishing thresholds writes `threshold_change` (once per workspace, DB
    enforced); runs on a published version unknown to the ledger or changed are refused.
    Versions 1-2 stay drafts; the first published version adds gate 09's mark (step 4).
-2. Holdout-only snapshot in its own folder, known only to the holdout runner.
+2. DONE 8 Dec (0045): holdout store folder; the snapshot reader refuses it, the builder writes
+   data reaching a holdout only there; full NQ snapshot moved in.
 3. One holdout read per strategy (and per code hash): `holdout_read` written before the data is
    used, DB enforced; only after gates 00-08 pass or report.
 4. Gate 09 (one LEAN run on the holdout, mark above); publish a thresholds version with it.

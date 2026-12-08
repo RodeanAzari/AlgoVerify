@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from pipeline.holdout_store import refuse_holdout_store
 from pipeline.ledger.canonical import JSONValue, canonical_json, sha256_hex
 from pipeline.marketdata.snapshot import SnapshotError
 
@@ -286,7 +287,15 @@ def write_futures_snapshot(
 
 
 def read_futures_snapshot(directory: Path) -> FuturesSnapshot:
-    """Read a snapshot, check every file's hash and every rule, and return it."""
+    """Read a snapshot, check every file's hash and every rule, and return it.
+
+    Refuses a snapshot in the holdout store (decision 0045): only gate 09 reads those."""
+    refuse_holdout_store(directory)
+    return _read_futures_snapshot(directory)
+
+
+def _read_futures_snapshot(directory: Path) -> FuturesSnapshot:
+    """The reader without the store check. Only gate 09's runner may call it."""
     raw = (directory / "manifest.json").read_bytes()
     manifest = json.loads(raw)
     if (

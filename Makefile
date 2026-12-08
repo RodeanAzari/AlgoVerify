@@ -101,10 +101,14 @@ HARNESS_SEEDS ?= 10
 exit-harness: db
 	uv run python -m pipeline.exit_harness --seeds $(HARNESS_SEEDS)
 
-# The owner's NQ snapshot from purchased Databento files (decision 0027). Data stays
-# outside the repo; override the paths if they move.
+# The owner's NQ snapshots from purchased Databento files (decisions 0027, 0045). Data
+# stays outside the repo; override the paths if they move. The default is development
+# data, ending before the holdout (NQ from 2023-12-01). Data reaching the holdout can be
+# written only into the holdout store, which only gate 09 reads:
+#   make snapshot-nq NQ_DATA_END=2026-11-30 \
+#     NQ_SNAPSHOT=$(HOME)/algoverify-data/holdout/nq-databento-20261130
 NQ_RAW ?= $(HOME)/algoverify-data/databento/GLBX.MDP3/NQ.FUT
-NQ_DATA_END ?= 2026-11-30
+NQ_DATA_END ?= 2023-12-01
 NQ_SNAPSHOT ?= $(HOME)/algoverify-data/snapshots/nq-databento-$(subst -,,$(NQ_DATA_END))
 snapshot-nq:
 	uv run python -m pipeline.marketdata.databento $(NQ_RAW) $(NQ_SNAPSHOT) --data-end $(NQ_DATA_END)

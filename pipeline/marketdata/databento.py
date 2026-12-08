@@ -44,6 +44,8 @@ import exchange_calendars
 import numpy as np
 import pandas as pd
 
+from pipeline.holdout import HoldoutWindows, load_holdout_windows
+from pipeline.holdout_store import refuse_holdout_outside
 from pipeline.ledger.canonical import JSONValue, sha256_hex
 from pipeline.marketdata.futures import (
     FuturesTables,
@@ -267,8 +269,12 @@ def _contracts(
     return overlapping.sort_values("month").reset_index(drop=True)
 
 
-def build_snapshot(raw: Path, out: Path, *, root: str, calendar: str, data_end: date) -> str:
-    """Convert the purchased files under ``raw`` into a snapshot at ``out``."""
+def build_snapshot(raw: Path, out: Path, *, root: str, calendar: str, data_end: date,
+                   holdout: HoldoutWindows) -> str:  # fmt: skip
+    """Convert the purchased files under ``raw`` into a snapshot at ``out``.
+
+    A snapshot whose sessions reach the root's holdout is written only into the holdout
+    store (decision 0045); nothing is written if it is refused."""
     definitions = read_definitions(raw / "definition/all.csv", root)
     converted = convert(sorted((raw / "ohlcv-1m").glob("*.csv")), definitions, root=root,
                         calendar=calendar, data_end=pd.Timestamp(data_end, tz="UTC"))  # fmt: skip
@@ -289,7 +295,9 @@ def build_snapshot(raw: Path, out: Path, *, root: str, calendar: str, data_end: 
         "exchange_calendars": version("exchange-calendars"),
         "licence": "personal use by the owner; never shown to anyone else",
     }
-    last = converted.tables.sessions["date"].max().date()
+    dates = [d.date() for d in converted.tables.sessions["date"]]
+    refuse_holdout_outside(out, root, dates, holdout)
+    last = max(dates)
     return write_futures_snapshot(out, converted.tables, as_of=last, source=source)
 
 
@@ -303,7 +311,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="exclusive end of the purchased range, YYYY-MM-DD")  # fmt: skip
     args = parser.parse_args(argv)
     sid = build_snapshot(args.raw, args.out, root=args.root, calendar=args.calendar,
-                         data_end=args.data_end)  # fmt: skip
+                         data_end=args.data_end, holdout=load_holdout_windows())  # fmt: skip
     print(f"snapshot {sid} written to {args.out}")
     return 0
 

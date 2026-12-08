@@ -103,6 +103,7 @@ gates:
 
 - A gate may list further `checks`, each `{statistic, op, mark}`, judged like the gate's own statistic (decision 0029).
 - Published versions are immutable. A change creates a new version and a `threshold_change` ledger event.
+- Publishing writes `threshold_change` committing to the version's content, once per workspace; a run on a published version its ledger has not published, or whose file changed since, is refused before it is recorded (`decisions/0044-publishing-thresholds.md`).
 - A gate returns a structured result: `value`, `mark`, `op`, `result`, `details`, `thresholds_version`.
 - `result` is one of `pass`, `fail`, `error`, `reported`, `not_run`, `not_applicable`. An exception inside a gate becomes `error` and stops the run.
 

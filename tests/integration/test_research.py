@@ -32,7 +32,7 @@ from engine.runner import EngineError, RunOutput
 from pipeline.futures_trial import ALGORITHM, opening_range_parameters, opening_range_spec
 from pipeline.gates.runner import Gate, Measurement, Mode
 from pipeline.gates.significance import sharpe_variance
-from pipeline.gates.thresholds import load_thresholds
+from pipeline.gates.thresholds import Thresholds, load_thresholds
 from pipeline.holdout import HoldoutWindows, load_holdout_windows
 from pipeline.ledger.canonical import payload_hash
 from pipeline.ledger.chain import EventKind, LedgerRecord, verify_chain
@@ -53,6 +53,7 @@ from pipeline.runs import (
 )
 from pipeline.stats.deflated_sharpe import expected_max_sharpe
 from tests.integration.conftest import Databases
+from tests.integration.test_threshold_publishing import PUBLISHED
 
 DATA_START, DATA_END = date(2024, 2, 12), date(2024, 3, 22)
 HOLDOUT_START = date(2024, 3, 11)  # a Monday; its session opens Sunday 10 March
@@ -130,11 +131,12 @@ def _rising(k: int) -> Decimal:
 
 def _explore(dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, work: Path,
              backtest: _Backtest, params: dict[str, str],
-             holdout: HoldoutWindows = HOLDOUT) -> ExplorationResult:  # fmt: skip
+             holdout: HoldoutWindows = HOLDOUT,
+             thresholds: Thresholds = THRESHOLDS) -> ExplorationResult:  # fmt: skip
     return run_exploration(
         dbs.app, workspace_id=ws, strategy_id="nq", algorithm=algorithm,
         snapshot_dir=snapshot_dir, parameters=params, seed=0, pipeline_version="test",
-        work=work / uuid4().hex, clock=_clock(), thresholds=THRESHOLDS, holdout=holdout,
+        work=work / uuid4().hex, clock=_clock(), thresholds=thresholds, holdout=holdout,
         backtest=backtest,
     )  # fmt: skip
 
@@ -199,6 +201,17 @@ def test_a_window_reaching_the_holdout_is_refused_before_recording(
     bt = _Backtest(_closes(snapshot_dir), _rising)
     with pytest.raises(ValueError, match="holdout"):
         _explore(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, _params(snapshot_dir, end))
+    assert bt.lean_data == []
+    assert _chain(dbs, ws) == []
+
+
+def test_research_on_unpublished_marks_is_refused_before_recording(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    bt = _Backtest(_closes(snapshot_dir), _rising)
+    with pytest.raises(ValueError, match="no threshold_change"):
+        _explore(dbs, ws, snapshot_dir, algorithm, tmp_path, bt, _params(snapshot_dir),
+                 thresholds=PUBLISHED)  # fmt: skip
     assert bt.lean_data == []
     assert _chain(dbs, ws) == []
 

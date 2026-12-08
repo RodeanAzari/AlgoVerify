@@ -22,8 +22,9 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError, NoResultFound
 
 from engine.runner import EQUITY_MOUNT, LEAN_IMAGE, EngineError, Fill, RunOutput
+from pipeline.gates.publishing import publish_thresholds
 from pipeline.gates.runner import Gate, Mode
-from pipeline.gates.thresholds import load_thresholds
+from pipeline.gates.thresholds import Thresholds, load_thresholds
 from pipeline.ledger.canonical import JSONValue, payload_hash
 from pipeline.ledger.chain import EventKind, LedgerRecord, verify_chain
 from pipeline.ledger.store import load_chain, set_workspace
@@ -39,6 +40,7 @@ from pipeline.runs import (
     run_trial,
 )
 from tests.integration.conftest import Databases, session_close_times
+from tests.integration.test_threshold_publishing import PUBLISHED, T, changed_mark
 
 OUTPUT = RunOutput(
     fills=[Fill(1, "S0001", "2001-01-03T14:30:00Z", Decimal(10), Decimal("12.5"))],
@@ -327,3 +329,29 @@ def test_permutation_runs_on_an_equity_trial_are_refused_before_recording(
             backtest=backtest, permutations=permutations,
         )  # fmt: skip
     assert _chain(dbs.app, ws) == []
+
+
+def test_a_trial_on_unpublished_marks_is_refused_before_recording(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    def trial(t: Thresholds) -> object:
+        return run_trial(
+            dbs.app, workspace_id=ws, strategy_id="s", algorithm=algorithm,
+            snapshot_dir=snapshot_dir, parameters=PARAMS, seed=7, pipeline_version="test",
+            work=tmp_path / uuid4().hex, clock=_clock(), thresholds=t, mode=Mode.STANDARD,
+            gates=lambda _inputs: [], applies=lambda _gate: True, backtest=_returns(OUTPUT),
+        )  # fmt: skip
+
+    with pytest.raises(ValueError, match="no threshold_change"):
+        trial(PUBLISHED)
+    assert [r.kind for r in _chain(dbs.app, ws)] == []
+    publish_thresholds(dbs.app, ws, PUBLISHED, lambda: T)
+    with pytest.raises(ValueError, match="changed after it was published"):
+        trial(changed_mark(PUBLISHED))
+    assert [r.kind for r in _chain(dbs.app, ws)] == [EventKind.THRESHOLD_CHANGE]
+    trial(PUBLISHED)
+    kinds = [r.kind for r in _chain(dbs.app, ws)]
+    assert kinds[:2] == [EventKind.THRESHOLD_CHANGE, EventKind.TRIAL_STARTED]
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        assert conn.execute(text("SELECT thresholds_version FROM runs")).scalar_one() == "99"

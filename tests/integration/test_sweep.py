@@ -34,6 +34,7 @@ from engine.runner import EngineError, RunOutput
 from pipeline.futures_trial import ALGORITHM, opening_range_spec
 from pipeline.gates.runner import Gate, Measurement, Mode
 from pipeline.gates.significance import sharpe_variance
+from pipeline.gates.thresholds import Thresholds
 from pipeline.ledger.canonical import payload_hash
 from pipeline.ledger.chain import EventKind, verify_chain
 from pipeline.ledger.store import set_workspace
@@ -66,6 +67,7 @@ from tests.integration.test_research import (
     _params,
     _rising,
 )
+from tests.integration.test_threshold_publishing import PUBLISHED
 
 
 @pytest.fixture(scope="module")
@@ -130,11 +132,12 @@ def _plan(dbs: Databases, ws: str, snapshot_dir: Path, values: dict[str, int] | 
 
 
 def _sweep(dbs: Databases, plan: SweepPlan, snapshot_dir: Path, algorithm: Path, work: Path,
-           backtest: Callable[..., RunOutput]) -> SweepResult:  # fmt: skip
+           backtest: Callable[..., RunOutput],
+           thresholds: Thresholds = THRESHOLDS) -> SweepResult:  # fmt: skip
     return run_planned_sweep(
         dbs.app, plan, algorithm=algorithm, snapshot_dir=snapshot_dir, seed=0,
         pipeline_version="test", work=work / uuid4().hex, clock=_clock(),
-        thresholds=THRESHOLDS, holdout=HOLDOUT, backtest=backtest,
+        thresholds=thresholds, holdout=HOLDOUT, backtest=backtest,
     )  # fmt: skip
 
 
@@ -324,6 +327,17 @@ def test_a_sweep_reaching_the_holdout_is_refused_before_recording(
     bt = _SweepBacktest(_closes(snapshot_dir))
     with pytest.raises(ValueError, match="holdout"):
         _sweep(dbs, plan, snapshot_dir, algorithm, tmp_path, bt)
+    assert _chain(dbs, ws) == []
+    assert bt.lean_data == []
+
+
+def test_a_sweep_on_unpublished_marks_is_refused_before_recording(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    plan = _plan(dbs, ws, snapshot_dir)
+    bt = _SweepBacktest(_closes(snapshot_dir))
+    with pytest.raises(ValueError, match="no threshold_change"):
+        _sweep(dbs, plan, snapshot_dir, algorithm, tmp_path, bt, thresholds=PUBLISHED)
     assert _chain(dbs, ws) == []
     assert bt.lean_data == []
 

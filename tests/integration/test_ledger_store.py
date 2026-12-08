@@ -69,7 +69,10 @@ def test_appended_records_reload_as_a_valid_chain(dbs: Databases) -> None:
 @pytest.mark.parametrize("kind", list(EventKind))
 def test_every_event_kind_is_accepted(dbs: Databases, kind: EventKind) -> None:
     workspace_id = f"ws-{uuid4()}"
-    _append(dbs.app, _entry(workspace_id, 0, kind))
+    entry = _entry(workspace_id, 0, kind)
+    if kind is EventKind.THRESHOLD_CHANGE:  # must name the version it publishes (0044)
+        entry = entry.model_copy(update={"thresholds_version": "1"})
+    _append(dbs.app, entry)
     assert _load(dbs.app, workspace_id)[0].kind is kind
 
 

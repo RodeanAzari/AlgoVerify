@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-07 (session 8).
+Last updated: 2026-12-08 (session 8).
 
 ## Where we are
 
@@ -25,7 +25,7 @@ and correlation. A3 plan: not yet proposed to the owner.
 - Runs: `pipeline/runs.py` `run_trial` records before running (0008); `market=futures` reads a
   futures snapshot, CME mount, one equity close per CME session (0018 addendum, 0026).
 - Gates: runner and thresholds (0009); owner's marks in `thresholds/2.json` (0010, still
-  `2-draft`: publishing with a `threshold_change` event is not built). Gate results recorded with
+  `2-draft`; publishing built 8 Dec, 0044). Gate results recorded with
   each run (0012). Gate 02 random entries (0019, stocks only), gate 05 PBO with a grid of
   robustness runs (0016, 0017), gate 06 deflated Sharpe with trial history (0014, 0015).
   Futures: gate builder `pipeline/gates/futures.py` (`futures_gates(spec, parameters)`,
@@ -66,52 +66,35 @@ and correlation. A3 plan: not yet proposed to the owner.
   `~/.bashrc`; source that file explicitly. Databento returns HTTP 206 for complete downloads.
   Every purchase is quoted to the owner first (free `metadata.get_cost`).
 
-## A2 plan (proposed 1 Dec; done 7 Dec)
+## A2 (done 7 Dec): built in steps 1-11, decisions 0028-0043
 
-1. DONE 1 Dec (0028): gate builder for futures trials, gate 02 on futures; wired into
-   `make sample-nq-trial`.
-2. DONE 2 Dec (0029): gate 00 (mark is 200 per 0010, not 300). Planted look-ahead fixture
-   `engine/algorithms/nq_opening_range_peek` is caught in LEAN.
-3. DONE 2 Dec (0030): gate 03, by repricing (owner), not robustness runs.
-4. DONE 2 Dec (0031): gate 04 neighbours. Price noise and session shift deferred (owner).
-5. DONE 2 Dec (0032, 0033): gates 05 and 06 on futures; grid integer rule fixed (owner); PBO
-   purged with an embargo; walk-forward reported; permutation test on 100 permuted markets in
-   LEAN, reported. A full sample trial is ~155 LEAN runs (~1 h 45 min).
-6. DONE 2 Dec (0034): gate 07 year share (loss fails at 1; part years count), eight named
-   crisis periods (config `crises/1.json`), volatility terciles. Related markets and
-   neighbouring timeframes deferred (owner).
-7. DONE 3 Dec (0035): gate 08 drawdown range (i.i.d. session P&L, 10,000 paths), ruin at
-   half the cash, sizing to a 20% p95 drawdown budget, square-root capacity; settings in
-   `risk_config/1.json`.
-8. DONE 3 Dec (0036): research mode. `run_exploration` (futures, no gates, `exploration_run`
-   before it runs), holdout windows config (NQ from 2023-12-01, owner), data cut at the last
-   session before it, rerun dedupe (same strategy, code, parameters, snapshot, cut: keeps the
-   trial number), research trials in gate 06's N and V, required Sharpe for the next gated
-   trial (`pipeline/research.py`). Gated runs always count (owner). Notebooks deferred (owner).
-9. DONE 3 Dec (0037): counted optimiser. `plan_sweep` shows trials added and gate 06's bar
-   before/after; `run_sweep` records the sweep and every cell before any runs; every cell a new
-   trial (owner); surface with neighbour means (diagonals), best never suggested (owner);
-   `choose_setting` records the pick. Heatmap page and sweep resume wait for step 10/later.
-10. Local results viewer from `design/` (audit report, strategies list, ledger, research charts).
-   Owner, 4 Dec: Next.js (`web/`) and FastAPI (`api/`); sample database for now. In three parts:
-   - 10a DONE 4 Dec (0038): `run_closes` (closing payloads, checkable against the ledger) and
-     `pipeline/outputs.py` (fills and equity in MinIO under their hash); samples keep results in
-     `algoverify-sample-outputs`. Runs closed before 0008 have neither.
-   Owner, 4 Dec: read-only first; runs, sweeps and picks stay on the command line until a
-   job queue and worker exist (the pages' action buttons wait for them).
-   - 10b DONE 4 Dec (0039): read-only FastAPI on 127.0.0.1 (`make api`): strategies, ledger, runs
-     (equity, drawdown, trades), sweeps, chain. No telemetry. Per-trade price chart waits.
-   - 10c DONE 4 Dec (0040): Next.js pages in `web/` (`make web`, `make e2e`): strategies, ledger,
-     report, research, optimiser heatmap; checked at 1440 and 390 px with axe. Sweep bars before
-     and after now annualised in the API.
-11. Exit harness: random-entry and overfit strategies (incl. optimiser-picked) rejected on every seed.
-   Owner's choices (4 Dec) and the rejection rule are in 0042. Parts:
-   - 11a DONE 4 Dec: owner ledger `algoverify_owner` + bucket (`make owner-db`, `make api-owner`).
-   - Lazy DONE 4 Dec (0041, owner): extra runs made only when their gate is reached.
-   - Holdout DONE 7 Dec (0043): gated futures trials cut at the holdout, like research.
-   - 11b-e DONE 5-7 Dec (0042), 15 of 15 gated trials rejected: 10 random seeds at 02; overfit
-     best of 300 at 06; optimiser best at 05, suggestion at 02; real NQ random at 02, best of 30 at 05.
-Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached. Threshold publishing (`threshold_change`) is needed before the first real verdict.
+Futures gates 00-08 (0028-0035), research mode and holdout cut (0036), counted optimiser (0037),
+viewer: results store, read API, Next.js pages (0038-0040), lazy runs (0041), owner ledger
+`algoverify_owner` (`make owner-db`, `make api-owner`), exit harness 15/15 rejected (0042),
+gated trials cut at the holdout (0043). Heatmap actions, sweep resume, per-trade chart wait.
+
+## A3 plan (owner agreed 8 Dec; build in this order)
+
+Owner's choices, 8 Dec (all as suggested): gate 09 fails if the holdout Sharpe is below the
+5th percentile of development session P&L resampled (i.i.d., like gate 08) into windows of the
+holdout's length; above the 95th is reported, not failed. One read per strategy id, and a read
+is also refused if the same code hash already read the holdout under another id. The exit
+check uses synthetic data only; the real NQ holdout waits for a strategy the owner wants judged.
+Holdout storage: a separate folder plus tests proving nothing else reads it.
+
+1. DONE 8 Dec (0044): publishing thresholds writes `threshold_change` (once per workspace, DB
+   enforced); runs on a published version unknown to the ledger or changed are refused.
+   Versions 1-2 stay drafts; the first published version adds gate 09's mark (step 4).
+2. Holdout-only snapshot in its own folder, known only to the holdout runner.
+3. One holdout read per strategy (and per code hash): `holdout_read` written before the data is
+   used, DB enforced; only after gates 00-08 pass or report.
+4. Gate 09 (one LEAN run on the holdout, mark above); publish a thresholds version with it.
+5. Portfolio view: pairwise correlation of daily returns (overlapping dates), combined equity
+   and drawdown at stated weights with gate 08's range, margin together, a new strategy's
+   change in combined Sharpe and drawdown (reported). API and page.
+6. Exit check, synthetic: a second read refused; two strategies show combined drawdown and
+   correlation.
+Open: gate 01 (second independent build) for hand-written strategies; ask the owner when reached.
 
 ## Known limits
 

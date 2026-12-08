@@ -51,6 +51,7 @@ from engine.runner import (
     run_backtest,
     session_closes,
 )
+from pipeline.gates.publishing import require_published
 from pipeline.gates.runner import Gate, GateResult, Mode, Outcome, Verdict, run_gates
 from pipeline.gates.thresholds import Op, Thresholds
 from pipeline.holdout import HoldoutWindows
@@ -705,6 +706,7 @@ def run_trial(
 
     with db.begin() as conn:
         set_workspace(conn, workspace_id)
+        require_published(conn, workspace_id, thresholds)
         record = RunRecord(
             workspace_id=workspace_id,
             run_id=str(uuid4()),
@@ -948,6 +950,7 @@ def run_exploration(
 
     with db.begin() as conn:
         set_workspace(conn, workspace_id)
+        require_published(conn, workspace_id, thresholds)
         trial_number = next_trial_number(conn, workspace_id, strategy_id)  # takes the lock
         original = conn.execute(_FIND_ORIGINAL, {
             "w": workspace_id, "s": strategy_id, "c": code_hash, "p": dict(parameters),
@@ -1084,6 +1087,7 @@ def run_sweep(
 
     with db.begin() as conn:
         set_workspace(conn, workspace_id)
+        require_published(conn, workspace_id, thresholds)
         if next_trial_number(conn, workspace_id, strategy_id) != trials_before + 1:
             raise ValueError("the trial count changed since the sweep was planned; plan again")
         created_at = clock()

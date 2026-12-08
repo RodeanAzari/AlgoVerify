@@ -9,9 +9,8 @@ mark; the gate passes only if its own statistic and every check pass (decision 0
 
 A version is either published, with a date, or unpublished. A run records the version it
 used as ``thresholds_version``: ``"1"`` for a published version and ``"1-draft"`` for an
-unpublished one, so a draft result can never be mistaken for a real one. Publishing,
-and the ``threshold_change`` ledger event that goes with it, are not built yet: the owner
-has not set the real marks (docs/10).
+unpublished one, so a draft result can never be mistaken for a real one. Publishing
+writes a ``threshold_change`` ledger event (``pipeline.gates.publishing``, decision 0044).
 """
 
 from datetime import date

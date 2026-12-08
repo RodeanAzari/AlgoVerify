@@ -97,8 +97,9 @@ Holdout storage: a separate folder plus tests proving nothing else reads it.
 5. DONE 8 Dec (0048): portfolio view. `pipeline/portfolio.py` (overlap, weights as capital
    shares, gate 08's range, correlation, risk share, initial-margin peak, what each adds),
    `GET /api/portfolio`, `/app/portfolio`. Crisis correlation and weight editing wait.
-6. Exit check, synthetic: a second read refused; two strategies show combined drawdown and
-   correlation.
+6. DONE 8 Dec (0049): `tests/integration/test_a3_exit.py` (LEAN, synthetic): gate 09 read once,
+   four second reads refused, two strategies' combined drawdown and correlation shown.
+   A3's exit test is met pending the owner's confirmation (CLAUDE.md phase line unchanged).
 Open: gate 01 (second independent build) for hand-written strategies; it now blocks every real
 holdout read (0046): ask the owner before gate 09 runs on real data.
 
@@ -122,7 +123,7 @@ holdout read (0046): ask the owner before gate 09 runs on real data.
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- pytest after 0041: 920 passed, none skipped (LEAN incl., 18 min). `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
+- pytest after 0049: 1022 passed, none skipped (LEAN incl., 20 min). `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
   e2e 7 passed (the phone-menu test is skipped at desktop width by design); lint, mypy, tsc,
   pip-audit, pnpm audit, secrets.
 

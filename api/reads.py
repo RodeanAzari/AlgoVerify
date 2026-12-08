@@ -254,7 +254,7 @@ class PortfolioMember(_Model):
     share_of_risk: float | None
     peak_margin: float  # share of its own cash
     trials: int
-    status: str  # research, failed NN, cleared 00-08, passed 09
+    status: str  # research, failed NN, cleared 00-08, passed 09, failed 09, error 09
     synthetic: bool
 
 
@@ -785,7 +785,8 @@ class Reader:
         nine = next((g for g in _gate_rows(conn, self._ws, record.run_id) if g.gate == "09"), None)
         if nine is None:
             return "cleared 00-08"
-        return "passed 09" if nine.result == "pass" else f"{nine.result} 09"
+        words = {"pass": "passed", "fail": "failed"}
+        return f"{words.get(nine.result, nine.result)} 09"
 
     def _default_members(self, conn: Connection) -> list[tuple[str, Decimal]]:
         """Each strategy's latest trial (highest number) that completed with its result kept,

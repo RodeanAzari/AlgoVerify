@@ -91,7 +91,9 @@ Holdout storage: a separate folder plus tests proving nothing else reads it.
 3. DONE 8 Dec (0046): `open_holdout` writes `holdout_read` first; once per strategy id and per
    code hash (DB enforced); only for a completed standard trial on published marks with gates
    00-08 pass or reported. Futures trials have no gate 01, so no real one can read yet (ask).
-4. Gate 09 (one LEAN run on the holdout, mark above); publish a thresholds version with it.
+4. DONE 8 Dec (0047): `run_gate_09` (checks first, then the read, then one run on the holdout
+   store); thresholds `3.json` = v2 + gate 09 `>= 0.05`, marked published. The owner runs
+   `make publish-thresholds VERSION=3` (permanent) when ready. No real-data command yet.
 5. Portfolio view: pairwise correlation of daily returns (overlapping dates), combined equity
    and drawdown at stated weights with gate 08's range, margin together, a new strategy's
    change in combined Sharpe and drawdown (reported). API and page.

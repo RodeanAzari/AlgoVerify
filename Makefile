@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db api owner-db publish-thresholds api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -28,6 +28,11 @@ api: db
 # missing, never reset. `make api-owner` points the viewer at them.
 owner-db: db
 	uv run python -m pipeline.owner_db
+
+# Writes threshold_change for VERSION to the owner's ledger: permanent (decision 0044).
+publish-thresholds: owner-db
+	@test -n "$(VERSION)" || (echo "usage: make publish-thresholds VERSION=<n>" && exit 1)
+	uv run python -m pipeline.publish_thresholds --database algoverify_owner --version $(VERSION)
 
 api-owner: owner-db
 	ALGOVERIFY_VIEWER_DATABASE_URL=postgresql+psycopg://algoverify_app@127.0.0.1:54329/algoverify_owner \

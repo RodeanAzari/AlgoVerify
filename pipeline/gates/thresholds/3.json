@@ -1,0 +1,69 @@
+{
+  "version": 3,
+  "published": true,
+  "published_at": "2026-12-08",
+  "note": "Version 2's marks for gates 00 to 08 unchanged (decisions 0010, 0029, 0032), plus gate 09 (owner, 8 Dec 2026, decision 0047): the share of resampled development windows whose Sharpe is below the holdout Sharpe must be at least 0.05, i.e. the holdout Sharpe is not below the 5th percentile. The first published version (decision 0044).",
+  "gates": {
+    "00": {
+      "statistic": "independent_trades",
+      "op": ">=",
+      "mark": "200",
+      "checks": [
+        {
+          "statistic": "full_calendar_years",
+          "op": ">=",
+          "mark": "5"
+        },
+        {
+          "statistic": "lookahead_trade_match",
+          "op": ">=",
+          "mark": "1"
+        }
+      ]
+    },
+    "01": {
+      "statistic": "trade_list_match",
+      "op": ">=",
+      "mark": "1"
+    },
+    "02": {
+      "statistic": "p_value_vs_random_entries",
+      "op": "<=",
+      "mark": "0.05"
+    },
+    "03": {
+      "statistic": "sharpe_at_2x_cost",
+      "op": ">",
+      "mark": "0"
+    },
+    "04": {
+      "statistic": "profitable_neighbours_share",
+      "op": ">=",
+      "mark": "0.7"
+    },
+    "05": {
+      "statistic": "probability_of_backtest_overfitting",
+      "op": "<=",
+      "mark": "0.3"
+    },
+    "06": {
+      "statistic": "deflated_sharpe",
+      "op": ">=",
+      "mark": "0.95"
+    },
+    "07": {
+      "statistic": "largest_year_profit_share",
+      "op": "<=",
+      "mark": "0.5"
+    },
+    "08": {
+      "statistic": "drawdown_p05_p95",
+      "op": "report"
+    },
+    "09": {
+      "statistic": "holdout_sharpe_percentile",
+      "op": ">=",
+      "mark": "0.05"
+    }
+  }
+}

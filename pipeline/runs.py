@@ -58,7 +58,7 @@ from pipeline.holdout import HoldoutWindows
 from pipeline.ledger.canonical import JSONValue, payload_hash, sha256_hex
 from pipeline.ledger.chain import EventKind, LedgerEntry, Sha256Hex, UtcDatetime
 from pipeline.ledger.store import append_event, next_trial_number, set_workspace
-from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
+from pipeline.marketdata.futures import FuturesSnapshot, FuturesTables, read_futures_snapshot
 from pipeline.marketdata.permute import permute_futures
 from pipeline.marketdata.snapshot import SnapshotTables, read_snapshot
 from pipeline.outputs import OutputStore
@@ -130,7 +130,14 @@ def _futures_data(
         raise ValueError(f"a futures trial needs parameters {missing}")
     if parameters["lean_future"] not in LEAN_FUTURES:
         raise ValueError("lean_future is not a futures ticker the engine knows")
-    snapshot = read_futures_snapshot(snapshot_dir)
+    return futures_trial_data(read_futures_snapshot(snapshot_dir), parameters, holdout)
+
+
+def futures_trial_data(
+    snapshot: FuturesSnapshot, parameters: dict[str, str], holdout: HoldoutWindows | None
+) -> _TrialData:
+    """``_futures_data`` for a snapshot already read: gate 09 reads its snapshot from the
+    holdout store (decision 0047) and passes no holdout windows, so nothing is cut."""
     tables, root = snapshot.tables, parameters["root"]
     lean = LEAN_FUTURES[parameters["lean_future"]]
     margin = (int(parameters["margin_initial"]), int(parameters["margin_maintenance"]))
@@ -447,6 +454,27 @@ def robustness_payload(
     }
 
 
+def append_gate_result(
+    conn: Connection, record: RunRecord, r: GateResult, created_at: datetime
+) -> None:
+    """Write one gate's result row and its ``gate_result`` record, in the caller's
+    transaction scoped to the run's workspace."""
+    e = LedgerEntry(
+        workspace_id=record.workspace_id, kind=EventKind.GATE_RESULT, created_at=created_at,
+        payload_hash=payload_hash(gate_payload(record.run_id, r)),
+        strategy_id=record.strategy_id, trial_number=record.trial_number,
+        run_id=record.run_id, thresholds_version=r.thresholds_version,
+    )  # fmt: skip
+    conn.execute(_INSERT_GATE, {
+        "workspace_id": record.workspace_id, "run_id": record.run_id, "gate": r.gate,
+        "result": r.result.value, "statistic": r.statistic, "value": r.value,
+        "op": None if r.op is None else r.op.value, "mark": r.mark,
+        "details": r.details, "thresholds_version": r.thresholds_version,
+        "after_rejection": r.after_rejection, "created_at": e.created_at,
+    })  # fmt: skip
+    append_event(conn, e)
+
+
 def _close(
     db: Engine,
     record: RunRecord,
@@ -496,16 +524,7 @@ def _close(
             )
             append_event(conn, entry(EventKind.ROBUSTNESS_RUN, payload_hash_, None))
         for r in gate_results:
-            e = entry(EventKind.GATE_RESULT, payload_hash(gate_payload(record.run_id, r)),
-                      r.thresholds_version)  # fmt: skip
-            conn.execute(_INSERT_GATE, {
-                "workspace_id": record.workspace_id, "run_id": record.run_id, "gate": r.gate,
-                "result": r.result.value, "statistic": r.statistic, "value": r.value,
-                "op": None if r.op is None else r.op.value, "mark": r.mark,
-                "details": r.details, "thresholds_version": r.thresholds_version,
-                "after_rejection": r.after_rejection, "created_at": e.created_at,
-            })  # fmt: skip
-            append_event(conn, e)
+            append_gate_result(conn, record, r, clock())
         if sharpe is not None:
             conn.execute(_INSERT_SHARPE, {
                 "workspace_id": record.workspace_id, "run_id": record.run_id,

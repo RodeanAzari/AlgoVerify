@@ -44,7 +44,7 @@ Pass marks below are the illustrative values used in the designs. The owner's ma
 | 06 | Significance | Deflated Sharpe using the ledger's trial count; permutation test | Deflated Sharpe | >= 0.95 | The result is within chance for that many trials |
 | 07 | Regimes and stress | Results by regime, in named crisis periods, on related markets | Largest one-year share of profit | <= 50% | One year carries the result |
 | 08 | Risk sizing | Bootstrapped drawdown range at a stated size. Capacity estimate. | Drawdown, 5th to 95th percentile | Reported | Never. This gate reports. |
-| 09 | Locked holdout | One run on data nothing else has touched | Holdout Sharpe | Inside the range gates 05 and 08 predicted | The result falls outside that range |
+| 09 | Locked holdout | One run on data nothing else has touched | Share of resampled development windows with a lower Sharpe than the holdout's (`decisions/0047-gate-09.md`) | >= 0.05: not below the 5th percentile of the range gate 08's method predicts; above the 95th is reported | The holdout Sharpe is below that range |
 | 10 | Second-engine check | Whole run repeated on a second engine; statistics recomputed | Trade-list match across engines | >= 99.5% | The engines disagree |
 | 11 | Incubation | Paper trading, then live monitoring, against the expected range | Live result vs expected range | Inside range | Live results leave the range |
 

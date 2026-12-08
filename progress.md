@@ -7,13 +7,13 @@ Last updated: 2026-12-08 (session 8).
 
 ## Where we are
 
-**Track A, phase A3: holdout and portfolio** (`docs/12-owner-first.md`). A0 and A1 exit tests
-met on 1 Dec, A2 on 7 Dec (0042); the owner confirmed the move to A3. Track B (customer product,
+**Track A, phase A4: paper and live trading** (`docs/12-owner-first.md`). A0 and A1 exit tests
+met on 1 Dec, A2 on 7 Dec (0042), A3 on 8 Dec (0049); the owner confirmed the move to A4. Track B (customer product,
 `docs/08-roadmap.md`) is paused: workspace isolation/RLS already built stays, not extended.
 Decisions 0001-0019 stand (0020). Owner's first market is NQ; history bought from Databento (0023).
 
-A3 exit test: a second read of the holdout is refused; two strategies show combined drawdown
-and correlation. A3 plan: not yet proposed to the owner.
+A4 exit test: thirty days of paper trading reconcile with a rerun over the same dates.
+A4 plan: not yet proposed to the owner.
 
 ## Built, by area (decision records in docs/decisions/)
 
@@ -99,7 +99,7 @@ Holdout storage: a separate folder plus tests proving nothing else reads it.
    `GET /api/portfolio`, `/app/portfolio`. Crisis correlation and weight editing wait.
 6. DONE 8 Dec (0049): `tests/integration/test_a3_exit.py` (LEAN, synthetic): gate 09 read once,
    four second reads refused, two strategies' combined drawdown and correlation shown.
-   A3's exit test is met pending the owner's confirmation (CLAUDE.md phase line unchanged).
+   A3's exit test is met; the owner confirmed it on 8 Dec and the phase moved to A4.
 Open: gate 01 (second independent build) for hand-written strategies; it now blocks every real
 holdout read (0046): ask the owner before gate 09 runs on real data.
 

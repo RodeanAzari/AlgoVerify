@@ -18,6 +18,10 @@ export type SweepSummary = Schemas["SweepSummary"];
 export type SweepView = Schemas["SweepView"];
 export type SweepCellView = Schemas["SweepCellView"];
 export type ChainView = Schemas["ChainView"];
+export type PortfolioView = Schemas["PortfolioView"];
+export type PortfolioMember = Schemas["PortfolioMember"];
+export type CombinedView = Schemas["CombinedView"];
+export type AdditionView = Schemas["AdditionView"];
 
 const BASE = process.env.ALGOVERIFY_API_URL ?? "http://127.0.0.1:8000";
 
@@ -33,6 +37,22 @@ async function get<T>(path: string): Promise<T> {
 
 const id = (value: string) => encodeURIComponent(value);
 
+/** A portfolio, or why it can't be built (the API's 422 reason, which carries no strategy
+ * content). A member outside the workspace is NotFound. */
+export type PortfolioRead = { view: PortfolioView } | { refused: string };
+
+async function portfolio(query: string): Promise<PortfolioRead> {
+  const path = `/api/portfolio${query}`;
+  const response = await fetch(`${BASE}${path}`, { cache: "no-store" });
+  if (response.status === 404) throw new NotFound(path);
+  if (response.status === 422) {
+    const body = (await response.json()) as { detail?: unknown };
+    return { refused: typeof body.detail === "string" ? body.detail : "bad member or weight" };
+  }
+  if (!response.ok) throw new Error(`viewer API ${response.status} on ${path}`);
+  return { view: (await response.json()) as PortfolioView };
+}
+
 export const api = {
   strategies: () => get<StrategySummary[]>("/api/strategies"),
   strategy: (strategyId: string) => get<StrategyLedger>(`/api/strategies/${id(strategyId)}`),
@@ -40,4 +60,5 @@ export const api = {
   run: (runId: string) => get<RunDetail>(`/api/runs/${id(runId)}`),
   sweep: (sweepId: string) => get<SweepView>(`/api/sweeps/${id(sweepId)}`),
   chain: () => get<ChainView>("/api/chain"),
+  portfolio,
 };

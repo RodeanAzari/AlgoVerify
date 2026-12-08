@@ -94,9 +94,9 @@ Holdout storage: a separate folder plus tests proving nothing else reads it.
 4. DONE 8 Dec (0047): `run_gate_09` (checks first, then the read, then one run on the holdout
    store); thresholds `3.json` = v2 + gate 09 `>= 0.05`. Published in `algoverify_owner` by
    the owner on 8 Dec (ledger seq 1). No command yet runs gate 09 on real data.
-5. Portfolio view: pairwise correlation of daily returns (overlapping dates), combined equity
-   and drawdown at stated weights with gate 08's range, margin together, a new strategy's
-   change in combined Sharpe and drawdown (reported). API and page.
+5. DONE 8 Dec (0048): portfolio view. `pipeline/portfolio.py` (overlap, weights as capital
+   shares, gate 08's range, correlation, risk share, initial-margin peak, what each adds),
+   `GET /api/portfolio`, `/app/portfolio`. Crisis correlation and weight editing wait.
 6. Exit check, synthetic: a second read refused; two strategies show combined drawdown and
    correlation.
 Open: gate 01 (second independent build) for hand-written strategies; it now blocks every real

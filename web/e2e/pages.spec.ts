@@ -33,12 +33,19 @@ async function paths(page: Page): Promise<string[]> {
   await page.goto("/app/optimiser");
   const sweep = (await hrefs('a[href^="/app/optimiser/"]'))[0];
   const found = [ledger, report, research, sweep].filter((p): p is string => !!p);
-  return ["/app/strategies", "/app/research", "/app/optimiser", "/app/ledger", ...found];
+  return [
+    "/app/strategies",
+    "/app/research",
+    "/app/optimiser",
+    "/app/ledger",
+    "/app/portfolio",
+    ...found,
+  ];
 }
 
 test("every page renders, fits and passes the accessibility check", async ({ page }) => {
   const all = await paths(page);
-  expect(all.length, "the sample database should have a ledger, report, run and sweep").toBe(8);
+  expect(all.length, "the sample database should have a ledger, report, run and sweep").toBe(9);
   for (const path of all) await check(page, path);
 });
 
@@ -48,6 +55,7 @@ test("an unknown id is a 404 page, not an error", async ({ page }) => {
     "/app/strategies/nope/trials/1",
     "/app/research/a%20b",
     "/app/ledger?strategy=nope",
+    "/app/portfolio?member=no-such-run",
   ]) {
     // prettier-ignore
     const response = await page.goto(path);
@@ -74,4 +82,22 @@ test("the viewer sends no-store and no framing", async ({ request }) => {
   expect(response.headers()["cache-control"]).toContain("no-store");
   expect(response.headers()["x-frame-options"]).toBe("DENY");
   expect(response.headers()["x-powered-by"]).toBeUndefined();
+});
+
+test("a portfolio that can't be built says why, on a page that still fits", async ({ page }) => {
+  await check(page, "/app/portfolio?member=a&weight=0&weight=1");
+  await expect(page.getByText("one weight per member, or none")).toBeVisible();
+});
+
+test("the portfolio shows its members and the sidebar links to it", async ({ page }) => {
+  await page.goto("/app/strategies");
+  const menu = page.getByRole("button", { name: "Menu" });
+  if (await menu.isVisible()) await menu.click(); // phones: the sidebar is a drawer
+  await page.getByRole("link", { name: "Portfolio" }).first().click();
+  await expect(page).toHaveURL(/\/app\/portfolio$/);
+  await expect(page.getByRole("heading", { name: "Portfolio", level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /Combined equity at the stated weights/ }),
+  ).toBeVisible();
+  await expect(page.getByText("Reported for your decision.")).toBeVisible();
 });

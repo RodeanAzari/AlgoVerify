@@ -625,6 +625,16 @@ table.data a.primary:hover {
   stroke: var(--blue);
   stroke-width: 1.5;
 }
+.c-line-muted {
+  fill: none;
+  stroke: var(--chart-muted);
+  stroke-width: 1.25;
+}
+.c-line-combined {
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 1.75;
+}
 .c-area {
   fill: var(--chart-muted);
 }

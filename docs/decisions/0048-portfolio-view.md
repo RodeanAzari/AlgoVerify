@@ -44,3 +44,23 @@ Date: 2026-12-08. Status: accepted (owner, 8 Dec: A3 plan step 5). Code: `pipeli
   - Stated weights of 3 and 1 show 75% and 25%, and "what it adds" equals the portfolio without the member.
   - Unkept, errored, zero, negative, exponent, mismatched, duplicate, oddly named and too many members are refused with their reasons. Another workspace finds nothing.
   - Six planted bugs were each caught. A seventh exposed a check that couldn't fail on its own: only a completed run has a result hash. It was removed.
+
+**5c, the page** (`web/app/app/portfolio/page.tsx`, from `design/app-portfolio.html`):
+- The sidebar's Portfolio item now links to the page.
+- **Summary row:** strategies, combined Sharpe, combined drawdown, drawdown range, average correlation, peak margin.
+- **Combined equity chart:** the combination in white over each member in grey, from 1.0x. The y-axis prints enough decimals that its ticks differ (`tickDigits`).
+- **Strategies table:** weight, Sharpe, drawdown, risk share and status. The trial number and count sit under the name, and research members carry the design's planning-only note.
+- **Correlation matrix.**
+- **"What it adds":** for the member named in `?adds=`, else the last, with links to the others, and the note "Reported for your decision".
+- **Margin together:** the combined peak and each member's, with the initial-margin note.
+- **Weights:** read from the address. The design's "Change weights" and "Add a strategy" buttons wait for a job worker (owner, 4 Dec).
+- A portfolio that can't be built shows the API's reason. An unknown run is the 404 page.
+- **Changes from the design:**
+  - Per-member peak margin moved from the table to the margin panel.
+  - The table headers are shortened to "Drawdown" and "Risk share", and the trials count shares the name cell, so the status column fits at 1440 px.
+  - There's no dollar margin, because no capital amount is stated: every figure is a share.
+  - There's no crisis correlation yet.
+- **Verified:**
+  - Vitest: 7 new tests (query building, status shapes, the chosen addition, date span, tick digits).
+  - Playwright: the page renders, fits and passes axe at 1440 and 390 px. The refused page shows its reason. The sidebar link opens it, on phones through the menu. An unknown member is a 404.
+  - Checked by eye in screenshots at both widths on the sample database.

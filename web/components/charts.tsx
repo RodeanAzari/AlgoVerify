@@ -3,7 +3,7 @@
 // a dashed line for gate 06's bar. Every chart has role="img" and a description that
 // states what it shows.
 import { count, decimal, percent, stat } from "@/lib/format";
-import { extent, linear, linePath, ticks } from "@/lib/scale";
+import { extent, linear, linePath, tickDigits, ticks } from "@/lib/scale";
 
 const W = 680;
 const LW = 460; // the ledger chart sits in the narrow column
@@ -158,5 +158,55 @@ function TimeTicks({
         </text>
       ))}
     </g>
+  );
+}
+
+/** The combined equity in white over each member's in grey, all from 1.0x, by session. */
+export function PortfolioChart({
+  dates,
+  combined,
+  members,
+}: {
+  dates: string[];
+  combined: number[];
+  members: { name: string; equity: number[] }[];
+}) {
+  const H = 300;
+  const all = [1, ...combined, ...members.flatMap((m) => m.equity)];
+  const levels = extent(all);
+  if (!levels || combined.length < 2) {
+    return <p className="empty">The members share fewer than two sessions.</p>;
+  }
+  const x = linear(0, combined.length - 1, PAD.left, W - PAD.right);
+  const y = linear(levels[0], levels[1], H - PAD.bottom, PAD.top);
+  const line = (values: number[]) => linePath(values.map((v, i) => [x(i), y(v)]));
+  const last = combined[combined.length - 1] ?? 1;
+  const description =
+    `Combined equity at the stated weights over ${count(dates.length)} overlapping sessions, ` +
+    `from 1.0x to ${stat(last)}x, drawn over each of ${count(members.length)} strategies.`;
+  const labelAt = [0, Math.floor((dates.length - 1) / 2), dates.length - 1];
+  const levelTicks = ticks(levels[0], levels[1], 4);
+  const digits = tickDigits(levelTicks);
+  return (
+    <div className="chart-wrap" tabIndex={0} role="region" aria-label="Chart, scrolls sideways">
+      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={description}>
+        <YAxis y={y} values={levelTicks} format={(v) => `${stat(v, digits)}x`} />
+        {[...new Set(labelAt)].map((i, k, shown) => (
+          <text
+            key={i}
+            className="c-tick"
+            x={x(i)}
+            y={H - 8}
+            textAnchor={k === 0 ? "start" : k === shown.length - 1 ? "end" : "middle"}
+          >
+            {dates[i]}
+          </text>
+        ))}
+        {members.map((m) => (
+          <path key={m.name} className="c-line-muted" d={line(m.equity)} />
+        ))}
+        <path className="c-line-combined" d={line(combined)} />
+      </svg>
+    </div>
   );
 }

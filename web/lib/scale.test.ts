@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extent, linear, linePath, ticks } from "./scale";
+import { extent, linear, linePath, tickDigits, ticks } from "./scale";
 
 describe("linear", () => {
   it("maps the domain ends onto the range ends, reversed ranges included", () => {
@@ -35,5 +35,15 @@ describe("extent and linePath", () => {
   });
   it("starts with a move and continues with lines", () => {
     expect(linePath([[0, 1], [2.25, 3]])).toBe("M0.0,1.0L2.3,3.0"); // prettier-ignore
+  });
+});
+
+describe("tickDigits", () => {
+  it("prints neighbouring ticks differently, with at least two decimals", () => {
+    expect(tickDigits([1, 1.5, 2])).toBe(2);
+    expect(tickDigits([0.998, 1, 1.002])).toBe(3);
+    expect(tickDigits([0.9995, 1, 1.0005])).toBe(4);
+    expect(tickDigits([1])).toBe(2);
+    expect(tickDigits([])).toBe(2);
   });
 });

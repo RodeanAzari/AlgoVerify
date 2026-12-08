@@ -42,3 +42,14 @@ export function linePath(points: [number, number][]): string {
     .map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`)
     .join("");
 }
+
+/** Decimals needed so that neighbouring ticks print differently: at least 2. */
+export function tickDigits(values: number[]): number {
+  const steps = values
+    .slice(1)
+    .map((v, i) => Math.abs(v - (values[i] ?? v)))
+    .filter((d) => d > 0);
+  if (steps.length === 0) return 2;
+  const step = Math.min(...steps);
+  return Math.max(2, Math.ceil(-Math.log10(step) - 1e-9));
+}

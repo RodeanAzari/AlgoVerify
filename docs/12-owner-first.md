@@ -70,6 +70,7 @@ Local web pages built from the reference designs: the audit report, the strategi
 - Combined equity and drawdown at stated weights, with the bootstrapped drawdown range from gate 08 applied to the combination.
 - Margin used together, for futures and options.
 - A new strategy's report shows what it adds to the existing set: the change in combined Sharpe and drawdown. Reported, no pass mark.
+- Built 8 Dec 2026 (`decisions/0048-portfolio-view.md`): `pipeline/portfolio.py`, `GET /api/portfolio` and `/app/portfolio`. Members are completed runs with kept results, with weights given in the address, defaulting to each strategy's latest trial at equal weights. Margin is initial margin on the most contracts held in a session. Crisis correlation and changing weights from the page are not built yet.
 
 ## Paper and live trading
 

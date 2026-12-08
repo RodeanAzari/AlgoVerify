@@ -20,6 +20,7 @@ import pytest
 from sqlalchemy import text
 
 from engine.runner import EngineError, RunOutput
+from pipeline.futures_trial import opening_range_spec, opening_range_window
 from pipeline.gate_09 import run_gate_09
 from pipeline.gates.publishing import publish_thresholds
 from pipeline.gates.runner import GateResult, Mode, Outcome
@@ -27,7 +28,7 @@ from pipeline.gates.thresholds import GateThreshold, Op, Thresholds
 from pipeline.holdout_store import HOLDOUT_DIR_ENV
 from pipeline.ledger.chain import EventKind, LedgerRecord
 from pipeline.ledger.store import load_chain, set_workspace
-from pipeline.marketdata.futures import read_futures_snapshot
+from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
 from pipeline.outputs import OutputStore, OutputStoreError
 from pipeline.runs import Market, TrialResult, run_trial
@@ -149,13 +150,19 @@ def _trial(dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp: Pa
     )  # fmt: skip
 
 
+def _window(tables: FuturesTables, first: date, last: date) -> dict[str, str]:
+    return opening_range_window(tables, opening_range_spec(), start=first, end=last)
+
+
 def _gate_09(dbs: Databases, ws: str, run_id: str, algorithm: Path, snapshot: Path,
-             outputs: OutputStore, config: Path, tmp: Path,
-             bt: _Backtest) -> GateResult:  # fmt: skip
+             outputs: OutputStore, config: Path, tmp: Path, bt: _Backtest,
+             window: Callable[[FuturesTables, date, date], dict[str, str]] = _window,
+             ) -> GateResult:  # fmt: skip
     return run_gate_09(
         dbs.app, workspace_id=ws, run_id=run_id, algorithm=algorithm,
         holdout_snapshot=snapshot, holdout=HOLDOUT, outputs=outputs, work=tmp / uuid4().hex,
         clock=lambda: T + timedelta(days=1), backtest=bt, thresholds_directory=config,
+        window=window,
     )  # fmt: skip
 
 
@@ -180,6 +187,7 @@ def test_gate_09_reads_after_recording_runs_the_holdout_and_records_its_result(
         dbs.app, workspace_id=ws, run_id=trial.record.run_id, algorithm=algorithm,
         holdout_snapshot=store, holdout=HOLDOUT, outputs=outputs, work=work,
         clock=lambda: T + timedelta(days=1), backtest=bt, thresholds_directory=config,
+        window=_window,
     )  # fmt: skip
     assert result.result is outcome
     assert result.details["above_range"] is (outcome is Outcome.PASS)
@@ -189,9 +197,11 @@ def test_gate_09_reads_after_recording_runs_the_holdout_and_records_its_result(
     holdout_sessions = [d for d, _ in bt.sessions if d >= HOLDOUT_START]
     assert parameters["start"] == holdout_sessions[0].isoformat() == HOLDOUT_START.isoformat()
     assert parameters["end"] == holdout_sessions[-1].isoformat()
-    assert {k: v for k, v in parameters.items() if k not in ("start", "end")} == {
-        k: v for k, v in trial.record.parameters.items() if k not in ("start", "end")
-    }
+    # The window's parameters are rederived for the holdout; every other one is the trial's.
+    expected = _window(read_futures_snapshot(snapshot_dir).tables, holdout_sessions[0],
+                       holdout_sessions[-1])  # fmt: skip
+    assert parameters == {**trial.record.parameters, **expected}
+    assert parameters["contracts"] != trial.record.parameters["contracts"]
     assert result.details["holdout_returns"] == len(holdout_sessions) - 1
     assert not lean_data.exists()  # the LEAN copy of the holdout is gone
     kinds = [r.kind for r in _chain(dbs, ws)]
@@ -271,4 +281,30 @@ def test_what_would_waste_the_read_is_refused_before_it(
     with pytest.raises(error, match=match):
         _gate_09(dbs, ws, run_id, code, snapshot, outputs, config, tmp_path, bt)
     assert _chain(dbs, ws) == before
+    assert bt.calls == []
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        lambda t, a, b: {**_window(t, a, b), "range_minutes_new": "5"},  # adds a parameter
+        lambda t, a, b: {"contracts": _window(t, a, b)["contracts"]},  # no start or end
+        lambda t, a, b: {**_window(t, a, b), "start": "2024-01-02"},  # not the holdout
+    ],
+)
+def test_a_window_that_changes_more_than_the_window_is_an_error(
+    dbs: Databases,
+    ws: str,
+    snapshot_dir: Path,
+    store: Path,
+    config: Path,
+    outputs: OutputStore,
+    tmp_path: Path,
+    window: Callable[[FuturesTables, date, date], dict[str, str]],
+) -> None:
+    algorithm = _algorithm(tmp_path)
+    run_id = _trial(dbs, ws, snapshot_dir, algorithm, tmp_path, outputs).record.run_id
+    bt = _Backtest(snapshot_dir, _up)
+    result = _gate_09(dbs, ws, run_id, algorithm, store, outputs, config, tmp_path, bt, window)
+    assert (result.result, result.details) == (Outcome.ERROR, {"error": "ValueError"})
     assert bt.calls == []

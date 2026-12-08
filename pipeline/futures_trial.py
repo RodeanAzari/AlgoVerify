@@ -132,23 +132,35 @@ def opening_range_parameters(
     if not isinstance(spec.universe, FuturesUniverse) or not isinstance(spec.costs, FuturesCosts):
         raise ValueError("not a futures spec")
     root = spec.universe.root
-    calendar = str(tables.roots.set_index("root").loc[root, "calendar"])
-    schedule = roll_schedule(tables, root, roll_rule(spec))
     return {
-        "start": start.isoformat(),
-        "end": end.isoformat(),
+        **opening_range_window(tables, spec, start=start, end=end),
         "cash": str(cash),
         "slippage_ticks": str(spec.costs.slippage_ticks),
         "commission": format(Decimal(spec.costs.commission_per_contract), "f"),
-        "contracts": contracts_parameter(tables, root, schedule, start, end),
-        "skip": ",".join(
-            d.isoformat() for d in early_closes(tables, calendar) if start <= d <= end
-        ),
         **{name: str(p.value) for name, p in spec.parameters.items()},
         "root": root,
         "lean_future": lean_future,
         "margin_initial": str(margin[0]),
         "margin_maintenance": str(margin[1]),
+    }
+
+
+def opening_range_window(
+    tables: FuturesTables, spec: Spec, *, start: date, end: date
+) -> dict[str, str]:
+    """The parameters that depend on the window and its data: the window itself, the
+    contract held on each session (the spec's roll rule) and the early closes skipped.
+    Gate 09 rederives them for the holdout (decision 0047); nothing else changes."""
+    root = _futures_root(spec)
+    calendar = str(tables.roots.set_index("root").loc[root, "calendar"])
+    schedule = roll_schedule(tables, root, roll_rule(spec))
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "contracts": contracts_parameter(tables, root, schedule, start, end),
+        "skip": ",".join(
+            d.isoformat() for d in early_closes(tables, calendar) if start <= d <= end
+        ),
     }
 
 

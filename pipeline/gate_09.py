@@ -9,8 +9,9 @@ cleared gates 00 to 08, it:
    the trial's development equity is kept in the results store;
 2. records the read (``open_holdout``, decision 0046), committed before any data is read;
 3. reads the holdout snapshot, writes its data for LEAN and runs the trial's code and
-   parameters on the holdout sessions only (``start`` and ``end`` set to the first and
-   last holdout sessions; earlier bars are there for warm-up);
+   parameters on the holdout sessions only: the window-dependent parameters (``start``,
+   ``end``, and for the opening-range template the contracts held and sessions skipped)
+   are rederived for the holdout by ``window``; earlier bars are there for warm-up;
 4. measures gate 09 (``pipeline.gates.holdout_sharpe``) against the development equity,
    judges it with the trial's thresholds and records it as the trial's gate 09 result.
 
@@ -21,7 +22,7 @@ LEAN copy of the holdout data is deleted when the run ends.
 
 import shutil
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -37,7 +38,7 @@ from pipeline.holdout import HoldoutWindows
 from pipeline.holdout_read import open_holdout
 from pipeline.holdout_store import in_holdout_store
 from pipeline.ledger.store import set_workspace
-from pipeline.marketdata.futures import _read_futures_snapshot
+from pipeline.marketdata.futures import FuturesTables, _read_futures_snapshot
 from pipeline.outputs import OutputStore
 from pipeline.runs import Backtest, append_gate_result, futures_trial_data, hash_code, load_run
 
@@ -62,9 +63,15 @@ def run_gate_09(
     work: Path,
     clock: Callable[[], datetime],
     backtest: Backtest = run_backtest,
+    window: Callable[[FuturesTables, date, date], dict[str, str]],
     thresholds_directory: Path = THRESHOLDS_DIR,
 ) -> GateResult:
-    """Run gate 09 for gated trial ``run_id`` and return its recorded result."""
+    """Run gate 09 for gated trial ``run_id`` and return its recorded result.
+
+    ``window(tables, first, last)`` gives the parameters that depend on the window and
+    its data (for the opening-range template, ``opening_range_window``): it must set
+    ``start`` and ``end`` and may replace only parameters the trial already has. Every
+    other parameter is the trial's own."""
     with db.begin() as conn:
         set_workspace(conn, workspace_id)
         run = load_run(conn, workspace_id, run_id)
@@ -97,8 +104,17 @@ def run_gate_09(
         sessions = [d for d in data.sessions if d >= read.start]
         if len(sessions) < 3:
             raise ValueError("the holdout has fewer than three sessions")
-        parameters = {**run.parameters, "start": sessions[0].isoformat(),
-                      "end": sessions[-1].isoformat()}  # fmt: skip
+        if not isinstance(data.tables, FuturesTables):
+            raise TypeError("gate 09 runs futures trials only")
+        derived = window(data.tables, sessions[0], sessions[-1])
+        if not {"start", "end"} <= set(derived) <= set(run.parameters):
+            raise ValueError("the window parameters must set start and end and add nothing")
+        if (derived["start"], derived["end"]) != (
+            sessions[0].isoformat(),
+            sessions[-1].isoformat(),
+        ):
+            raise ValueError("the window parameters must cover the holdout sessions")
+        parameters = {**run.parameters, **derived}
         try:
             output = data.closes(backtest(
                 lean_data=data.write_lean(work / "lean"), algorithm=algorithm,

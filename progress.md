@@ -26,7 +26,8 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
    LEAN stays the backtest engine. Pieces: (1) DONE decision and docs; (2) DONE Python guard
    `live/guard.py`; (3) broker interface + `ib_async`, fake broker for tests, bars/orders/fills
    recorded; (4) live NQ opening-range version, same trades as `futures_reference.py`;
-   (5) runner + IB Gateway container, re-login alert, kill switch tested in IBKR paper.
+   (5) runner against IB Gateway on Windows (owner logs in), re-login alert, kill switch
+   tested in IBKR paper.
 
 ## Built, by area (decision records in docs/decisions/)
 
@@ -121,11 +122,9 @@ strategy. No command yet runs gate 09 on real data.
 
 ## Open questions for the owner
 
-- A4 step 2 (asked 9 Dec, unanswered): CME real-time data shared with the paper account?
-  IB Gateway in Docker with IBC (credentials file, mode 600) or by hand on Windows? How the
-  Sunday re-login alert reaches the owner? Remove the LEAN guard (`live/lean/`, `deploy.py`,
-  `simulated.py`) once the Python guard is in use?
-
+- A4 step 2 (owner 9 Dec): market data "I think" (check real-time, refuse delayed); IB Gateway
+  on Windows, logged in by hand; remove the LEAN guard once the Python one is in use. Open:
+  how the re-login alert reaches the owner.
 - Live risk limits (max contracts, daily loss, open orders): owner to set in a new
   `live/config/` version before anything goes live; version 1 is paper-only placeholders.
 - Owner ledger database `algoverify_owner`: set up 4 Dec (11a). No command yet runs research

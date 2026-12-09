@@ -52,6 +52,8 @@ Trade-log audits run gates 03, 06 and 08 only.
 
 Gate 00 also checks at least five full calendar years of data and a look-ahead rerun; a gate passes only if its statistic and every check in its config pass (`decisions/0029-gate-00.md`).
 
+Gate 01 for the owner's hand-written strategies runs known-answer tests: the trial's code is run in the engine on short hand-shaped price cases, and its trades must match the trades worked out by hand from the strategy's rules, exactly (`decisions/0050-gate-01-known-answers.md`). The second independent build remains gate 01 for customers' generated code.
+
 Gate 05's PBO combinations are purged with an embargo, and an anchored walk-forward over the same grid is reported beside it with no mark (`decisions/0032-gate-05-futures.md`).
 
 Gate 06 reports a Monte Carlo permutation test beside the Deflated Sharpe for futures trials, with no mark: the trial rerun on 100 permuted markets (`decisions/0033-gate-06-permutation-test.md`).

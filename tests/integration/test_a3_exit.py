@@ -10,8 +10,9 @@ the two strategies' kept results make a portfolio with a defined combined drawdo
 correlation.
 
 Gates 00 to 08 are stand-ins that report: run for real they need about 150 LEAN runs a
-trial, and gate 01 isn't built (0046). Their verdicts are tested elsewhere; here they only
-let a trial reach gate 09. Gate 09's own mark is the owner's (thresholds version 3).
+trial. Their verdicts are tested elsewhere (gate 01's on known answers in
+test_gate_01.py, 0050); here they only let a trial reach gate 09. Gate 09's own mark is
+the owner's (thresholds version 3).
 """
 
 import itertools

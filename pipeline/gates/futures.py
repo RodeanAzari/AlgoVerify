@@ -10,9 +10,10 @@ Gates built so far: 00 (decision 0029; the trial must be run with ``lookahead=Tr
 with ``neighbours=neighbour_parameters(...)``), 05 (decisions 0016, 0017, 0032; run with
 ``grid=``, the ``configuration_grid`` sets merged into the trial's parameters) and 06
 (decisions 0014, 0015, 0033; run with ``permutations=``), 07 (decision 0034) and 08
-(decision 0035) on the session-close equity: every gate a diagnostic run reaches except
-01, which waits for the owner. Gate 08 draws from its own stream of the run's seed
-(``GATE_08_STREAM``), so its paths do not depend on whether gate 02 ran.
+(decision 0035) on the session-close equity, and 01 on known answers (decision 0050)
+when the trial was run with ``known_answers=``; without them gate 01 is absent, so the
+trial can never read the holdout (decision 0046). Gate 08 draws from its own stream of
+the run's seed (``GATE_08_STREAM``), so its paths do not depend on whether gate 02 ran.
 """
 
 from collections.abc import Callable, Sequence
@@ -23,6 +24,7 @@ import numpy as np
 from pipeline.gates.audit import gate_00_futures
 from pipeline.gates.baseline_futures import gate_02_futures
 from pipeline.gates.costs import gate_03_futures
+from pipeline.gates.known_answers import gate_01
 from pipeline.gates.neighbours import gate_04
 from pipeline.gates.overfitting import gate_05
 from pipeline.gates.regimes import gate_07_futures
@@ -69,8 +71,11 @@ def futures_gates(spec: Spec, parameters: dict[str, str]) -> Callable[[GateInput
         if not isinstance(inputs.tables, FuturesTables):
             raise ValueError("a futures trial needs a futures snapshot")
         rng = np.random.default_rng(inputs.seed)
+        fidelity = ([] if inputs.known_answers is None
+                    else [gate_01(inputs.known_answers, inputs.known_answer_runs)])  # fmt: skip
         return [
             gate_00_futures(inputs.output, inputs.lookahead, inputs.tables, root, n_parameters),
+            *fidelity,
             gate_02_futures(inputs.output, inputs.tables, root, rule, lean_future, slippage,
                             commission, rng),
             gate_03_futures(inputs.output, inputs.tables, root, rule, lean_future, slippage,

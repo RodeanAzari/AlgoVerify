@@ -28,9 +28,11 @@ from engine.runner import FUTURES_CME_MOUNT, EngineError, RunOutput
 from pipeline.futures_trial import (
     opening_range_parameters,
     opening_range_spec,
+    opening_range_window,
     run_sample,
 )
 from pipeline.gates.futures import roll_rule
+from pipeline.gates.known_answers import KnownAnswerSetup, case_tables, load_known_answers
 from pipeline.gates.neighbours import neighbour_parameters
 from pipeline.gates.runner import Gate, Mode, Outcome
 from pipeline.gates.thresholds import load_thresholds
@@ -577,6 +579,95 @@ def test_a_gated_window_reaching_the_holdout_or_no_holdout_is_refused_before_rec
             thresholds=load_thresholds(2), mode=Mode.STANDARD, gates=_read_all,
             applies=lambda _g: True, backtest=_Backtest([]), market=Market.FUTURES,
         )  # fmt: skip
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        assert load_chain(conn, ws) == []
+
+
+KNOWN_ANSWERS = Path(__file__).resolve().parents[2] / "engine/known_answers/nq_opening_range.json"
+
+
+def _window(tables: FuturesTables, first: date, last: date) -> dict[str, str]:
+    return opening_range_window(tables, opening_range_spec(), start=first, end=last)
+
+
+def test_known_answer_cases_run_with_the_trials_code_and_are_logged(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path
+) -> None:
+    # Gate 01 on known answers (decision 0050): each case is its own data, run with the
+    # trial's parameters, the case's changes and the window derived from the case.
+    bt = _Backtest(_window_closes(snapshot_dir))
+    params = _params(snapshot_dir)
+    answers = load_known_answers(KNOWN_ANSWERS)
+    seen: list[GateInputs] = []
+
+    def gates(inputs: GateInputs) -> list[Gate]:
+        seen.append(inputs)
+        assert inputs.known_answers == answers
+        len(inputs.known_answer_runs)
+        return []
+
+    result = run_trial(
+        dbs.app, workspace_id=ws, strategy_id="nq", algorithm=algorithm,
+        snapshot_dir=snapshot_dir, parameters=params, seed=0, pipeline_version="test",
+        work=tmp_path / "w", clock=_clock(), thresholds=load_thresholds(2),
+        mode=Mode.STANDARD, gates=gates, applies=lambda _g: True, backtest=bt,
+        market=Market.FUTURES, holdout=AFTER_DATA,
+        known_answers=KnownAnswerSetup(answers, _window),
+    )  # fmt: skip
+    assert len(bt.calls) == 4  # the trial, then its three cases
+    trial_params, *cases = bt.params
+    assert trial_params == params
+    for got, case in zip(cases, answers.cases, strict=True):
+        first, last = case.sessions[0].date, case.sessions[-1].date
+        tables = case_tables(case, answers.contract, "SYN_NQ",
+                             read_futures_snapshot(snapshot_dir).tables.roots)  # fmt: skip
+        assert got == {**params, **case.parameters, **_window(tables, first, last)}
+        folder = tmp_path / "want" / str(first)
+        want = write_lean_futures(tables, "SYN_NQ", LEAN_FUTURES["NQ"], folder,
+                                  margin=(20_000, 18_000))  # fmt: skip
+        assert bt.digests[1 + answers.cases.index(case)] == _digest(want)
+    assert cases[2]["range_minutes"] == "15" and cases[0]["range_minutes"] == "30"
+    assert (cases[2]["start"], cases[2]["end"]) == ("2024-03-07", "2024-03-11")
+    assert all(bt.calls[i][1] == FUTURES_CME_MOUNT for i in range(4))
+    with dbs.app.begin() as conn:
+        set_workspace(conn, ws)
+        chain = load_chain(conn, ws)
+    robust = EventKind.ROBUSTNESS_RUN
+    assert [r.kind for r in chain] == [EventKind.TRIAL_STARTED, robust, robust, robust,
+                                       EventKind.RUN_FINISHED]  # fmt: skip
+    for record, run in zip(chain[1:4], seen[0].known_answer_runs, strict=True):
+        want_payload = robustness_payload(result.record.run_id, run.index, run,
+                                          "gate_01_known_answer")  # fmt: skip
+        assert record.payload_hash == payload_hash(want_payload)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"parameters": {"no_such_parameter": "1"}},
+        {"sessions": [{"date": "2024-03-09", "prices": [["10:00", "17000.00"]]}]},
+    ],
+)
+def test_a_case_file_that_cannot_be_built_is_refused_before_anything_is_recorded(
+    dbs: Databases, ws: str, snapshot_dir: Path, algorithm: Path, tmp_path: Path,
+    change: dict[str, Any],
+) -> None:  # fmt: skip
+    answers = load_known_answers(KNOWN_ANSWERS)
+    bad = answers.model_copy(update={"cases": [
+        answers.cases[0].model_validate({**answers.cases[0].model_dump(mode="json"), **change})
+    ]})  # fmt: skip
+    bt = _Backtest(_window_closes(snapshot_dir))
+    with pytest.raises(ValueError):
+        run_trial(
+            dbs.app, workspace_id=ws, strategy_id="nq", algorithm=algorithm,
+            snapshot_dir=snapshot_dir, parameters=_params(snapshot_dir), seed=0,
+            pipeline_version="test", work=tmp_path / "w", clock=_clock(),
+            thresholds=load_thresholds(2), mode=Mode.STANDARD, gates=_read_all,
+            applies=lambda _g: True, backtest=bt, market=Market.FUTURES, holdout=AFTER_DATA,
+            known_answers=KnownAnswerSetup(bad, _window),
+        )  # fmt: skip
+    assert bt.calls == []
     with dbs.app.begin() as conn:
         set_workspace(conn, ws)
         assert load_chain(conn, ws) == []

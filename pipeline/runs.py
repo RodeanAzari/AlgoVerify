@@ -51,6 +51,13 @@ from engine.runner import (
     run_backtest,
     session_closes,
 )
+from pipeline.gates.known_answers import (
+    KnownAnswerRun,
+    KnownAnswers,
+    KnownAnswerSetup,
+    case_parameters,
+    case_tables,
+)
 from pipeline.gates.publishing import require_published
 from pipeline.gates.runner import Gate, GateResult, Mode, Outcome, Verdict, run_gates
 from pipeline.gates.thresholds import Op, Thresholds
@@ -274,9 +281,10 @@ class LazyRuns[T](Sequence[T]):
 class GateInputs:
     """What a gate builder gets: the trial's output, its history, its grid runs, the
     snapshot it ran on, its recorded seed, from which gates draw randomness, its
-    look-ahead reruns, its gate 04 neighbour runs and its gate 06 permutation runs.
-    In ``run_trial`` the four sets of runs are ``LazyRuns``: a gate builder must not
-    read them, only pass them to the gates that measure them."""
+    look-ahead reruns, its gate 04 neighbour runs and its gate 06 permutation runs, and
+    gate 01's known-answer cases with their runs (None and empty when the trial has no
+    cases, decision 0050). In ``run_trial`` the five sets of runs are ``LazyRuns``: a
+    gate builder must not read them, only pass them to the gates that measure them."""
 
     output: RunOutput
     history: TrialHistory
@@ -286,6 +294,8 @@ class GateInputs:
     lookahead: Sequence[LookaheadRun] = ()
     neighbours: Sequence[GridRun] = ()
     permutations: Sequence[GridRun] = ()
+    known_answers: KnownAnswers | None = None
+    known_answer_runs: Sequence[KnownAnswerRun] = ()
 
 
 @dataclass(frozen=True)
@@ -440,11 +450,14 @@ _INSERT_SHARPE = text(
 
 
 def robustness_payload(
-    run_id: str, index: int, run: GridRun | LookaheadRun, purpose: str = "gate_05_grid"
+    run_id: str,
+    index: int,
+    run: GridRun | LookaheadRun | KnownAnswerRun,
+    purpose: str = "gate_05_grid",
 ) -> dict[str, JSONValue]:
     """A ``robustness_run`` payload: hashes only, since parameters are strategy content.
-    ``purpose`` is ``gate_05_grid``, ``gate_04_neighbour``, ``gate_00_lookahead`` or
-    ``gate_06_permutation``."""
+    ``purpose`` is ``gate_05_grid``, ``gate_04_neighbour``, ``gate_00_lookahead``,
+    ``gate_06_permutation`` or ``gate_01_known_answer``."""
     return {
         "run_id": run_id,
         "purpose": purpose,
@@ -487,9 +500,10 @@ def _close(
     lookahead: Sequence[LookaheadRun] = (),
     neighbours: Sequence[GridRun] = (),
     permutations: Sequence[GridRun] = (),
+    known_answers: Sequence[KnownAnswerRun] = (),
 ) -> None:
-    """Append grid, neighbour, look-ahead and permutation runs, gate results, trial
-    Sharpe and the closing record in one transaction."""
+    """Append grid, neighbour, look-ahead, permutation and known-answer runs, gate
+    results, trial Sharpe and the closing record in one transaction."""
 
     def entry(kind: EventKind, payload_hash_: str, thresholds_version: str | None) -> LedgerEntry:
         return LedgerEntry(
@@ -521,6 +535,11 @@ def _close(
         for i, run in enumerate(permutations):
             payload_hash_ = payload_hash(
                 robustness_payload(record.run_id, i, run, "gate_06_permutation")
+            )
+            append_event(conn, entry(EventKind.ROBUSTNESS_RUN, payload_hash_, None))
+        for case_run in known_answers:
+            payload_hash_ = payload_hash(
+                robustness_payload(record.run_id, case_run.index, case_run, "gate_01_known_answer")
             )
             append_event(conn, entry(EventKind.ROBUSTNESS_RUN, payload_hash_, None))
         for r in gate_results:
@@ -635,6 +654,19 @@ def _lookahead_cuts(data: _TrialData, parameters: dict[str, str]) -> list[date]:
     return [window[int(len(window) * f)] for f in LOOKAHEAD_FRACTIONS]
 
 
+def _known_answer_cases(
+    setup: KnownAnswerSetup, tables: FuturesTables, parameters: dict[str, str]
+) -> list[tuple[FuturesTables, dict[str, str]]]:
+    """Each case's data and run parameters (decision 0050). Raises on a case that
+    cannot be built, before the trial is recorded."""
+    out = []
+    for case in setup.answers.cases:
+        case_data = case_tables(case, setup.answers.contract, parameters["root"], tables.roots)
+        window = setup.window(case_data, case.sessions[0].date, case.sessions[-1].date)
+        out.append((case_data, case_parameters(parameters, case, window)))
+    return out
+
+
 def _refuse_window_past(parameters: dict[str, str], data: _TrialData) -> None:
     if data.data_until is None or "end" not in parameters:
         return
@@ -674,6 +706,7 @@ def run_trial(
     permutations: int = 0,
     outputs: OutputStore | None = None,
     holdout: HoldoutWindows | None = None,
+    known_answers: KnownAnswerSetup | None = None,
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
@@ -706,6 +739,11 @@ def run_trial(
     ``data_until``, and a window whose ``end`` is after it is refused. Gate 09 (phase A3)
     will be the holdout's only reader.
 
+    With ``known_answers`` (futures only, decision 0050) each case is built into its
+    own data and run with the trial's code and the case's parameters, for gate 01; each
+    run writes a ``robustness_run`` record. The cases are built before anything is
+    recorded, so a case file that cannot be built is refused, not counted.
+
     ``work`` must not exist yet. Inputs are checked first (the snapshot's hashes, the
     algorithm folder); a failure there raises before anything is recorded, since nothing
     ran. From the moment ``trial_started`` commits, the trial counts whatever happens.
@@ -718,6 +756,11 @@ def run_trial(
         data = _futures_data(snapshot_dir, dict(parameters), holdout)
         _refuse_window_past(parameters, data)
     cuts = _lookahead_cuts(data, parameters) if lookahead else []
+    cases: list[tuple[FuturesTables, dict[str, str]]] = []
+    if known_answers is not None:
+        if not isinstance(data.tables, FuturesTables):
+            raise ValueError("known-answer cases are built for futures trials only")
+        cases = _known_answer_cases(known_answers, data.tables, dict(parameters))
     if permutations < 0 or (permutations and data.write_lean_permuted is None):
         raise ValueError("permutation runs are built for futures trials only")
     code_hash = hash_code(algorithm)
@@ -767,6 +810,7 @@ def run_trial(
     cut_runs: list[LookaheadRun] = []
     neighbour_runs: list[GridRun] = []
     permuted_runs: list[GridRun] = []
+    case_runs: list[KnownAnswerRun] = []
     try:
         lean_data = data.write_lean(work / "lean")
         output = data.closes(
@@ -841,6 +885,24 @@ def run_trial(
                 permuted_runs.append(GridRun(dict(record.parameters), permuted_output))
             return permuted_runs
 
+        def make_known_answers() -> list[KnownAnswerRun]:
+            p = record.parameters
+            lean = LEAN_FUTURES[p["lean_future"]]
+            margin = (int(p["margin_initial"]), int(p["margin_maintenance"]))
+            for i, (tables, case_params) in enumerate(cases):
+                folder = work / "known_answers" / str(i)
+                case_output = backtest(
+                    lean_data=write_lean_futures(
+                        tables, p["root"], lean, folder / "lean", margin=margin
+                    ),
+                    algorithm=algorithm,
+                    parameters=case_params,
+                    work=folder / "run",
+                    data_mount=data.mount,
+                )
+                case_runs.append(KnownAnswerRun(i, case_params, case_output))
+            return case_runs
+
         sharpe = trial_sharpe(output)
         with db.begin() as conn:
             set_workspace(conn, workspace_id)
@@ -849,19 +911,21 @@ def run_trial(
         history = TrialHistory(record.trial_number, tuple(prior + own))
         inputs = GateInputs(output, history, LazyRuns(make_grid), data.tables, record.seed,
                             LazyRuns(make_lookahead), LazyRuns(make_neighbours),
-                            LazyRuns(make_permutations))  # fmt: skip
+                            LazyRuns(make_permutations),
+                            None if known_answers is None else known_answers.answers,
+                            LazyRuns(make_known_answers))  # fmt: skip
         verdict = run_gates(gates(inputs), thresholds, mode=mode, applies=applies)
         result_hash = _keep(outputs, record, output)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,
                {"status": "error", "error": _describe(exc)}, clock, grid=grid_runs,
                lookahead=cut_runs, neighbours=neighbour_runs,
-               permutations=permuted_runs)  # fmt: skip
+               permutations=permuted_runs, known_answers=case_runs)  # fmt: skip
         raise
     except BaseException:
         _close(db, record, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock,
                grid=grid_runs, lookahead=cut_runs, neighbours=neighbour_runs,
-               permutations=permuted_runs)  # fmt: skip
+               permutations=permuted_runs, known_answers=case_runs)  # fmt: skip
         raise
 
     finished: dict[str, JSONValue] = {
@@ -871,7 +935,7 @@ def run_trial(
         "first_failed": verdict.first_failed,
     }
     _close(db, record, EventKind.RUN_FINISHED, finished, clock, verdict.results, sharpe, grid_runs,
-           cut_runs, neighbour_runs, permuted_runs)  # fmt: skip
+           cut_runs, neighbour_runs, permuted_runs, case_runs)  # fmt: skip
     return TrialResult(record, output, result_hash, verdict)
 
 

@@ -100,8 +100,10 @@ Holdout storage: a separate folder plus tests proving nothing else reads it.
 6. DONE 8 Dec (0049): `tests/integration/test_a3_exit.py` (LEAN, synthetic): gate 09 read once,
    four second reads refused, two strategies' combined drawdown and correlation shown.
    A3's exit test is met; the owner confirmed it on 8 Dec and the phase moved to A4.
-Open: gate 01 (second independent build) for hand-written strategies; it now blocks every real
-holdout read (0046): ask the owner before gate 09 runs on real data.
+Gate 01 for hand-written strategies (owner chose known answers, 8 Dec; 0050): the trial's
+code runs on hand-shaped price cases whose trades were worked out by hand, must match exactly.
+`run_trial(known_answers=KnownAnswerSetup(...))`; template cases in `engine/known_answers/`.
+A real trial reads the holdout only with cases for its strategy.
 
 ## Known limits
 
@@ -123,7 +125,7 @@ holdout read (0046): ask the owner before gate 09 runs on real data.
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- pytest after 0049: 1022 passed, none skipped (LEAN incl., 20 min). `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
+- pytest after 0050: 1057 passed, none skipped (LEAN incl., 26 min). `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
   e2e 7 passed (the phone-menu test is skipped at desktop width by design); lint, mypy, tsc,
   pip-audit, pnpm audit, secrets.
 

@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+Price = Decimal | float
+
 
 @dataclass(frozen=True)
 class MinuteBar:
@@ -32,7 +34,7 @@ class MinuteBar:
     parts: int  # five-second bars received in the minute, traded or not
 
 
-def to_ticks(price: float | Decimal, tick: Decimal) -> int:
+def to_ticks(price: Price, tick: Decimal) -> int:
     """``price`` as a whole number of ticks; raises if it is off the grid."""
     exact = Decimal(str(price)) / tick
     if exact != exact.to_integral_value():
@@ -60,7 +62,13 @@ class MinuteBuilder:
         self._last: datetime | None = None
 
     def add(
-        self, start: datetime, open_: float, high: float, low: float, close: float, volume: float
+        self,
+        start: datetime,
+        open_: Price,
+        high: Price,
+        low: Price,
+        close: Price,
+        volume: Price,
     ) -> MinuteBar | None:
         """Take one five-second bar (``start`` is its UTC start); return the minute bar it
         completes, if any."""

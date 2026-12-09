@@ -1,0 +1,21 @@
+# 0052 — Paper and live trading connect to IBKR directly, not through LEAN
+
+Date: 2026-12-09. Status: accepted (owner, 9 Dec: "option 2, lets just use ikbr directly"). Phase A4, step 2.
+
+**Context.** docs/12 planned paper and live trading through LEAN's Interactive Brokers plugin, on the understanding that the engine and the plugin are open source (docs/10, first row). The plugin's source is public, but it does not run without a paid QuantConnect licence. Read on 9 Dec 2026 in `QuantConnect.InteractiveBrokersBrokerage/InteractiveBrokersBrokerage.cs` (github.com/QuantConnect/Lean.Brokerages.InteractiveBrokers, master): `Initialize` calls `ValidateSubscription()`, which posts to QuantConnect's `modules/license/read` for product 181 with the API user id and token, the machine name, user name, domain, operating system and the IP and MAC address of every network interface that is up. With no valid, unexpired licence it logs an error and calls `Environment.Exit(1)`. QuantConnect's pricing page, read the same day, shows live trading on the owner's own machine ("On-Premises") only on its Institution tier; the page loads its prices in the browser, so no price was read.
+
+**Options put to the owner.** 1: ask QuantConnect for a price and keep step 2 as planned. 2: connect to IBKR directly from `live/`. 3: paper trade in QuantConnect's cloud on a lower tier. Removing the licence check from the plugin was not offered.
+
+**Choice: 2.**
+- LEAN stays the backtest engine for every gate. Paper and live trading do not run in LEAN.
+- Each strategy that trades gets a live version in Python in `live/`, fed one bar at a time, like `engine/futures_reference.py` re-implements the NQ opening-range strategy. A test shows it makes the same trades as the LEAN algorithm on the same bars before it is deployed.
+- Reconciliation (gate 11, A4 step 3) compares paper fills with a LEAN rerun over the recorded bars, so a difference between the two versions shows up as a failed check.
+- The risk guard becomes plain Python between the strategy and the broker, with the same rules as 0051. Ledger records, the config and the kill command stay.
+- The connection uses `ib_async` (BSD-2-Clause, 3.1.0 on 9 Dec 2026), behind a small interface so tests run against a fake broker. IB Gateway stays IBKR's own program.
+
+**Consequences.**
+- No QuantConnect account, licence or telemetry.
+- Two versions of each traded strategy to keep in step; the tests and gate 11 are what keep them honest. The AI layer (A5) builds the LEAN version; a live version is written by hand for now.
+- docs/10's first row is corrected: the engine is open source and runs directly; the IBKR plugin needs a paid licence and is not used.
+
+**Still open (owner):** a CME real-time data subscription shared with the paper account; IB Gateway in Docker with IBC logging in, or by hand on Windows; how the Sunday re-login alert reaches the owner; whether the LEAN guard (`live/lean/`, `live/deploy.py`, `live/simulated.py`) is removed once the Python guard passes the same cases.

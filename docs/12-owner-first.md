@@ -77,13 +77,13 @@ Local web pages built from the reference designs: the audit report, the strategi
 Owner only. This code is never part of the customer product.
 
 - It lives in its own module, `live/`, which nothing in `api/` or `pipeline/` imports.
-- Broker: the owner's IBKR account, through LEAN's open-source Interactive Brokers plugin. API access needs an IBKR Pro account. The local connection asks for re-authentication every Sunday; a missed one stops trading, so alert on it.
+- Broker: the owner's IBKR account, connected directly from `live/` (`decisions/0052-ibkr-direct.md`). LEAN's Interactive Brokers plugin is not used: it will not run without a paid QuantConnect licence. Paper and live trading run each strategy's live version in Python; LEAN stays the backtest engine. API access needs an IBKR Pro account. The local connection asks for re-authentication every Sunday; a missed one stops trading, so alert on it.
 - Order: paper first. A strategy goes live only after it has passed gates 00 to 09 and completed the paper period in config (default 30 trading days) with reconciliation inside tolerance. An override by the owner is allowed and is written to the ledger.
 - Risk limits are config, checked before every order: maximum position per instrument, maximum daily loss, maximum open orders. A breach flattens and stops the strategy.
 - A kill switch stops all strategies with one command and is tested in paper before any live run.
 - Broker credentials stay in the local secrets store. They are never logged.
 - Gate 11 monitoring and reconciliation run on the live fills from day one.
-- Built 8 Dec 2026 (`decisions/0051-live-controls.md`), step 1 on LEAN's simulated broker: the risk guard in front of every deployed strategy (checked in `can_submit_order`, which LEAN calls before any order leaves), the versioned config in `live/config/` (version 1: placeholder limits, paper only), deployment records in the ledger, and the kill command `python -m live.kill`. The IBKR paper connection is step 2.
+- Built 8 Dec 2026 (`decisions/0051-live-controls.md`), step 1 on LEAN's simulated broker: the risk guard in front of every deployed strategy (checked in `can_submit_order`, which LEAN calls before any order leaves), the versioned config in `live/config/` (version 1: placeholder limits, paper only), deployment records in the ledger, and the kill command `python -m live.kill`. The IBKR paper connection is step 2; on 9 Dec 2026 the owner chose to connect to IBKR directly rather than through LEAN (`decisions/0052-ibkr-direct.md`).
 
 ## Data, kept cheap
 

@@ -13,7 +13,14 @@ met on 1 Dec, A2 on 7 Dec (0042), A3 on 8 Dec (0049); the owner confirmed the mo
 Decisions 0001-0019 stand (0020). Owner's first market is NQ; history bought from Databento (0023).
 
 A4 exit test: thirty days of paper trading reconcile with a rerun over the same dates.
-A4 plan: not yet proposed to the owner.
+A4 plan agreed 8 Dec ("go for it"; the owner has an IBKR account): 1 `live/` controls on LEAN's
+simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch tested in paper),
+3 reconciliation (gate 11, rerun on recorded bars), 4 monitoring vs gate 08, 5 30-day exit check.
+1. DONE 8 Dec (0051): `live/`: guard in front of the strategy (brokerage model's
+   `can_submit_order`; position, open orders, daily loss; flatten and quit), config
+   `live/config/1.json` (placeholder limits, paper only), ledger kinds `deployment_started`/
+   `deployment_stopped`/`kill_switch`/`live_override` + `live_events` (migration 0011),
+   `python -m live.kill`. Isolation test: nothing in api/pipeline/engine/ai imports live.
 
 ## Built, by area (decision records in docs/decisions/)
 
@@ -125,12 +132,14 @@ A real trial reads the holdout only with cases for its strategy.
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- pytest after 0050: 1057 passed, none skipped (LEAN incl., 26 min). `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
+- pytest after 0051: 1111 passed, none skipped (LEAN incl., 30 min). `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
   e2e 7 passed (the phone-menu test is skipped at desktop width by design); lint, mypy, tsc,
   pip-audit, pnpm audit, secrets.
 
 ## Open questions for the owner
 
+- Live risk limits (max contracts, daily loss, open orders): owner to set in a new
+  `live/config/` version before anything goes live; version 1 is paper-only placeholders.
 - Owner ledger database `algoverify_owner`: set up 4 Dec (11a). No command yet runs research
   on real NQ into it; ask the owner when they want one. It lives in Docker volume `pgdata`
   with no backup: raise backups before it holds real trials.

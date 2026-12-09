@@ -83,6 +83,7 @@ Owner only. This code is never part of the customer product.
 - A kill switch stops all strategies with one command and is tested in paper before any live run.
 - Broker credentials stay in the local secrets store. They are never logged.
 - Gate 11 monitoring and reconciliation run on the live fills from day one.
+- Built 8 Dec 2026 (`decisions/0051-live-controls.md`), step 1 on LEAN's simulated broker: the risk guard in front of every deployed strategy (checked in `can_submit_order`, which LEAN calls before any order leaves), the versioned config in `live/config/` (version 1: placeholder limits, paper only), deployment records in the ledger, and the kill command `python -m live.kill`. The IBKR paper connection is step 2.
 
 ## Data, kept cheap
 

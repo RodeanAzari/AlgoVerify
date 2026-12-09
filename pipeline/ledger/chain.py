@@ -52,6 +52,10 @@ class EventKind(StrEnum):
     EXPLORATION_RUN = "exploration_run"
     SWEEP_STARTED = "sweep_started"
     SWEEP_CHOICE = "sweep_choice"
+    DEPLOYMENT_STARTED = "deployment_started"
+    DEPLOYMENT_STOPPED = "deployment_stopped"
+    KILL_SWITCH = "kill_switch"
+    LIVE_OVERRIDE = "live_override"
 
 
 class LedgerEntry(BaseModel):

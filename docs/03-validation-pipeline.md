@@ -127,7 +127,7 @@ Append-only and hash-chained. It stores hashes and metadata, never strategy cont
 | Field | Meaning |
 |---|---|
 | `seq` | Per-workspace sequence number |
-| `kind` | `trial_started`, `gate_result`, `run_finished`, `run_cancelled`, `holdout_read`, `threshold_change`, `report_published`, `content_erased`, `reconciliation_run`, `robustness_run`, `exploration_run`, `sweep_started`, `sweep_choice`, `notebook_session`, `live_override` |
+| `kind` | `trial_started`, `gate_result`, `run_finished`, `run_cancelled`, `holdout_read`, `threshold_change`, `report_published`, `content_erased`, `reconciliation_run`, `robustness_run`, `exploration_run`, `sweep_started`, `sweep_choice`, `notebook_session`, `deployment_started`, `deployment_stopped`, `kill_switch`, `live_override` |
 | `strategy_id`, `trial_number`, `run_id` | What the event is about |
 | `payload_hash` | SHA-256 of the canonical JSON payload |
 | `spec_hash`, `code_hash`, `data_snapshot_id`, `thresholds_version`, `engine_version`, `seed` | Reproducibility inputs |

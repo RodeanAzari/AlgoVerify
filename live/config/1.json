@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "note": "Placeholders for paper trading only. The owner has not set risk limits, so nothing may go live under this version (docs/10-open-decisions.md).",
+  "paper_trading_days": 30,
+  "risk_set_by_owner": false,
+  "risk": {
+    "max_position": 1,
+    "max_daily_loss": 1000,
+    "max_open_orders": 2
+  }
+}

@@ -1,0 +1,120 @@
+"""Deployments in the ledger (docs/12-owner-first.md, "Paper and live trading"; decision 0051).
+
+A deployment is recorded before it runs (``deployment_started``) and once when it ends
+(``deployment_stopped``), as a trial is (CLAUDE.md rule 1). The kill switch writes
+``kill_switch`` naming the deployments it reached. Each record's payload is kept
+readable in ``live_events``, in the same transaction, so it can be checked against the
+chain. Payloads hold hashes, limits and reasons, never strategy content (rule 9).
+Deployments are not trials: they test nothing new, so they do not change trial counts.
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import Engine, bindparam, text
+from sqlalchemy.dialects.postgresql import JSONB
+
+from live.config import LiveConfig
+from pipeline.ledger.canonical import JSONValue, payload_hash
+from pipeline.ledger.chain import EventKind, LedgerEntry, LedgerRecord
+from pipeline.ledger.store import append_event, set_workspace
+
+
+class StopReason(StrEnum):
+    FINISHED = "finished"  # the strategy's own end, or the engine's end of data
+    RISK_BREACH = "risk_breach"  # the guard flattened and stopped it
+    KILL_SWITCH = "kill_switch"  # the owner's kill switch
+    ERROR = "error"  # it could not run or finish cleanly
+    CANCELLED = "cancelled"  # interrupted on this machine
+
+
+@dataclass(frozen=True)
+class Deployment:
+    deployment_id: str
+    strategy_id: str
+    broker: str  # "simulated" until the IBKR connection is built
+    code_hash: str  # the strategy's own folder, as a trial records it
+    guard_hash: str  # live/lean/algoverify_guard.py as deployed
+    parameters_hash: str
+    config: LiveConfig
+    engine_version: str
+
+
+_INSERT = text(
+    "INSERT INTO live_events (workspace_id, seq, kind, payload)"
+    " VALUES (:workspace_id, :seq, :kind, :payload)"
+).bindparams(bindparam("payload", type_=JSONB))
+
+
+def _write(db: Engine, entry: LedgerEntry, payload: dict[str, JSONValue]) -> LedgerRecord:
+    with db.begin() as conn:
+        set_workspace(conn, entry.workspace_id)
+        record = append_event(conn, entry)
+        conn.execute(_INSERT, {"workspace_id": record.workspace_id, "seq": record.seq,
+                               "kind": record.kind.value, "payload": payload})  # fmt: skip
+    return record
+
+
+def _entry(
+    workspace_id: str, kind: EventKind, d: Deployment, created_at: datetime, payload_hash_: str
+) -> LedgerEntry:
+    return LedgerEntry(
+        workspace_id=workspace_id, kind=kind, created_at=created_at,
+        payload_hash=payload_hash_, strategy_id=d.strategy_id, run_id=d.deployment_id,
+        code_hash=d.code_hash, engine_version=d.engine_version,
+    )  # fmt: skip
+
+
+def started_payload(d: Deployment) -> dict[str, JSONValue]:
+    return {
+        "deployment_id": d.deployment_id,
+        "broker": d.broker,
+        "guard_hash": d.guard_hash,
+        "parameters_hash": d.parameters_hash,
+        "config_version": d.config.version,
+        "config_hash": d.config.hash,
+        "risk": d.config.risk.model_dump(mode="json"),
+        "risk_set_by_owner": d.config.risk_set_by_owner,
+    }
+
+
+def record_started(
+    db: Engine, workspace_id: str, d: Deployment, clock: Callable[[], datetime]
+) -> LedgerRecord:
+    """Write ``deployment_started``. Commit before the deployment runs."""
+    payload = started_payload(d)
+    entry = _entry(workspace_id, EventKind.DEPLOYMENT_STARTED, d, clock(), payload_hash(payload))
+    return _write(db, entry, payload)
+
+
+def stopped_payload(
+    d: Deployment, reason: StopReason, fills: int, error: str | None
+) -> dict[str, JSONValue]:
+    return {"deployment_id": d.deployment_id, "reason": reason.value, "fills": fills,
+            "error": error}  # fmt: skip
+
+
+def record_stopped(
+    db: Engine, workspace_id: str, d: Deployment, reason: StopReason, clock: Callable[[], datetime],
+    *, fills: int = 0, error: str | None = None,
+) -> LedgerRecord:  # fmt: skip
+    """Write ``deployment_stopped``. ``error`` is a type name, never a message (rule 9)."""
+    payload = stopped_payload(d, reason, fills, error)
+    entry = _entry(workspace_id, EventKind.DEPLOYMENT_STOPPED, d, clock(), payload_hash(payload))
+    return _write(db, entry, payload)
+
+
+def record_kill_switch(
+    db: Engine, workspace_id: str, deployment_ids: Sequence[str], requested_at: datetime,
+    clock: Callable[[], datetime],
+) -> LedgerRecord:  # fmt: skip
+    """Write ``kill_switch``: when it was requested and the deployments it reached."""
+    payload: dict[str, JSONValue] = {
+        "requested_at": requested_at.isoformat(),
+        "deployments": list[JSONValue](sorted(deployment_ids)),
+    }
+    entry = LedgerEntry(workspace_id=workspace_id, kind=EventKind.KILL_SWITCH,
+                        created_at=clock(), payload_hash=payload_hash(payload))  # fmt: skip
+    return _write(db, entry, payload)

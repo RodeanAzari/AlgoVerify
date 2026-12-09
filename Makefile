@@ -63,7 +63,7 @@ lint:
 	cd web && pnpm -s lint
 
 typecheck:
-	uv run mypy pipeline engine api tests
+	uv run mypy pipeline engine api live tests
 	cd web && pnpm -s typecheck
 	cd web && pnpm -s exec openapi-typescript ../api/openapi.json --output .api-schema.check.ts >/dev/null \
 		&& cmp -s .api-schema.check.ts lib/api-schema.ts; s=$$?; rm -f .api-schema.check.ts; \

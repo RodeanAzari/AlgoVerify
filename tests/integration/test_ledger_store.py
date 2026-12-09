@@ -74,6 +74,8 @@ def test_every_event_kind_is_accepted(dbs: Databases, kind: EventKind) -> None:
         entry = entry.model_copy(update={"thresholds_version": "1"})
     if kind is EventKind.HOLDOUT_READ:  # must name its strategy, trial and code (0046)
         entry = entry.model_copy(update={"run_id": "r", "code_hash": "c" * 64})
+    if kind in (EventKind.DEPLOYMENT_STARTED, EventKind.DEPLOYMENT_STOPPED):  # 0051
+        entry = entry.model_copy(update={"run_id": "d", "code_hash": "c" * 64})
     _append(dbs.app, entry)
     assert _load(dbs.app, workspace_id)[0].kind is kind
 

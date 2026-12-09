@@ -36,6 +36,27 @@ def _draws(seed: str, day: date) -> tuple[int, time]:
     return side, (datetime.combine(day, time(9, 35)) + timedelta(minutes=rng.randrange(326))).time()
 
 
+def _round_trip(
+    b: pd.DataFrame, day: date, sent: pd.Timestamp, side: int, due: pd.Timestamp
+) -> list[tuple[pd.Timestamp, int, Decimal]]:
+    """The header's fills for an entry sent on the bar ending ``sent``: each market
+    order fills at the open of the next bar that traded, plus or minus the slippage.
+    The exit is sent on the first bar ending at or after ``due`` and before 15:45, or
+    at 15:45; an entry whose fill would come after 15:45 is cancelled."""
+    close_out = pd.Timestamp.combine(day, time(15, 45)).tz_localize(NY)
+
+    def fill(after: pd.Timestamp, quantity: int) -> tuple[pd.Timestamp, int, Decimal]:
+        bar = b[b["end"] > after].iloc[0]
+        return (bar["end"].tz_convert("UTC"), quantity,
+                Decimal(int(bar["open"])) * TICK + quantity * SLIP)  # fmt: skip
+
+    entry = fill(sent, side)
+    if entry[0] > close_out:
+        return []
+    exits = b[(b["end"] >= due) & (b["end"] < close_out)]
+    return [entry, fill(exits.iloc[0]["end"] if not exits.empty else close_out, -side)]
+
+
 def _reference(tables: FuturesTables, skip: set[date], seed: str,
                hold: int) -> list[tuple[pd.Timestamp, int, Decimal]]:  # fmt: skip
     spec = random_entry_spec()
@@ -53,16 +74,8 @@ def _reference(tables: FuturesTables, skip: set[date], seed: str,
         entries = b[(b["at"] >= entry_at) & (b["at"] <= time(15, 30))]
         if entries.empty:
             continue
-        entry = entries.iloc[0]
-        fills.append((entry["end"].tz_convert("UTC"), side,
-                      Decimal(int(entry["close"])) * TICK + side * SLIP))  # fmt: skip
-        due = entry["end"] + pd.Timedelta(minutes=hold)
-        close_out = pd.Timestamp.combine(day, time(15, 45)).tz_localize(NY)
-        exits = b[(b["end"] >= due) & (b["end"] < close_out)]
-        last = exits.iloc[0] if not exits.empty else b[b["end"] <= close_out].iloc[-1]
-        when = last["end"] if not exits.empty else close_out
-        fills.append((when.tz_convert("UTC"), -side,
-                      Decimal(int(last["close"])) * TICK - side * SLIP))  # fmt: skip
+        sent = entries.iloc[0]["end"]
+        fills.extend(_round_trip(b, day, sent, side, sent + pd.Timedelta(minutes=hold)))
     return fills
 
 

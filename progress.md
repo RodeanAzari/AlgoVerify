@@ -28,10 +28,12 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
    not yet run against IB Gateway); (4) live NQ opening-range version, same trades as `futures_reference.py`;
    (5) runner against IB Gateway on Windows (owner logs in), re-login alert, kill switch
    tested in IBKR paper.
-   Before piece 4: market orders fill at the next bar's open (0053, point 2).
+   DONE 9 Dec (0054, 0053 point 2): futures market orders fill at the next traded bar's open,
+   in LEAN, the reference, gates 01-03 and the A2 fixtures; ledger kind `engine_change`
+   (migration 0012). `make engine-change CHANGE=futures-fills-2` not yet run on the owner's ledger.
 Strategy Lab brief (`docs/strategy-lab-brief.md`, 0053): separate project, not built here. For
-AlgoVerify: next-bar-open fills; split NQ holdout (to 30 Nov 2025) and a sealed time vault
-(from 1 Dec 2025) before any real gate 09 read; time one full futures audit.
+AlgoVerify: split NQ holdout (to 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before
+any real gate 09 read; time one full futures audit.
 
 ## Built, by area (decision records in docs/decisions/)
 

@@ -7,10 +7,13 @@ times and costs we meant (the stock equivalent is ``engine/reference.py``).
 Rules, as in the algorithm's header: per regular session not skipped, on the scheduled
 contract, the opening range is the high and low of the bars ending 09:31 to 09:30 plus
 ``range_minutes`` (10:00 at the textbook 30) New York; the first bar ending after the
-range and up to 15:30 whose close breaks the range enters one
-contract at that close plus or minus the slippage; the position closes at 15:45 at the
-close of the last bar ending at or before 15:45, less or plus the slippage. Each
-contract traded pays the commission.
+range and up to 15:30 whose close breaks the range sends a market order for one
+contract; the position is closed by a market order at 15:45. A market order fills at the
+open of the contract's next bar that traded, the first ending after the bar it was
+placed on (after 15:45 for the close), plus or minus the slippage, and is timed at that
+bar's end (decision 0054). An entry whose bar would end after 15:45 is cancelled by the
+close and never fills; one ending at 15:45 fills, then the close. Each contract traded
+pays the commission.
 """
 
 from dataclasses import dataclass
@@ -77,19 +80,23 @@ def simulate(
         trigger = later[(later["close"] > high) | (later["close"] < low)]
         if trigger.empty:
             continue
-        entry = trigger.iloc[0]
-        side = 1 if entry["close"] > high else -1
-        fills.append(
-            RefFill(
-                entry["end"].tz_convert("UTC"),
-                int(month),
-                side,
-                Decimal(int(entry["close"])) * tick + side * slip,
-            )
-        )
-        last = b[b["at"] <= EXIT].iloc[-1]
-        exit_time = pd.Timestamp.combine(day, EXIT).tz_localize(NY).tz_convert("UTC")
-        fills.append(
-            RefFill(exit_time, int(month), -side, Decimal(int(last["close"])) * tick - side * slip)
-        )
+        signal = trigger.iloc[0]
+        side = 1 if signal["close"] > high else -1
+        entry = _next_bar(b, signal["at"])
+        if entry["at"] > EXIT:
+            continue  # cancelled by the close at 15:45
+        fills.append(_fill(entry, int(month), side, tick, slip))
+        fills.append(_fill(_next_bar(b, EXIT), int(month), -side, tick, slip))
     return fills, commission * len(fills)
+
+
+def _next_bar(day_bars: pd.DataFrame, after: time) -> pd.Series:
+    later = day_bars[day_bars["at"] > after]
+    if later.empty:
+        raise ValueError("no bar after an order on its day: the fill cannot be priced")
+    return later.iloc[0]
+
+
+def _fill(bar: pd.Series, month: int, quantity: int, tick: Decimal, slip: Decimal) -> RefFill:
+    price = Decimal(int(bar["open"])) * tick + quantity * slip
+    return RefFill(bar["end"].tz_convert("UTC"), month, quantity, price)

@@ -104,4 +104,4 @@ Recorded in `10-open-decisions.md`: whether to pay for a QuantConnect organisati
 
 ## Strategy Lab
 
-A separate, owner-only project that will use AlgoVerify as its judge: `strategy-lab-brief.md`, reviewed in `decisions/0053-strategy-lab-brief.md`. It is not built in this repository, and the interface it asks for (brief, section 2) waits until the owner says so. Two of the review's outcomes are AlgoVerify work: market orders fill at the next bar's open, and the NQ holdout is split into a holdout and a sealed time vault.
+A separate, owner-only project that will use AlgoVerify as its judge: `strategy-lab-brief.md`, reviewed in `decisions/0053-strategy-lab-brief.md`. It is not built in this repository, and the interface it asks for (brief, section 2) waits until the owner says so. Two of the review's outcomes are AlgoVerify work: market orders fill at the next bar's open (built 9 Dec, `decisions/0054-next-bar-open-fills.md`), and the NQ holdout is split into a holdout and a sealed time vault.

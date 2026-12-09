@@ -32,6 +32,9 @@ LEAN_IMAGE = (
 )
 ALGORITHM_CLASS = "Strategy"
 _MAX_RESULT_BYTES = 50 * 1024 * 1024
+# The tag an algorithm cancels its own unfilled order with (decision 0054). Any other
+# cancel, such as LEAN's own on an expired contract, is an unfilled order and an error.
+STRATEGY_CANCEL = "cancelled by the strategy"
 _NEW_YORK = ZoneInfo("America/New_York")
 
 
@@ -169,6 +172,15 @@ def run_backtest(
     return parse_results(results)
 
 
+def _withdrawn(order: dict[str, Any]) -> bool:
+    """Cancelled by the algorithm itself, with nothing filled."""
+    return (
+        order["status"] == 5  # Canceled
+        and order.get("tag") == STRATEGY_CANCEL
+        and order.get("lastFillTime") is None
+    )
+
+
 def parse_results(results: Path) -> RunOutput:
     """Read fills and daily equity from LEAN's output folder. Raises EngineError."""
     main = results / f"{ALGORITHM_CLASS}.json"
@@ -210,7 +222,7 @@ def parse_results(results: Path) -> RunOutput:
         equity = [(int(v[0]), Decimal(v[4])) for v in series]  # [time, open, high, low, close]
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise EngineError("LEAN result file has an unexpected shape") from exc
-    unfilled = [o["id"] for o in doc["orders"].values() if o["status"] != 3]
+    unfilled = [o["id"] for o in doc["orders"].values() if o["status"] != 3 and not _withdrawn(o)]
     if unfilled:
         raise EngineError(f"orders not filled: {unfilled}")
     return RunOutput(sorted(fills, key=lambda f: f.order_id), equity, log)

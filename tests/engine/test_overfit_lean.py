@@ -29,6 +29,27 @@ START, END = date(2024, 1, 3), date(2024, 2, 28)
 TICK, SLIP = Decimal("0.25"), Decimal("0.25")  # the runs below set 1 tick of slippage
 
 
+def _round_trip(
+    b: pd.DataFrame, day: date, sent: pd.Timestamp, side: int, due: pd.Timestamp
+) -> list[tuple[pd.Timestamp, int, Decimal]]:
+    """The header's fills for an entry sent on the bar ending ``sent``: each market
+    order fills at the open of the next bar that traded, plus or minus the slippage.
+    The exit is sent on the first bar ending at or after ``due`` and before 15:45, or
+    at 15:45; an entry whose fill would come after 15:45 is cancelled."""
+    close_out = pd.Timestamp.combine(day, time(15, 45)).tz_localize(NY)
+
+    def fill(after: pd.Timestamp, quantity: int) -> tuple[pd.Timestamp, int, Decimal]:
+        bar = b[b["end"] > after].iloc[0]
+        return (bar["end"].tz_convert("UTC"), quantity,
+                Decimal(int(bar["open"])) * TICK + quantity * SLIP)  # fmt: skip
+
+    entry = fill(sent, side)
+    if entry[0] > close_out:
+        return []
+    exits = b[(b["end"] >= due) & (b["end"] < close_out)]
+    return [entry, fill(exits.iloc[0]["end"] if not exits.empty else close_out, -side)]
+
+
 def _reference(
     tables: FuturesTables, skip: set[date], knobs: dict[str, int]
 ) -> list[tuple[pd.Timestamp, int, Decimal]]:
@@ -55,15 +76,8 @@ def _reference(
         if move == 0 or abs(move) * 10 < knobs["threshold_tenths"]:
             continue
         side = 1 if move > 0 else -1
-        fills.append((bar["end"].tz_convert("UTC"), side,
-                      Decimal(int(bar["close"])) * TICK + side * SLIP))  # fmt: skip
         due = bar["end"] + pd.Timedelta(minutes=knobs["hold_minutes"])
-        close_out = pd.Timestamp.combine(day, time(15, 45)).tz_localize(NY)
-        exits = b[(b["end"] >= due) & (b["end"] < close_out)]
-        last = exits.iloc[0] if not exits.empty else b[b["end"] <= close_out].iloc[-1]
-        when = last["end"] if not exits.empty else close_out
-        fills.append((when.tz_convert("UTC"), -side,
-                      Decimal(int(last["close"])) * TICK - side * SLIP))  # fmt: skip
+        fills.extend(_round_trip(b, day, bar["end"], side, due))
     return fills
 
 

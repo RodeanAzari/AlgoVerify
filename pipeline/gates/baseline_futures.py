@@ -8,20 +8,23 @@ strategy's roll rule holds on that session. The statistic is the one-sided p-val
 the strategy's total net P&L in dollars among the draws, p = (k + 1) / (n + 1), where k
 counts draws at or above it (decision 0010).
 
-Pricing, the same for the strategy's trades and the draws (decision 0025's fill model):
+Pricing, the same for the strategy's trades and the draws (decision 0054's fill rule,
+which replaced 0025's close of the signal bar):
 
-- the price at a point is the close of the contract's latest one-minute bar ending at
-  or before it in the same session; a session where the contract has no such bar
-  cannot price the point;
-- a buy pays that close plus the stated slippage in ticks, a sell receives it less the
+- the price at a point is the open of the contract's first one-minute bar ending at or
+  after it in the same session: a market order sent as the minute before the point
+  began fills at the next trade; a session where the contract has no such bar cannot
+  price the point;
+- a buy pays that open plus the stated slippage in ticks, a sell receives it less the
   slippage, and each contract pays the stated commission on entry and on exit;
 - net P&L = direction x contracts x multiplier x (exit price - entry price) - commission.
 
-A fill must equal that price exactly, at a minute boundary inside a session of the
-root's calendar; anything else (a limit fill, a contract the data does not hold)
-raises. A trade runs from flat to flat per contract; a fill through zero closes one and
-opens the next. Adding to or reducing an open position raises. A position open at the
-window's last session is valued as if closed at that session's close, with costs.
+A fill must be at the end of one of the contract's bars, inside a session of the root's
+calendar, and equal that bar's open plus or minus the slippage exactly; anything else (a
+limit fill, a contract the data does not hold) raises. A trade runs from flat to flat
+per contract; a fill through zero closes one and opens the next. Adding to or reducing
+an open position raises. A position open at the window's last session is valued at the
+close of the contract's last bar of that session, with costs: a valuation, not a fill.
 
 A draw is eligible only if both its points can be priced and its exit session comes
 before the contract's last trading session, so a draw never uses a stale price from a
@@ -66,6 +69,7 @@ class Market:
     months: list[int]  # contract index -> YYYYMM
     expiry_days: list[int]  # contract index -> day of the month of its last trading day
     keys: Ints  # sorted bar keys
+    bar_opens: Ints  # open in ticks, per bar
     bar_closes: Ints  # close in ticks, per bar
     tick: Decimal
     multiplier: Decimal
@@ -111,7 +115,7 @@ def market(tables: FuturesTables, root: str, schedule: pd.DataFrame) -> Market:
     return Market(
         opens, closes, held, last_trade.astype(np.int64), months,
         [d.day for d in c["last_trade"]], keys[order],
-        b["close"].to_numpy(dtype=np.int64)[order],
+        b["open"].to_numpy(dtype=np.int64)[order], b["close"].to_numpy(dtype=np.int64)[order],
         Decimal(str(roots.loc[root, "tick_size"])), Decimal(str(roots.loc[root, "multiplier"])),
     )  # fmt: skip
 
@@ -128,6 +132,19 @@ def closes_at(m: Market, contract: Ints, session: Ints, offset: Ints) -> tuple[I
     return priced, m.bar_closes[j]
 
 
+def opens_from(m: Market, contract: Ints, session: Ints, offset: Ints) -> tuple[Ints, Ints, Ints]:
+    """(priced, open in ticks, bar end in minutes after the open) at ``offset`` minutes
+    after each session's open: the contract's first bar ending at or after that minute,
+    inside the same session."""
+    at = m.opens[session] + offset
+    i = np.searchsorted(m.keys, contract * _KEY + at, "left")
+    j = np.minimum(i, len(m.keys) - 1)
+    key = m.keys[j]
+    priced = (i < len(m.keys)) & (key // _KEY == contract) & (key % _KEY <= m.closes[session])
+    priced &= at > m.opens[session]
+    return priced, m.bar_opens[j], key % _KEY - m.opens[session]
+
+
 def _net(
     m: Market, trade: Trade, contract: Ints, start: Ints, slippage_ticks: int, commission: float
 ) -> tuple[Ints, Floats]:
@@ -135,8 +152,11 @@ def _net(
     ``contract`` (vectorised)."""
     (a, ka), (b, kb) = trade.entry, trade.exit
     end = start + (b - a)
-    priced_in, entry = closes_at(m, contract, start, np.full_like(start, ka))
-    priced_out, exit_ = closes_at(m, contract, end, np.full_like(start, kb))
+    priced_in, entry, _ = opens_from(m, contract, start, np.full_like(start, ka))
+    if trade.open_at_end:  # valued at the last close, not filled
+        priced_out, exit_ = closes_at(m, contract, end, np.full_like(start, kb))
+    else:
+        priced_out, exit_, _ = opens_from(m, contract, end, np.full_like(start, kb))
     priced = priced_in & priced_out
     point = float(m.tick * m.multiplier)
     moved = (exit_ - entry).astype(np.float64) * trade.sign - 2 * slippage_ticks
@@ -161,17 +181,12 @@ def contract_index(m: Market, lean_future: str, symbol: str) -> int:
     return hits[0]
 
 
-def next_bar_close(m: Market, contract: int, session: int, offset: int) -> tuple[int, int] | None:
-    """(minutes after the open, close in ticks) of the contract's first bar ending after
+def next_bar_open(m: Market, contract: int, session: int, offset: int) -> tuple[int, int] | None:
+    """(minutes after the open, open in ticks) of the contract's first bar ending after
     ``offset`` minutes after the session's open, in the same session; None if none."""
-    at = int(m.opens[session]) + offset
-    i = int(np.searchsorted(m.keys, contract * _KEY + at, "right"))
-    if i == len(m.keys) or m.keys[i] // _KEY != contract:
-        return None
-    end = int(m.keys[i] % _KEY)
-    if end > m.closes[session]:
-        return None
-    return end - int(m.opens[session]), int(m.bar_closes[i])
+    priced, open_, end = opens_from(m, np.array([contract]), np.array([session]),
+                                    np.array([offset + 1]))  # fmt: skip
+    return (int(end[0]), int(open_[0])) if priced[0] else None
 
 
 def _session(m: Market, minute: int) -> int:
@@ -189,11 +204,12 @@ def fill_point(m: Market, fill: Fill, contract: int, slippage_ticks: int) -> tup
     minute = ns // _NS_PER_MINUTE
     session = _session(m, minute)
     offset = minute - int(m.opens[session])
-    priced, close = closes_at(m, np.array([contract]), np.array([session]), np.array([offset]))
+    priced, open_, end = opens_from(m, np.array([contract]), np.array([session]),
+                                    np.array([offset]))  # fmt: skip
     side = 1 if fill.quantity > 0 else -1
-    want = (int(close[0]) + side * slippage_ticks) * m.tick
-    if not priced[0] or fill.price != want:
-        raise ValueError("a fill is not at a bar close plus the stated slippage")
+    want = (int(open_[0]) + side * slippage_ticks) * m.tick
+    if not priced[0] or end[0] != offset or fill.price != want:
+        raise ValueError("a fill is not at the open of its bar plus the stated slippage")
     return session, offset
 
 

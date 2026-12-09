@@ -46,7 +46,8 @@ ORDER_PLAN = Path(__file__).resolve().parents[1] / "live/algorithms/order_plan"
 CONTRACT = Contract(month=202406, last_trade=date(2024, 6, 21))
 DAY = date(2024, 3, 5)
 CONFIG = load_live_config(1)  # max 1 contract, $1,000 a day, 2 open orders
-# Case 1 of the template's known answers: buys 10:11 at 17002.25, sells 15:45 at 17009.75.
+# Case 1 of the template's known answers, without its gap bars: buys 10:12 at 17002.25,
+# sells 15:46 at 17009.75 (each order fills at the next bar's open, decision 0054).
 RISES = [("09:59", "17000.00"), ("10:00", "17001.00"), ("10:10", "17000.00"),
          ("10:11", "17002.00"), ("15:00", "17002.00"), ("15:45", "17010.00")]  # fmt: skip
 # The same entry, then a fall of 0.8 ticks a minute from 11:00 to 12:00.
@@ -122,9 +123,9 @@ def test_the_guard_leaves_the_strategys_own_trades_alone(
     case = _case(roots, RISES)
     ws, _, result = _deploy(dbs, tmp_path, case, strategy=ALGORITHM,
                             parameters=_template_parameters(roots, case))  # fmt: skip
-    # 10:11 and 15:45 New York are 15:11 and 20:45 UTC (EST): gate 01's case 1 exactly.
-    assert _trades(result) == [("2024-03-05T15:11:00Z", 1, Decimal("17002.25")),
-                               ("2024-03-05T20:45:00Z", -1, Decimal("17009.75"))]  # fmt: skip
+    # 10:12 and 15:46 New York are 15:12 and 20:46 UTC (EST).
+    assert _trades(result) == [("2024-03-05T15:12:00Z", 1, Decimal("17002.25")),
+                               ("2024-03-05T20:46:00Z", -1, Decimal("17009.75"))]  # fmt: skip
     assert result.reason is StopReason.FINISHED and result.refused == []
     assert _kinds_and_stop(dbs, ws) == (
         [EventKind.DEPLOYMENT_STARTED, EventKind.DEPLOYMENT_STOPPED],
@@ -138,15 +139,15 @@ def test_a_days_loss_at_the_limit_closes_the_position_and_stops(
 ) -> None:
     # Bought at 17002.25 ($2.25 paid). At 11:48 the close is 16992.50: a loss of
     # 9.75 x $20 + $2.25 = $197.25. At 11:49 it is 16992.25: $202.25, at the $200 limit.
-    # The guard sells at that bar's close less a tick, 16992.00, and the strategy's
-    # own close at 15:45 never comes.
+    # The guard sells at the next bar's open (that close) less a tick, 16992.00, at
+    # 11:50, and the strategy's own close at 15:45 never comes.
     case = _case(roots, FALLS)
     config = CONFIG.model_copy(update={"risk": RiskLimits(max_position=1, max_daily_loss=200,
                                                           max_open_orders=2)})  # fmt: skip
     ws, _, result = _deploy(dbs, tmp_path, case, strategy=ALGORITHM, config=config,
                             parameters=_template_parameters(roots, case))  # fmt: skip
-    assert _trades(result) == [("2024-03-05T15:11:00Z", 1, Decimal("17002.25")),
-                               ("2024-03-05T16:49:00Z", -1, Decimal("16992.00"))]  # fmt: skip
+    assert _trades(result) == [("2024-03-05T15:12:00Z", 1, Decimal("17002.25")),
+                               ("2024-03-05T16:50:00Z", -1, Decimal("16992.00"))]  # fmt: skip
     assert result.reason is StopReason.RISK_BREACH
     assert _kinds_and_stop(dbs, ws)[1] == "risk_breach"
 
@@ -155,8 +156,8 @@ def test_a_days_loss_at_the_limit_closes_the_position_and_stops(
 def test_the_kill_command_closes_the_position_and_stops(
     dbs: Databases, tmp_path: Path, roots: FuturesTables
 ) -> None:
-    # The kill is sent for 16:00 UTC, 11:00 New York: the guard sells at that bar's
-    # close, 17002.00, less a tick.
+    # The kill is sent for 16:00 UTC, 11:00 New York: the guard sells at the next bar's
+    # open, 17002.00, less a tick, at 11:01.
     reached: list[str] = []
 
     def kill(ws: str, root: Path) -> None:
@@ -166,8 +167,8 @@ def test_the_kill_command_closes_the_position_and_stops(
     ws, deployment_id, result = _deploy(dbs, tmp_path, case, strategy=ALGORITHM,
                                         parameters=_template_parameters(roots, case),
                                         before_run=kill)  # fmt: skip
-    assert _trades(result) == [("2024-03-05T15:11:00Z", 1, Decimal("17002.25")),
-                               ("2024-03-05T16:00:00Z", -1, Decimal("17001.75"))]  # fmt: skip
+    assert _trades(result) == [("2024-03-05T15:12:00Z", 1, Decimal("17002.25")),
+                               ("2024-03-05T16:01:00Z", -1, Decimal("17001.75"))]  # fmt: skip
     assert reached == [deployment_id]
     assert result.reason is StopReason.KILL_SWITCH
     assert _kinds_and_stop(dbs, ws) == ([EventKind.DEPLOYMENT_STARTED, EventKind.KILL_SWITCH,

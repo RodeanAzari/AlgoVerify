@@ -9,7 +9,7 @@ close, slippage and commission. The LEAN test needs Docker and is marked ``lean`
 """
 
 from dataclasses import replace
-from datetime import date, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -63,37 +63,70 @@ def _one_day(
     return [(f.time_utc.tz_convert(NY).strftime("%H:%M"), f.quantity, f.price) for f in fills]
 
 
-def test_long_breakout_enters_at_the_breaking_close_and_exits_at_1545(
+def _without(tables: FuturesTables, month: int, day: date, ends: list[time]) -> FuturesTables:
+    """``tables`` with ``month``'s bars ending at the given New York times on ``day``
+    removed: the contract did not trade those minutes."""
+    b = tables.bars
+    end = (b["time"] + pd.Timedelta(minutes=1)).dt.tz_convert(NY)
+    gone = (b["month"] == month) & (end.dt.date == day) & end.dt.time.isin(ends)
+    assert gone.sum() == len(ends)
+    return replace(tables, bars=b[~gone])
+
+
+def test_long_breakout_fills_at_the_next_bars_open_and_exits_after_1545(
     tables: FuturesTables,
 ) -> None:
-    # Range 09:31-10:00 is [BASE-4, BASE+8]; 10:07 closes at BASE+9, above it.
+    # Range 09:31-10:00 is [BASE-4, BASE+8]; 10:07 closes at BASE+9, above it. The order
+    # fills at the open of the bar ending 10:08, not at the close that triggered it.
     bars = {time(9, 45): BASE + 8, time(9, 50): BASE - 4, time(10, 7): BASE + 9,
-            time(15, 45): BASE + 20}  # fmt: skip
+            time(10, 8): BASE + 12, time(15, 45): BASE + 20, time(15, 46): BASE + 24}  # fmt: skip
     t = _designed(tables, 202403, DAY, bars)
-    assert _one_day(t) == [("10:07", 1, Decimal("17002.25")), ("15:45", -1, Decimal("17005.00"))]
+    assert _one_day(t) == [("10:08", 1, Decimal("17003.00")), ("15:46", -1, Decimal("17006.00"))]
 
 
 def test_short_breakout_and_slippage_against_each_order(tables: FuturesTables) -> None:
     bars = {time(9, 45): BASE + 8, time(9, 50): BASE - 4, time(11, 0): BASE - 5,
-            time(15, 45): BASE - 40}  # fmt: skip
+            time(11, 1): BASE - 6, time(15, 46): BASE - 40}  # fmt: skip
     t = _designed(tables, 202403, DAY, bars)
-    # Sell at 16998.75 less 2 ticks; buy back at 16990.00 plus 2 ticks.
-    assert _one_day(t, slippage=2) == [("11:00", -1, Decimal("16998.25")),
-                                       ("15:45", 1, Decimal("16990.50"))]  # fmt: skip
+    # Sell at 16998.50 less 2 ticks; buy back at 16990.00 plus 2 ticks.
+    assert _one_day(t, slippage=2) == [("11:01", -1, Decimal("16998.00")),
+                                       ("15:46", 1, Decimal("16990.50"))]  # fmt: skip
+
+
+def test_a_minute_without_trades_moves_the_fill_to_the_next_bar_that_traded(
+    tables: FuturesTables,
+) -> None:
+    bars = {time(10, 7): BASE + 9, time(10, 9): BASE + 3, time(15, 48): BASE + 5}
+    t = _without(_designed(tables, 202403, DAY, bars), 202403, DAY,
+                 [time(10, 8), time(15, 46), time(15, 47)])  # fmt: skip
+    assert _one_day(t) == [("10:09", 1, Decimal("17000.75")), ("15:48", -1, Decimal("17001.25"))]
+
+
+def test_an_entry_not_filled_by_the_1545_close_is_cancelled(tables: FuturesTables) -> None:
+    quiet = [(datetime.combine(DAY, time(15, 31)) + timedelta(minutes=i)).time() for i in range(15)]
+    t = _without(_designed(tables, 202403, DAY, {time(15, 30): BASE + 9}), 202403, DAY, quiet)
+    assert _one_day(t) == []  # the next bar ends 15:46, after the close at 15:45
+    at_close = _designed(tables, 202403, DAY, {time(15, 30): BASE + 9, time(15, 45): BASE + 2})
+    at_close = _without(at_close, 202403, DAY, quiet[:-1])
+    # A bar ending at 15:45 itself fills the entry; the close follows at 15:46.
+    assert _one_day(at_close) == [
+        ("15:45", 1, Decimal("17000.50")),
+        ("15:46", -1, Decimal("17000.00")),
+    ]
 
 
 def test_bar_ending_at_1000_is_range_not_entry(tables: FuturesTables) -> None:
     t = _designed(tables, 202403, DAY, {time(10, 0): BASE + 9, time(10, 1): BASE + 9,
                                         time(10, 2): BASE + 10})  # fmt: skip
     # 10:00 widens the range to BASE+9; 10:01 equals it (no break); 10:02 breaks it.
-    assert _one_day(t)[0] == ("10:02", 1, Decimal("17002.50"))
+    assert _one_day(t)[0] == ("10:03", 1, Decimal("17000.00"))
 
 
 def test_no_entry_after_1530_and_only_one_entry(tables: FuturesTables) -> None:
     late = _designed(tables, 202403, DAY, {time(15, 31): BASE + 9})
     assert _one_day(late) == []
     last = _designed(tables, 202403, DAY, {time(15, 30): BASE + 9})
-    assert _one_day(last)[0] == ("15:30", 1, Decimal("17002.25"))
+    assert _one_day(last)[0] == ("15:31", 1, Decimal("17000.00"))
     twice = _designed(tables, 202403, DAY, {time(10, 5): BASE + 1, time(10, 6): BASE - 1})
     assert [f[1] for f in _one_day(twice)] == [1, -1]  # one entry and its exit
 
@@ -110,8 +143,8 @@ def test_range_minutes_sets_where_the_range_ends(tables: FuturesTables) -> None:
                             commission=Decimal(0), range_minutes=minutes)  # fmt: skip
         return fills[0].time_utc.tz_convert(NY).strftime("%H:%M"), fills[0].price
 
-    assert entry(15) == ("09:50", Decimal("17002.25"))
-    assert entry(30) == ("10:20", Decimal("17002.50"))
+    assert entry(15) == ("09:51", Decimal("17000.00"))
+    assert entry(30) == ("10:21", Decimal("17000.00"))
 
 
 def test_commission_is_per_contract_per_fill(tables: FuturesTables) -> None:
@@ -185,3 +218,40 @@ def test_lean_agrees_with_the_reference_fill_for_fill(
     closes = futures_session_closes(out, sessions).equity
     assert [t for t, _ in closes] == [int(c.timestamp()) for _, c in sessions]
     assert closes[-1][1] == out.equity[-1][1]
+
+
+@pytest.mark.lean
+def test_lean_agrees_on_minutes_without_trades_and_entries_cancelled_at_1545(
+    tables: FuturesTables, tmp_path: Path
+) -> None:
+    # 27 Feb: the entry's and the exit's next minutes did not trade. 28 Feb: the entry's
+    # next bar ends 15:45 itself. 29 Feb: it ends 15:46, after the close.
+    start, end = date(2024, 2, 27), date(2024, 2, 29)
+    gap, at_close, after_close = start, date(2024, 2, 28), end
+    quiet = [(datetime.combine(DAY, time(15, 31)) + timedelta(minutes=i)).time() for i in range(15)]
+    t = _designed(tables, 202403, gap, {time(10, 7): BASE + 9, time(10, 9): BASE + 3,
+                                        time(15, 48): BASE + 5})  # fmt: skip
+    t = _without(t, 202403, gap, [time(10, 8), time(15, 46), time(15, 47)])
+    t = _designed(t, 202403, at_close, {time(15, 30): BASE + 9, time(15, 45): BASE + 2})
+    t = _without(t, 202403, at_close, quiet[:-1])
+    t = _designed(t, 202403, after_close, {time(15, 30): BASE + 9})
+    t = _without(t, 202403, after_close, quiet)
+    schedule = roll_schedule(t, ROOT, SessionsBeforeLastTrade(8))
+    cme = write_lean_futures(
+        t, ROOT, LEAN_FUTURES["NQ"], tmp_path / "data", margin=(20_000, 18_000)
+    )
+    params = {
+        "start": start.isoformat(), "end": end.isoformat(), "cash": "1000000",
+        "range_minutes": "30", "slippage_ticks": "1", "commission": "2.25",
+        "contracts": contracts_parameter(t, ROOT, schedule, start, end), "skip": "",
+    }  # fmt: skip
+    out = run_backtest(lean_data=cme, algorithm=ALGORITHM, parameters=params,
+                       work=tmp_path / "run", data_mount=FUTURES_CME_MOUNT)  # fmt: skip
+    ref, _ = simulate(t, ROOT, schedule, start=start, end=end, slippage_ticks=1,
+                      commission=Decimal("2.25"))  # fmt: skip
+    got = [(pd.Timestamp(f.time_utc), f.quantity, f.price) for f in out.fills]
+    want = [(r.time_utc, Decimal(r.quantity), r.price) for r in ref]
+    assert [(w[0].tz_convert(NY).strftime("%d %H:%M"), int(w[1])) for w in want] == [
+        ("27 10:09", 1), ("27 15:48", -1), ("28 15:45", 1), ("28 15:46", -1)
+    ]  # fmt: skip
+    assert got == want

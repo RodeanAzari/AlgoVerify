@@ -59,11 +59,15 @@ def _ends(t: FuturesTables) -> pd.Series:
     return (t.bars["time"] + pd.Timedelta(minutes=1)).dt.tz_convert(NY)
 
 
-def _set(t: FuturesTables, month: int, day: date, at: time, ticks: int) -> FuturesTables:
+def _set(
+    t: FuturesTables, month: int, day: date, at: time, ticks: int, close: int | None = None
+) -> FuturesTables:
+    """The bar ending ``at`` opens at ``ticks`` and closes at ``close`` (or ``ticks``)."""
     b, end = t.bars.copy(), _ends(t)
     hit = (b["month"] == month) & (end.dt.date == day) & (end.dt.time == at)
     assert hit.sum() == 1
-    b.loc[hit, ["open", "high", "low", "close"]] = ticks
+    last = ticks if close is None else close
+    b.loc[hit, ["open", "high", "low", "close"]] = [ticks, max(ticks, last), min(ticks, last), last]
     return replace(t, bars=b)
 
 
@@ -118,19 +122,21 @@ def test_twice_and_three_times_the_costs_by_hand(flat: FuturesTables) -> None:
     assert m.details["n_fills"] == 2
 
 
-def test_one_bar_late_takes_the_next_bars_close(flat: FuturesTables) -> None:
-    t = _set(_set(flat, H24, DAY, time(10, 1), BASE + 4), H24, DAY, time(15, 46), BASE - 2)
+def test_one_bar_late_takes_the_next_bars_open(flat: FuturesTables) -> None:
+    t = _set(flat, H24, DAY, time(10, 1), BASE + 4, close=BASE + 30)
+    t = _set(t, H24, DAY, time(15, 46), BASE - 2, close=BASE - 30)
     m = measure_costs(_out(t, _round_trip(t)), _m(t), LEAN, 1, Decimal("2.25"))
-    # The buy fills at 10:01's close + 1 tick: 4 ticks worse, $20. The sell at 15:46's
-    # close - 1 tick: 2 ticks worse, $10. Costs stay at 1x.
+    # The buy fills at 10:01's open + 1 tick: 4 ticks worse, $20. The sell at 15:46's
+    # open - 1 tick: 2 ticks worse, $10 (decision 0054). Costs stay at 1x.
     late = EQUITY[:2] + [v - 30 for v in EQUITY[2:]]
     assert float(m.details["sharpe_one_bar_late"]) == pytest.approx(_sharpe(late), rel=1e-12)  # type: ignore[arg-type]
     assert m.details["fills_not_delayed"] == 0
 
 
 def test_a_quiet_minute_is_no_free_delay(flat: FuturesTables) -> None:
-    # June is thin in February. Find a session where its last bar before 15:45 and its
-    # next bar are more than a minute apart: one bar late is that next traded bar.
+    # June is thin in February. Find a session where its last bar at or before 15:45 and
+    # its next bar are more than a minute apart: an exit filled in the first, one bar
+    # late, is the next traded bar.
     end = _ends(flat)
     june = flat.bars[flat.bars["month"] == M24].assign(end=end)
 
@@ -147,10 +153,10 @@ def test_a_quiet_minute_is_no_free_delay(flat: FuturesTables) -> None:
 
     found = [(d, g) for d in DAYS[1:4] if (g := gap(d)) is not None]
     assert found, "no quiet minute after 15:45 in the test data"
-    day, (_, after, entry) = found[0]
+    day, (before, after, entry) = found[0]
     days = list(DAYS)
     t = _set(flat, M24, day, after.time(), BASE + 8)
-    fills = [_fill(1, M24, day, entry, -1, BASE), _fill(2, M24, day, time(15, 45), 1, BASE)]
+    fills = [_fill(1, M24, day, entry, -1, BASE), _fill(2, M24, day, before.time(), 1, BASE)]
     m = measure_costs(_out(t, fills), _m(t), LEAN, 0, Decimal(0))
     # Bought back 8 ticks higher, $40, from that session's close on.
     late = [v - (40 if d >= day else 0) for d, v in zip(days, EQUITY, strict=True)]

@@ -1,6 +1,6 @@
 # 0030 — Gate 03 on futures: costs stressed by repricing the trial's own trades
 
-Date: 2026-12-02. Status: accepted (owner, 2 Dec: repricing instead of engine reruns; the one-bar delay is the next traded bar, reported without a mark; the rest technical). Code: `pipeline/gates/costs.py`, wired into `pipeline/gates/futures.py`. Mark: decision 0010 (Sharpe at 2x cost > 0).
+Date: 2026-12-02. Status: accepted (owner, 2 Dec: repricing instead of engine reruns; the one-bar delay is the next traded bar, reported without a mark; the rest technical). Since 9 Dec fills are bar opens, and one bar late is the next traded bar's open (0054). Code: `pipeline/gates/costs.py`, wired into `pipeline/gates/futures.py`. Mark: decision 0010 (Sharpe at 2x cost > 0).
 
 **Owner's choices.**
 - **Repricing.** The trial's trades are kept. A stressed run differs from the trial only by amounts paid at known times, so its equity at each session close is the trial's equity less the running total of those amounts. No extra engine runs. This is exact only if the trades do not depend on costs or equity, so the spec's weighting must be `fixed_contracts`; any other sizing is a gate error until engine reruns are built.

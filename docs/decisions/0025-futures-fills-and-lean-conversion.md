@@ -1,6 +1,6 @@
 # 0025 — Futures fills from trade bars with stated slippage; LEAN conversion
 
-Date: 2026-12-01. Status: accepted (owner chose the fill basis; conversion is technical). Code: `engine/lean_futures.py`, `engine/algorithms/futures_contracts_check/`.
+Date: 2026-12-01. Status: accepted (owner chose the fill basis; conversion is technical). Strategy fills changed 9 Dec: a futures market order now fills at the next traded bar's open (0054); the observations below describe LEAN's default model, which `futures_contracts_check` still uses. Code: `engine/lean_futures.py`, `engine/algorithms/futures_contracts_check/`.
 
 **Context.** One-minute trade bars (Databento OHLCV-1m, 0023) carry no bid or ask. LEAN normally fills futures market orders at the quote.
 

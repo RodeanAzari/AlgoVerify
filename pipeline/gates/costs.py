@@ -1,13 +1,14 @@
 """Gate 03 on futures: cost stress (docs/03, decision 0030).
 
-The trial's own trades are kept and repriced (owner, 2 Dec 2026). Each fill must be a
-bar close plus the stated slippage (the gate 02 fill rule, decision 0028). A stressed
+The trial's own trades are kept and repriced (owner, 2 Dec 2026). Each fill must be the
+open of the bar ending at its time plus the stated slippage (the gate 02 fill rule,
+decisions 0028 and 0054). A stressed
 run differs from the trial only by an amount charged at known times, so its equity at
 each session close is the trial's equity less the running total of those amounts:
 
 - **Costs at k times** (both slippage ticks and commission, docs/03): each fill of q
   contracts pays (k - 1) x q x (slippage ticks x tick x multiplier + commission) more.
-- **One bar late**, at the stated costs: each fill moves to the close of the same
+- **One bar late**, at the stated costs: each fill moves to the open of the same
   contract's next bar in the same session (a quiet minute is skipped, not priced
   again), plus or minus slippage. It pays q x multiplier x the price difference against
   its side, at the later bar's time. A fill with no later bar in its session stays
@@ -36,7 +37,7 @@ from pipeline.gates.baseline_futures import (
     contract_index,
     fill_point,
     market,
-    next_bar_close,
+    next_bar_open,
 )
 from pipeline.gates.runner import Gate, Measurement
 from pipeline.marketdata.futures import FuturesTables
@@ -89,12 +90,12 @@ def measure_costs(
         q, side = abs(int(fill.quantity)), (1 if fill.quantity > 0 else -1)
         at = (int(m.opens[session]) + offset) * 60
         stated.append((at, q * per_contract))
-        nxt = next_bar_close(m, contract, session, offset)
+        nxt = next_bar_open(m, contract, session, offset)
         if nxt is None:
             not_delayed += 1
             continue
-        later_offset, later_close = nxt
-        moved = (Decimal(later_close + side * slippage_ticks) * m.tick) - fill.price
+        later_offset, later_open = nxt
+        moved = (Decimal(later_open + side * slippage_ticks) * m.tick) - fill.price
         late.append(((int(m.opens[session]) + later_offset) * 60,
                      float(side * moved * q * m.multiplier)))  # fmt: skip
 

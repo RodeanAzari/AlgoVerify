@@ -116,6 +116,36 @@ def test_broken_runs_are_errors(tmp_path: Path, kwargs: dict[str, Any], message:
         parse_results(_write(tmp_path / "r", **kwargs))
 
 
+FILLED = {"id": 1, "symbol": {"value": "S1"}, "lastFillTime": "2020-01-03T21:00:00Z",
+          "quantity": 10.0, "price": 12.5, "status": 3}  # fmt: skip
+WITHDRAWN = {"id": 2, "symbol": {"value": "S1"}, "quantity": 1.0, "price": 0.0, "status": 5,
+             "tag": runner.STRATEGY_CANCEL}  # fmt: skip
+
+
+def test_an_order_the_algorithm_cancelled_unfilled_is_not_an_error(tmp_path: Path) -> None:
+    # The NQ template cancels an entry not filled by its 15:45 close (decision 0054).
+    out = parse_results(_write(tmp_path / "r", orders={"1": FILLED, "2": WITHDRAWN}))
+    assert [f.order_id for f in out.fills] == [1]
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"tag": ""},  # cancelled by LEAN, e.g. on an expired contract
+        {"tag": "cancelled"},
+        {"lastFillTime": "2020-01-03T21:00:00Z"},  # partly filled: its fills would be lost
+        {"status": 7},  # invalid, whatever the tag
+        {"status": 1},  # still waiting at the end
+    ],
+)
+def test_any_other_unfilled_order_is_still_an_error(
+    tmp_path: Path, changed: dict[str, Any]
+) -> None:
+    orders = {"1": FILLED, "2": WITHDRAWN | changed}
+    with pytest.raises(EngineError, match=r"orders not filled: \[2\]"):
+        parse_results(_write(tmp_path / "r", orders=orders))
+
+
 def test_missing_result_file_is_an_error(tmp_path: Path) -> None:
     (tmp_path / "r").mkdir()
     with pytest.raises(EngineError, match="no result file"):

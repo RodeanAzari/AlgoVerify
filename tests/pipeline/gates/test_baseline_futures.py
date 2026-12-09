@@ -2,19 +2,20 @@
 
 Why it matters: the gate asks whether choosing the day and the direction beats chance,
 for a strategy that trades at fixed hours. Both sides must be priced by the same rules
-as LEAN's futures fills (decision 0025: the bar close plus slippage in ticks, commission
-per contract), so the repricer must reproduce hand arithmetic and the independent
-reference simulator, which matches LEAN fill for fill. Draws keep time of day, holding
-sessions, direction and size, and may land only where the trade can be priced honestly:
-inside the backtest window, inside the session, and never on a contract's last trading
-session or later, where its price would be stale. p = (k+1)/(n+1) with ties against the
-strategy (decision 0010). A strategy with no edge must pass only about 5% of the time,
-and one that sees the future must fail to look random. Anything the gate cannot price
-honestly must raise, so the runner reports an error, never a pass (rule 5).
+as LEAN's futures fills (decision 0054: the open of the next bar that traded plus
+slippage in ticks, commission per contract), so the repricer must reproduce hand
+arithmetic and the independent reference simulator, which matches LEAN fill for fill.
+Draws keep time of day, holding sessions, direction and size, and may land only where
+the trade can be priced honestly: inside the backtest window, inside the session, and
+never on a contract's last trading session or later, where its price would be stale. p =
+(k+1)/(n+1) with ties against the strategy (decision 0010). A strategy with no edge must
+pass only about 5% of the time, and one that sees the future must fail to look random.
+Anything the gate cannot price honestly must raise, so the runner reports an error,
+never a pass (rule 5).
 """
 
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -29,6 +30,7 @@ from pipeline.gates.baseline_futures import (
     gate_02_futures,
     market,
     measure_random_entries,
+    opens_from,
     trade_net_pnl,
     trades_from_fills,
 )
@@ -72,12 +74,16 @@ def _ends(tables: FuturesTables) -> pd.Series:
     return (tables.bars["time"] + pd.Timedelta(minutes=1)).dt.tz_convert(NY)
 
 
-def _set(tables: FuturesTables, month: int, day: date, at: time, ticks: int) -> FuturesTables:
-    """The bar of ``month`` ending at ``at`` New York on ``day`` set to ``ticks``."""
+def _set(
+    tables: FuturesTables, month: int, day: date, at: time, ticks: int, close: int | None = None
+) -> FuturesTables:
+    """The bar of ``month`` ending at ``at`` New York on ``day`` set to open at ``ticks``
+    and close at ``close`` (``ticks`` if not given)."""
     b, end = tables.bars.copy(), _ends(tables)
     hit = (b["month"] == month) & (end.dt.date == day) & (end.dt.time == at)
     assert hit.sum() == 1
-    b.loc[hit, ["open", "high", "low", "close"]] = ticks
+    last = ticks if close is None else close
+    b.loc[hit, ["open", "high", "low", "close"]] = [ticks, max(ticks, last), min(ticks, last), last]
     return replace(tables, bars=b)
 
 
@@ -155,28 +161,57 @@ def test_short_two_contracts_with_slippage_and_commission_by_hand(flat: FuturesT
     assert _pnls(t, fills, 1, "2.25") == [371.0]
 
 
-def test_a_quiet_minute_takes_the_latest_bar_in_the_session(flat: FuturesTables) -> None:
-    # The June contract is thin in February: an exit at 15:45 with no bar that minute is
-    # priced from its latest bar ending before it, as LEAN fills a market order (0025).
+def test_a_fill_is_its_bars_open_never_its_close(flat: FuturesTables) -> None:
+    # A fill timed 10:00 traded in the bar ending 10:00, at its open (decision 0054).
+    t = _set(flat, H24, DAY, time(10), BASE + 4, close=BASE + 12)
+    t = _set(t, H24, DAY, time(15, 45), BASE - 8, close=BASE + 20)
+    fills = [_fill(t, 1, H24, DAY, time(10), 1, BASE + 4),
+             _fill(t, 2, H24, DAY, time(15, 45), -1, BASE - 8)]  # fmt: skip
+    assert _pnls(t, fills, 0, "0") == [-12 * 5.0]
+    at_close = [_fill(t, 1, H24, DAY, time(10), 1, BASE + 12), fills[1]]
+    with pytest.raises(ValueError, match="open of its bar"):
+        _pnls(t, at_close, 0, "0")
+
+
+def _offset(m: Market, session: int, day: date, at: time) -> int:
+    minute = pd.Timestamp(datetime.combine(day, at, NY)).value // (60 * 10**9)
+    return int(minute - m.opens[session])
+
+
+def test_a_quiet_minute_takes_the_next_bar_that_traded_in_its_session(
+    flat: FuturesTables,
+) -> None:
+    # June is thin in February. A draw landing on a minute June did not trade is priced
+    # at the open of June's next bar, as a market order sent then would fill; after
+    # June's last bar of the session there is no price, though June trades again in
+    # the next session.
     end = _ends(flat)
-    june = flat.bars["month"] == M24
-
-    def rows(d: date) -> "pd.Series[bool]":
-        hit: pd.Series[bool] = june & (end.dt.date == d) & (end.dt.time > time(10))
-        hit &= end.dt.time < time(15, 45)
-        return hit
-
-    def quiet_at_1545(d: date) -> bool:
-        return not (june & (end.dt.date == d) & (end.dt.time == time(15, 45))).any()
-
-    day = next(
-        d for d in _sessions(flat) if d.month == 2 and quiet_at_1545(d) and rows(d).sum() >= 2
-    )
-    first_bar, last_bar = end[rows(day)].min().time(), end[rows(day)].max().time()
-    t = _set(flat, M24, day, last_bar, BASE + 12)
-    fills = [_fill(t, 1, M24, day, first_bar, 1, BASE),
-             _fill(t, 2, M24, day, time(15, 45), -1, BASE + 12)]  # fmt: skip
-    assert _pnls(t, fills, 0, "0") == [12 * 0.25 * 20]
+    june = flat.bars[flat.bars["month"] == M24].assign(end=end)
+    s = _sessions(flat)
+    for day in s[1:]:
+        own = june[(june["end"].dt.date == day) & (june["end"].dt.time > time(10))]
+        own = own[own["end"].dt.time <= time(16)]["end"].dt.time.tolist()
+        quiet = [q for q in own[1:] if (datetime.combine(day, q) - timedelta(minutes=1)).time()
+                 not in own]  # fmt: skip
+        if quiet:
+            break
+    else:
+        pytest.fail("no February session with a quiet June minute")
+    nxt = quiet[0]
+    q = (datetime.combine(day, nxt) - timedelta(minutes=1)).time()
+    t = _set(flat, M24, day, nxt, BASE + 12, close=BASE - 5)
+    m, i, c = _market(t), s.index(day), _market(t).months.index(M24)
+    priced, open_, ends = opens_from(m, np.array([c]), np.array([i]),
+                                     np.array([_offset(m, i, day, q)]))  # fmt: skip
+    assert priced[0] and open_[0] == BASE + 12 and ends[0] == _offset(m, i, day, nxt)
+    last = june[
+        (june["end"] > pd.Timestamp(m.opens[i] * 60 * 10**9, tz="UTC"))
+        & (june["end"] <= pd.Timestamp(m.closes[i] * 60 * 10**9, tz="UTC"))
+    ]["end"].max()
+    after = int(last.value // (60 * 10**9) - m.opens[i]) + 1
+    assert after <= m.closes[i] - m.opens[i]  # still inside the session
+    priced, _, _ = opens_from(m, np.array([c]), np.array([i]), np.array([after]))
+    assert not priced[0]
 
 
 def test_a_fill_through_zero_closes_one_trade_and_opens_the_next(flat: FuturesTables) -> None:
@@ -193,7 +228,8 @@ def test_a_position_open_at_the_end_is_valued_at_the_last_close_with_costs(
 ) -> None:
     last = date(2024, 3, 22)
     m = _held(flat, last)
-    t = _set(flat, m, last, time(17), BASE + 8)  # the bar ending at the session's close
+    # The bar ending at the session's close: valued at its close, not its open.
+    t = _set(flat, m, last, time(17), BASE - 30, close=BASE + 8)
     out = RunOutput([_fill(t, 1, m, last, time(10), 1, BASE + 1)], _window(t, DAY, last), "")
     assert _pnls(t, out.fills, 1, "1") == [(8 - 2) * 5.0 - 2.0]
     meas = measure_random_entries(out, _market(t), LEAN, 1, Decimal(1), np.random.default_rng(1))
@@ -328,7 +364,7 @@ def test_a_bar_from_the_previous_session_never_prices_a_fill(flat: FuturesTables
     before = june[june["end"] < opened]["close"].iloc[-1]
     fills = [_fill(flat, 1, M24, at.date(), at.time(), 1, int(before)),
              _fill(flat, 2, M24, d.date(), time(15, 45), -1, BASE)]  # fmt: skip
-    with pytest.raises(ValueError, match="bar close"):
+    with pytest.raises(ValueError, match="open of its bar"):
         _pnls(flat, fills, 0, "0")
 
 
@@ -399,7 +435,7 @@ class Year:
     tables: FuturesTables
     m: Market
     held: dict[date, int]  # the roll schedule
-    closes: dict[tuple[int, int], int]  # (month, bar end in ns) -> close in ticks
+    opens: dict[tuple[int, int], int]  # (month, bar end in ns) -> open in ticks
     days: list[date]  # sessions without an early close
     window: list[tuple[int, Decimal]]
 
@@ -413,7 +449,7 @@ def year() -> Year:
     return Year(
         tables, _market(tables),
         {d.date(): int(m) for d, m in zip(schedule["date"], schedule["month"], strict=True)},
-        dict(zip(zip(tables.bars["month"], end, strict=True), tables.bars["close"], strict=True)),
+        dict(zip(zip(tables.bars["month"], end, strict=True), tables.bars["open"], strict=True)),
         [d for d in s if d not in set(early_closes(tables, "CMES"))],
         _window(tables, s[0], s[-1]),
     )  # fmt: skip
@@ -433,7 +469,7 @@ def _strategy(y: Year, rng: np.random.Generator, *, peek: bool = False) -> RunOu
         side = int(rng.choice([-1, 1]))
         points = [pd.Timestamp(datetime.combine(day, time(int(x) // 60, int(x) % 60), NY))
                   for x in (a, b)]  # fmt: skip
-        entry, exit_ = (y.closes[(month, p.value)] for p in points)
+        entry, exit_ = (y.opens[(month, p.value)] for p in points)
         if not peek or side * (exit_ - entry) > 0:
             for p, q, c in ((points[0], side, entry), (points[1], -side, exit_)):
                 fills.append(Fill(len(fills), _symbol(y.tables, month),

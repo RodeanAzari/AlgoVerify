@@ -19,3 +19,5 @@ Date: 2026-12-09. Status: accepted (owner, 9 Dec: "option 2, lets just use ikbr 
 - docs/10's first row is corrected: the engine is open source and runs directly; the IBKR plugin needs a paid licence and is not used.
 
 **Still open (owner):** a CME real-time data subscription shared with the paper account; IB Gateway in Docker with IBC logging in, or by hand on Windows; how the Sunday re-login alert reaches the owner; whether the LEAN guard (`live/lean/`, `live/deploy.py`, `live/simulated.py`) is removed once the Python guard passes the same cases.
+
+**Built 9 Dec: the guard** (`live/guard.py`, tests `tests/live/test_guard.py`). `Guard.refusal(order, held, open_orders)` and `Guard.check(now, value, kill_at)` carry 0051's rules unchanged, with `Decimal` money and whole-contract orders; `read_kill_time` reads the kill file. It holds no broker connection: the runner sends orders, cancels and flattens. Two gaps 0051 could not test in LEAN are now tested: a loss of exactly the limit stops, and the session turns at 18:00 New York, summer time included. One rule added: an order for no contracts is refused. 17 planted bugs, each caught.

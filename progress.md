@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-08 (session 8).
+Last updated: 2026-12-09 (session 9).
 
 ## Where we are
 
@@ -21,6 +21,12 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
    `live/config/1.json` (placeholder limits, paper only), ledger kinds `deployment_started`/
    `deployment_stopped`/`kill_switch`/`live_override` + `live_events` (migration 0011),
    `python -m live.kill`. Isolation test: nothing in api/pipeline/engine/ai imports live.
+2. IN PROGRESS. 9 Dec (0052): LEAN's IB plugin needs a paid QuantConnect licence, so the owner
+   chose to connect to IBKR directly. Trading runs each strategy's live version in Python;
+   LEAN stays the backtest engine. Pieces: (1) DONE decision and docs; (2) DONE Python guard
+   `live/guard.py`; (3) broker interface + `ib_async`, fake broker for tests, bars/orders/fills
+   recorded; (4) live NQ opening-range version, same trades as `futures_reference.py`;
+   (5) runner + IB Gateway container, re-login alert, kill switch tested in IBKR paper.
 
 ## Built, by area (decision records in docs/decisions/)
 
@@ -132,11 +138,16 @@ A real trial reads the holdout only with cases for its strategy.
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- pytest after 0051: 1111 passed, none skipped (LEAN incl., 30 min). `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
+- pytest after 0051: 1111 passed (0052's guard adds 27 unit tests, run alone), none skipped (LEAN incl., 30 min). `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
   e2e 7 passed (the phone-menu test is skipped at desktop width by design); lint, mypy, tsc,
   pip-audit, pnpm audit, secrets.
 
 ## Open questions for the owner
+
+- A4 step 2 (asked 9 Dec, unanswered): CME real-time data shared with the paper account?
+  IB Gateway in Docker with IBC (credentials file, mode 600) or by hand on Windows? How the
+  Sunday re-login alert reaches the owner? Remove the LEAN guard (`live/lean/`, `deploy.py`,
+  `simulated.py`) once the Python guard is in use?
 
 - Live risk limits (max contracts, daily loss, open orders): owner to set in a new
   `live/config/` version before anything goes live; version 1 is paper-only placeholders.

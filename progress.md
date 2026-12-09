@@ -127,8 +127,8 @@ strategy. No command yet runs gate 09 on real data.
 ## Open questions for the owner
 
 - A4 step 2 (owner 9 Dec): market data "I think" (check real-time, refuse delayed); IB Gateway
-  on Windows, logged in by hand; remove the LEAN guard once the Python one is in use. Open:
-  how the re-login alert reaches the owner.
+  on Windows, logged in by hand; remove the LEAN guard once the Python one is in use.
+  re-login/disconnect alert is a Windows desktop notification (phone push before live).
 - Live risk limits (max contracts, daily loss, open orders): owner to set in a new
   `live/config/` version before anything goes live; version 1 is paper-only placeholders.
 - Owner ledger database `algoverify_owner`: set up 4 Dec (11a). No command yet runs research

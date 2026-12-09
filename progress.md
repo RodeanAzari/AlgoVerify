@@ -87,36 +87,13 @@ viewer: results store, read API, Next.js pages (0038-0040), lazy runs (0041), ow
 `algoverify_owner` (`make owner-db`, `make api-owner`), exit harness 15/15 rejected (0042),
 gated trials cut at the holdout (0043). Heatmap actions, sweep resume, per-trade chart wait.
 
-## A3 plan (owner agreed 8 Dec; build in this order)
+## A3 (done 8 Dec): built in steps 1-6, decisions 0044-0050
 
-Owner's choices, 8 Dec (all as suggested): gate 09 fails if the holdout Sharpe is below the
-5th percentile of development session P&L resampled (i.i.d., like gate 08) into windows of the
-holdout's length; above the 95th is reported, not failed. One read per strategy id, and a read
-is also refused if the same code hash already read the holdout under another id. The exit
-check uses synthetic data only; the real NQ holdout waits for a strategy the owner wants judged.
-Holdout storage: a separate folder plus tests proving nothing else reads it.
-
-1. DONE 8 Dec (0044): publishing thresholds writes `threshold_change` (once per workspace, DB
-   enforced); runs on a published version unknown to the ledger or changed are refused.
-   Versions 1-2 stay drafts; the first published version adds gate 09's mark (step 4).
-2. DONE 8 Dec (0045): holdout store folder; the snapshot reader refuses it, the builder writes
-   data reaching a holdout only there; full NQ snapshot moved in.
-3. DONE 8 Dec (0046): `open_holdout` writes `holdout_read` first; once per strategy id and per
-   code hash (DB enforced); only for a completed standard trial on published marks with gates
-   00-08 pass or reported. Futures trials have no gate 01, so no real one can read yet (ask).
-4. DONE 8 Dec (0047): `run_gate_09` (checks first, then the read, then one run on the holdout
-   store); thresholds `3.json` = v2 + gate 09 `>= 0.05`. Published in `algoverify_owner` by
-   the owner on 8 Dec (ledger seq 1). No command yet runs gate 09 on real data.
-5. DONE 8 Dec (0048): portfolio view. `pipeline/portfolio.py` (overlap, weights as capital
-   shares, gate 08's range, correlation, risk share, initial-margin peak, what each adds),
-   `GET /api/portfolio`, `/app/portfolio`. Crisis correlation and weight editing wait.
-6. DONE 8 Dec (0049): `tests/integration/test_a3_exit.py` (LEAN, synthetic): gate 09 read once,
-   four second reads refused, two strategies' combined drawdown and correlation shown.
-   A3's exit test is met; the owner confirmed it on 8 Dec and the phase moved to A4.
-Gate 01 for hand-written strategies (owner chose known answers, 8 Dec; 0050): the trial's
-code runs on hand-shaped price cases whose trades were worked out by hand, must match exactly.
-`run_trial(known_answers=KnownAnswerSetup(...))`; template cases in `engine/known_answers/`.
-A real trial reads the holdout only with cases for its strategy.
+Publishing thresholds (0044; `thresholds/3.json` published in `algoverify_owner`, ledger seq 1),
+holdout store (0045), `open_holdout` once per strategy id and code hash (0046), gate 09 at the
+5th percentile (0047), portfolio view (0048), exit check (0049). Gate 01 for hand-written
+strategies by known answers (0050): a real trial reads the holdout only with cases for its
+strategy. No command yet runs gate 09 on real data.
 
 ## Known limits
 

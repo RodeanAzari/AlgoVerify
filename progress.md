@@ -24,8 +24,8 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
 2. IN PROGRESS. 9 Dec (0052): LEAN's IB plugin needs a paid QuantConnect licence, so the owner
    chose to connect to IBKR directly. Trading runs each strategy's live version in Python;
    LEAN stays the backtest engine. Pieces: (1) DONE decision and docs; (2) DONE Python guard
-   `live/guard.py`; (3) broker interface + `ib_async`, fake broker for tests, bars/orders/fills
-   recorded; (4) live NQ opening-range version, same trades as `futures_reference.py`;
+   `live/guard.py`; (3) DONE `live/bars.py`, `broker.py`, `record.py`, `ibkr.py` (`ib_async`;
+   not yet run against IB Gateway); (4) live NQ opening-range version, same trades as `futures_reference.py`;
    (5) runner against IB Gateway on Windows (owner logs in), re-login alert, kill switch
    tested in IBKR paper.
    Before piece 4: market orders fill at the next bar's open (0053, point 2).

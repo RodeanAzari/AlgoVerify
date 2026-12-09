@@ -76,6 +76,8 @@ def test_every_event_kind_is_accepted(dbs: Databases, kind: EventKind) -> None:
         entry = entry.model_copy(update={"run_id": "r", "code_hash": "c" * 64})
     if kind in (EventKind.DEPLOYMENT_STARTED, EventKind.DEPLOYMENT_STOPPED):  # 0051
         entry = entry.model_copy(update={"run_id": "d", "code_hash": "c" * 64})
+    if kind is EventKind.ENGINE_CHANGE:  # must name the change (0054)
+        entry = entry.model_copy(update={"engine_version": "e"})
     _append(dbs.app, entry)
     assert _load(dbs.app, workspace_id)[0].kind is kind
 

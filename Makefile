@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db publish-thresholds api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db api owner-db publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -33,6 +33,11 @@ owner-db: db
 publish-thresholds: owner-db
 	@test -n "$(VERSION)" || (echo "usage: make publish-thresholds VERSION=<n>" && exit 1)
 	uv run python -m pipeline.publish_thresholds --database algoverify_owner --version $(VERSION)
+
+# Writes engine_change for CHANGE to the owner's ledger: permanent (decision 0054).
+engine-change: owner-db
+	@test -n "$(CHANGE)" || (echo "usage: make engine-change CHANGE=<name>" && exit 1)
+	uv run python -m pipeline.record_engine_change --database algoverify_owner --change $(CHANGE)
 
 api-owner: owner-db
 	ALGOVERIFY_VIEWER_DATABASE_URL=postgresql+psycopg://algoverify_app@127.0.0.1:54329/algoverify_owner \

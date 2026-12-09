@@ -56,6 +56,7 @@ class EventKind(StrEnum):
     DEPLOYMENT_STOPPED = "deployment_stopped"
     KILL_SWITCH = "kill_switch"
     LIVE_OVERRIDE = "live_override"
+    ENGINE_CHANGE = "engine_change"
 
 
 class LedgerEntry(BaseModel):

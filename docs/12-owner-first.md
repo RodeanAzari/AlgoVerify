@@ -101,3 +101,7 @@ IBKR is not a source of backtest history. Its API does not return expired option
 ## Open choices for Track A
 
 Recorded in `10-open-decisions.md`: whether to pay for a QuantConnect organisation tier so the LEAN CLI can be used, or run the open-source engine directly; which futures markets first; which options data tier; the paper period and the risk limits.
+
+## Strategy Lab
+
+A separate, owner-only project that will use AlgoVerify as its judge: `strategy-lab-brief.md`, reviewed in `decisions/0053-strategy-lab-brief.md`. It is not built in this repository, and the interface it asks for (brief, section 2) waits until the owner says so. Two of the review's outcomes are AlgoVerify work: market orders fill at the next bar's open, and the NQ holdout is split into a holdout and a sealed time vault.

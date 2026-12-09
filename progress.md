@@ -28,6 +28,10 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
    recorded; (4) live NQ opening-range version, same trades as `futures_reference.py`;
    (5) runner against IB Gateway on Windows (owner logs in), re-login alert, kill switch
    tested in IBKR paper.
+   Before piece 4: market orders fill at the next bar's open (0053, point 2).
+Strategy Lab brief (`docs/strategy-lab-brief.md`, 0053): separate project, not built here. For
+AlgoVerify: next-bar-open fills; split NQ holdout (to 30 Nov 2025) and a sealed time vault
+(from 1 Dec 2025) before any real gate 09 read; time one full futures audit.
 
 ## Built, by area (decision records in docs/decisions/)
 

@@ -30,7 +30,7 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
    tested in IBKR paper.
    DONE 9 Dec (0054, 0053 point 2): futures market orders fill at the next traded bar's open,
    in LEAN, the reference, gates 01-03 and the A2 fixtures; ledger kind `engine_change`
-   (migration 0012). `make engine-change CHANGE=futures-fills-2` not yet run on the owner's ledger.
+   (migration 0012). Written to the owner's ledger 10 Dec (seq 2; a second write is refused).
 Strategy Lab brief (`docs/strategy-lab-brief.md`, 0053): separate project, not built here. For
 AlgoVerify: split NQ holdout (to 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before
 any real gate 09 read; time one full futures audit.

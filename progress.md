@@ -25,7 +25,8 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
    chose to connect to IBKR directly. Trading runs each strategy's live version in Python;
    LEAN stays the backtest engine. Pieces: (1) DONE decision and docs; (2) DONE Python guard
    `live/guard.py`; (3) DONE `live/bars.py`, `broker.py`, `record.py`, `ibkr.py` (`ib_async`;
-   not yet run against IB Gateway); (4) live NQ opening-range version, same trades as `futures_reference.py`;
+   not yet run against IB Gateway); (4) DONE 10 Dec `live/nq_opening_range.py`, same trades as
+   `futures_reference.py` (synthetic and 898 real NQ fills);
    (5) runner against IB Gateway on Windows (owner logs in), re-login alert, kill switch
    tested in IBKR paper.
    DONE 9 Dec (0054, 0053 point 2): futures market orders fill at the next traded bar's open,

@@ -5,7 +5,9 @@ LEAN rerun read one-minute trade bars whose time is the UTC start of the minute 
 whose prices are whole ticks (``pipeline/marketdata/futures.py``), so live bars are
 built the same way:
 
-- A minute's bar is complete when the first five-second bar of a later minute arrives.
+- A minute's bar is complete when its last five-second bar (starting at :55) arrives,
+  or, if that one never comes, when the first five-second bar of a later minute does.
+  So the strategy sees a minute as it ends, as in the backtest, not five seconds late.
 - A five-second bar with no volume had no trades and adds nothing. A minute with no
   trades has no bar, as in the snapshot: gaps stay gaps.
 - Each minute bar says how many five-second bars it was built from (``parts``, 12 when
@@ -19,6 +21,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 Price = Decimal | float
+LAST_SECOND = 55  # the start of a minute's last five-second bar
 
 
 @dataclass(frozen=True)
@@ -69,9 +72,10 @@ class MinuteBuilder:
         low: Price,
         close: Price,
         volume: Price,
-    ) -> MinuteBar | None:
-        """Take one five-second bar (``start`` is its UTC start); return the minute bar it
-        completes, if any."""
+    ) -> list[MinuteBar]:
+        """Take one five-second bar (``start`` is its UTC start); return the minute bars it
+        completes, oldest first: none, one, or two when a minute's last bar was missed and
+        this is the last bar of the next."""
         if start.utcoffset() != timedelta(0):
             raise ValueError("five-second bars need UTC times")
         if self._last is not None and start <= self._last:
@@ -88,9 +92,9 @@ class MinuteBuilder:
         # Checked: from here on nothing raises, so a bad bar changes nothing.
         self._last = start
         minute_start = start.replace(second=0)
-        done = None
+        done: list[MinuteBar] = []
         if self._minute is not None and minute_start != self._minute.start:
-            done = self._finish(self._minute)
+            done += self._finish(self._minute)
             self._minute = None
         if self._minute is None:
             self._minute = _Minute(minute_start)
@@ -101,10 +105,13 @@ class MinuteBuilder:
                 m.open, m.high, m.low = o, h, lo
             m.high, m.low, m.close = max(m.high, h), min(m.low, lo), c
             m.volume += int(volume)
+        if start.second == LAST_SECOND:
+            done += self._finish(m)
+            self._minute = None
         return done
 
-    def _finish(self, m: _Minute) -> MinuteBar | None:
+    def _finish(self, m: _Minute) -> list[MinuteBar]:
         if m.open is None:
-            return None  # no trades in the minute: no bar
-        return MinuteBar(self.root, self.month, m.start, m.open, m.high, m.low, m.close,
-                         m.volume, m.parts)  # fmt: skip
+            return []  # no trades in the minute: no bar
+        return [MinuteBar(self.root, self.month, m.start, m.open, m.high, m.low, m.close,
+                          m.volume, m.parts)]  # fmt: skip

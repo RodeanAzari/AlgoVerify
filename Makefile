@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db api owner-db paper kill publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -38,6 +38,17 @@ publish-thresholds: owner-db
 engine-change: owner-db
 	@test -n "$(CHANGE)" || (echo "usage: make engine-change CHANGE=<name>" && exit 1)
 	uv run python -m pipeline.record_engine_change --database algoverify_owner --change $(CHANGE)
+
+# Paper trading on IBKR (decision 0052): IB Gateway on Windows, logged in by hand, API on
+# its paper port 4002. HOST=<address> if WSL cannot reach it on 127.0.0.1. Stop with
+# Ctrl-C (closes positions, then ends) or `make kill` from another terminal.
+paper: owner-db
+	uv run python -m live.run --database algoverify_owner --workspace local \
+		--strategy-id nq-opening-range --config 1 $(if $(HOST),--host $(HOST))
+
+# The kill switch: every running deployment closes its positions and stops (0051, 0052).
+kill:
+	uv run python -m live.kill --database algoverify_owner --workspace local
 
 api-owner: owner-db
 	ALGOVERIFY_VIEWER_DATABASE_URL=postgresql+psycopg://algoverify_app@127.0.0.1:54329/algoverify_owner \

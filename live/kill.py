@@ -4,13 +4,15 @@ decision 0051).
     uv run python -m live.kill --database algoverify_owner --workspace <id> [--root runs/live]
 
 1. Write ``control/kill`` with the time now into every deployment marked running under
-   the root. Each guard sees it on its next data slice, cancels its orders, closes its
-   positions and quits once flat (live/lean/algoverify_guard.py).
+   the root. Each guard sees it within a second (the IBKR runner, live/runner.py) or on
+   its next data slice (LEAN, live/lean/algoverify_guard.py), cancels its orders, closes
+   its positions and quits once flat.
 2. Record ``kill_switch`` in the ledger, naming the deployments it reached. The files
    are written first: stopping trading matters more than the record, and a failed
    record is reported loudly.
-3. Wait for each to stop. Any still running after the wait has its container stopped,
-   and the command says plainly that its positions may still be open at the broker.
+3. Wait for each to stop. Any still running after the wait has its LEAN container
+   stopped, if it has one, and the command says plainly that its positions may still be
+   open at the broker.
 """
 
 import argparse
@@ -107,7 +109,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                            monotonic=time.monotonic, sleep=time.sleep,
                            stop_container=_docker_stop)  # fmt: skip
     if forced:
-        print(f"NOT STOPPED BY THE GUARD, CONTAINERS STOPPED: {', '.join(forced)}. Their "
+        print(f"NOT STOPPED BY THE GUARD: {', '.join(forced)} (LEAN containers stopped). Their "
               "positions may still be open at the broker: check and close them there.",
               file=sys.stderr)  # fmt: skip
         status = 1

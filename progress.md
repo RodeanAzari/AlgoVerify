@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-09 (session 9).
+Last updated: 2026-12-16 (session 10).
 
 ## Where we are
 
@@ -21,17 +21,19 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
    `live/config/1.json` (placeholder limits, paper only), ledger kinds `deployment_started`/
    `deployment_stopped`/`kill_switch`/`live_override` + `live_events` (migration 0011),
    `python -m live.kill`. Isolation test: nothing in api/pipeline/engine/ai imports live.
-2. IN PROGRESS. 9 Dec (0052): LEAN's IB plugin needs a paid QuantConnect licence, so the owner
-   chose to connect to IBKR directly. Trading runs each strategy's live version in Python;
-   LEAN stays the backtest engine. Pieces: (1) DONE decision and docs; (2) DONE Python guard
-   `live/guard.py`; (3) DONE `live/bars.py`, `broker.py`, `record.py`, `ibkr.py` (`ib_async`;
-   not yet run against IB Gateway); (4) DONE 10 Dec `live/nq_opening_range.py`, same trades as
-   `futures_reference.py` (synthetic and 898 real NQ fills);
-   (5) runner against IB Gateway on Windows (owner logs in), re-login alert, kill switch
-   tested in IBKR paper.
-   DONE 9 Dec (0054, 0053 point 2): futures market orders fill at the next traded bar's open,
-   in LEAN, the reference, gates 01-03 and the A2 fixtures; ledger kind `engine_change`
-   (migration 0012). Written to the owner's ledger 10 Dec (seq 2; a second write is refused).
+2. IN PROGRESS (0052). IBKR directly, not LEAN's plugin (needs a paid licence); each traded
+   strategy has a Python live version in `live/`; LEAN stays the backtest engine. Built and
+   tested against fakes: guard, bars (minute complete at its :55 bar), record, IBKR adapter
+   (`ib_async`), live NQ opening range (898 real fills agree), live roll schedule (3,481 real
+   sessions agree), runner `live/runner.py` (fills equal the reference over two synthetic
+   weeks; late start rebuilds from IBKR history; leftover position refuses to start; owner
+   16 Dec), command `make paper` (`live/run.py`; config 1 refuses a non-DU account) and
+   `make kill`. Windows notification checked from WSL (owner to confirm it showed).
+   NEXT, needs the owner: IB Gateway on Windows logged in to the paper account, API on 4002,
+   then `make paper` (HOST=<ip> if 127.0.0.1 fails). Check the list at the end of 0052
+   (bars, message codes, late start, `make kill` on a real paper position). Then step 3.
+   DONE 9 Dec (0054): futures market orders fill at the next traded bar's open; ledger
+   `engine_change` written to the owner's ledger 10 Dec (seq 2).
 Strategy Lab brief (`docs/strategy-lab-brief.md`, 0053): separate project, not built here. For
 AlgoVerify: split NQ holdout (to 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before
 any real gate 09 read; time one full futures audit.
@@ -74,7 +76,8 @@ any real gate 09 read; time one full futures audit.
   `make sample-nq-research` (a research run and its rerun on synthetic data, sample DB),
   `make sample-nq-sweep` (a five-cell counted sweep on synthetic data, sample DB),
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
-  127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change).
+  127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
+  `make paper` / `make kill` (IBKR paper trading and its kill switch, owner's ledger).
 
 ## Data on this machine (never in the repo)
 

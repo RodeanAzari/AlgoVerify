@@ -40,6 +40,7 @@ class Deployment:
     parameters_hash: str
     config: LiveConfig
     engine_version: str
+    live_code_hash: str | None = None  # the Python files that trade (decision 0052)
 
 
 _INSERT = text(
@@ -68,7 +69,7 @@ def _entry(
 
 
 def started_payload(d: Deployment) -> dict[str, JSONValue]:
-    return {
+    payload: dict[str, JSONValue] = {
         "deployment_id": d.deployment_id,
         "broker": d.broker,
         "guard_hash": d.guard_hash,
@@ -78,6 +79,9 @@ def started_payload(d: Deployment) -> dict[str, JSONValue]:
         "risk": d.config.risk.model_dump(mode="json"),
         "risk_set_by_owner": d.config.risk_set_by_owner,
     }
+    if d.live_code_hash is not None:
+        payload["live_code_hash"] = d.live_code_hash
+    return payload
 
 
 def record_started(

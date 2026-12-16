@@ -28,8 +28,8 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
    sessions agree), runner `live/runner.py` (fills equal the reference over two synthetic
    weeks; late start rebuilds from IBKR history; leftover position refuses to start; owner
    16 Dec), command `make paper` (`live/run.py`; config 1 refuses a non-DU account) and
-   `make kill`. Windows notification checked from WSL (owner to confirm it showed).
-   NEXT, needs the owner: IB Gateway on Windows logged in to the paper account, API on 4002,
+   `make kill`. Windows notification checked from WSL; the owner saw it 16 Dec.
+   NEXT, needs the owner (paper account applied for 16 Dec, active about 18 Dec): IB Gateway on Windows logged in to the paper account, API on 4002,
    then `make paper` (HOST=<ip> if 127.0.0.1 fails). Check the list at the end of 0052
    (bars, message codes, late start, `make kill` on a real paper position). Then step 3.
    DONE 9 Dec (0054): futures market orders fill at the next traded bar's open; ledger

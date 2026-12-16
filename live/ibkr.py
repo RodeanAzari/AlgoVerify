@@ -13,13 +13,16 @@ over the API port. ``ib_async`` delivers callbacks; they are turned into the eve
 - Connection: losing the link (message 1100) or the gateway (socket closed) is
   ``Connection(False)``; 1101 and 1102 are ``Connection(True)``. Every message from
   IBKR is also passed on as it came.
+- History: ``reqHistoricalData``, one-minute trade bars, all hours, UTC times. ib_async
+  returns an empty list when the request times out, so an empty answer is an error
+  here; a bar without prices is one too.
 - Commission reports without an amount (IBKR sends a sentinel or nothing) are passed
   on as a broker message, never as a zero commission.
 """
 
 from collections import deque
 from collections.abc import Callable
-from datetime import UTC
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -35,6 +38,7 @@ from live.broker import (
     Event,
     Execution,
     FiveSecondBar,
+    HistoryMinute,
     OrderUpdate,
 )
 
@@ -42,6 +46,7 @@ EXCHANGE = {"NQ": "CME"}  # IBKR's exchange for each root traded
 LOST, RESTORED = {1100}, {1101, 1102}
 NO_AMOUNT = Decimal("1e9")  # IBKR's "unset" is about 1.8e308; no real commission is near
 BAR_SECONDS = 5
+HISTORY_TIMEOUT = 60  # seconds
 
 
 class BrokerReportError(RuntimeError):
@@ -89,6 +94,31 @@ class IBKRBroker:
         self._ib_contracts[contract] = ib_contract
         bars = self.ib.reqRealTimeBars(ib_contract, BAR_SECONDS, "TRADES", useRTH=False)
         bars.updateEvent += self._safely(self._on_bar)
+
+    def minute_history(
+        self, contract: Contract, start: datetime, end: datetime
+    ) -> list[HistoryMinute]:
+        if not start < end:
+            raise ValueError("history must end after it starts")
+        seconds = int((end - start).total_seconds())
+        bars = self.ib.reqHistoricalData(
+            self._ib_contracts[contract], end.astimezone(UTC), f"{seconds} S", "1 min",
+            "TRADES", useRTH=False, formatDate=2, timeout=HISTORY_TIMEOUT,
+        )  # fmt: skip
+        if not bars:
+            raise BrokerReportError(f"no minute history for {contract.key} (or it timed out)")
+        out: list[HistoryMinute] = []
+        for b in bars:
+            if not isinstance(b.date, datetime) or b.date.utcoffset() is None:
+                raise BrokerReportError("a history bar without a UTC time")
+            if None in (b.open, b.high, b.low, b.close, b.volume):
+                raise BrokerReportError("a history bar without prices")
+            at = b.date.astimezone(UTC)
+            if start <= at < end:
+                out.append(HistoryMinute(contract, at, Decimal(str(b.open)), Decimal(str(b.high)),
+                                         Decimal(str(b.low)), Decimal(str(b.close)),
+                                         Decimal(str(b.volume))))  # fmt: skip
+        return out
 
     def events(self, timeout: float) -> list[Event]:
         """Raises ``BrokerReportError`` if a report from IBKR could not be read: the runner

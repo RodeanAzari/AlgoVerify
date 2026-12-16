@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from ib_async import (
     IB,
+    BarData,
     CommissionReport,
     Fill,
     OrderStatus,
@@ -36,6 +37,7 @@ from live.broker import (
     Contract,
     Execution,
     FiveSecondBar,
+    HistoryMinute,
     OrderUpdate,
 )
 from live.ibkr import BrokerReportError, IBKRBroker
@@ -60,17 +62,25 @@ class Wired:
         self.cancelled: list[int] = []
         self.held: list[Position] = []
         self.qualified: list[IBContract | None] = [IB_NQ]
+        self.history: list[BarData] = []
+        self.history_asked: list[tuple[Any, ...]] = []
         monkeypatch.setattr(self.ib, "qualifyContracts", lambda *c: self.qualified)
         monkeypatch.setattr(self.ib, "reqRealTimeBars", self._bars)
         monkeypatch.setattr(self.ib, "placeOrder", self._place)
         monkeypatch.setattr(self.ib, "cancelOrder", lambda o: self.cancelled.append(o.orderId))
         monkeypatch.setattr(self.ib, "positions", lambda: self.held)
         monkeypatch.setattr(self.ib, "waitOnUpdate", lambda timeout: True)
+        monkeypatch.setattr(self.ib, "reqHistoricalData", self._history)
         self.broker = IBKRBroker(self.ib)
 
     def _bars(self, contract: IBContract, *args: Any, **kwargs: Any) -> RealTimeBarList:
         self.bars.contract = contract
         return self.bars
+
+    def _history(self, contract: IBContract, end: datetime, duration: str, *args: Any,
+                 **kwargs: Any) -> list[BarData]:  # fmt: skip
+        self.history_asked.append((contract.conId, end, duration, *args, kwargs))
+        return self.history
 
     def _place(self, contract: IBContract, order: Any) -> Trade:
         order.orderId = 100 + len(self.placed)
@@ -248,3 +258,44 @@ def test_an_update_without_a_new_bar_repeats_nothing(w: Wired) -> None:
     w.bar(T, "17002.25", "1")
     w.bars.updateEvent.emit(w.bars, False)
     assert len(w.broker.events(1)) == 1
+
+
+def _bar_data(at: datetime, price: str) -> BarData:
+    p = Decimal(price)
+    return BarData(date=at, open=p, high=p + Decimal("0.5"), low=p - Decimal("0.25"), close=p,
+                   volume=Decimal(4))  # fmt: skip
+
+
+def test_minute_history_is_one_minute_trades_in_utc_inside_the_window(w: Wired) -> None:
+    start, end = T.replace(second=0), T.replace(second=0) + timedelta(minutes=3)
+    w.history = [
+        _bar_data((start - timedelta(minutes=1)).astimezone(NEW_YORK), "17000.00"),  # before
+        _bar_data(start.astimezone(NEW_YORK), "17001.25"),
+        _bar_data(start + timedelta(minutes=2), "17002.50"),
+        _bar_data(end, "17003.00"),  # the minute in progress: after the window
+    ]
+    got = w.broker.minute_history(NQ, start, end)
+    assert got == [
+        HistoryMinute(NQ, start, Decimal("17001.25"), Decimal("17001.75"), Decimal("17001.00"),
+                      Decimal("17001.25"), Decimal(4)),
+        HistoryMinute(NQ, start + timedelta(minutes=2), Decimal("17002.50"), Decimal("17003.00"),
+                      Decimal("17002.25"), Decimal("17002.50"), Decimal(4)),
+    ]  # fmt: skip
+    assert got[0].start.tzinfo == UTC
+    con_id, asked_end, duration, size, what, kwargs = w.history_asked[0]
+    assert (con_id, asked_end, duration, size, what) == (CON_ID, end, "180 S", "1 min", "TRADES")
+    assert kwargs["useRTH"] is False and kwargs["formatDate"] == 2
+
+
+def test_an_empty_or_timed_out_history_is_an_error(w: Wired) -> None:
+    with pytest.raises(BrokerReportError, match="no minute history"):
+        w.broker.minute_history(NQ, T, T + timedelta(minutes=5))
+
+
+def test_a_history_bar_without_prices_or_a_utc_time_is_an_error(w: Wired) -> None:
+    w.history = [BarData(date=T, open=None, high=None, low=None, close=None, volume=None)]
+    with pytest.raises(BrokerReportError, match="without prices"):
+        w.broker.minute_history(NQ, T, T + timedelta(minutes=5))
+    w.history = [_bar_data(T.replace(tzinfo=None), "17000.00")]
+    with pytest.raises(BrokerReportError, match="UTC time"):
+        w.broker.minute_history(NQ, T, T + timedelta(minutes=5))

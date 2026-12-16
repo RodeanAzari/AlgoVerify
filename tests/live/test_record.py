@@ -23,7 +23,20 @@ from live.broker import (
     FiveSecondBar,
     OrderUpdate,
 )
-from live.record import FILE, Entry, Recorder, RecordError, read_record
+from live.record import (
+    FILE,
+    Alert,
+    Entry,
+    HistoryBar,
+    OrderNotSent,
+    OrderPlaced,
+    OrderRefused,
+    OrderRequest,
+    Recorder,
+    RecordError,
+    Stopping,
+    read_record,
+)
 
 NQ = Contract("NQ", 202406)
 T = datetime(2024, 3, 5, 15, 11, tzinfo=UTC)
@@ -45,6 +58,14 @@ ENTRIES: list[Entry] = [
     Commission("0001.01", Decimal("2.2500000001")),
     BrokerMessage(1100, "Connectivity between IB and TWS has been lost.", None),
     BrokerMessage(201, "Order rejected", 8),
+    HistoryBar("NQ", 202406, T - timedelta(minutes=1), 68000, 68011, 67999, 68009, 40, parts=0),
+    OrderRequest(T, "d1:0", NQ, -1),
+    OrderPlaced("d1:0", 9),
+    OrderRefused(T, NQ, 2, "guard: position beyond 1 contracts"),
+    OrderNotSent(T, NQ, 1),
+    Alert(T, "IBKR connection lost"),
+    Stopping(T, "risk_breach", None),
+    Stopping(T, "error", "DelayedBars"),
 ]
 
 

@@ -39,6 +39,20 @@ class FiveSecondBar:
 
 
 @dataclass(frozen=True)
+class HistoryMinute:
+    """One completed minute of trades from the broker's history; ``start`` is its UTC
+    start."""
+
+    contract: Contract
+    start: datetime
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    close: Decimal
+    volume: Decimal
+
+
+@dataclass(frozen=True)
 class Execution:
     exec_id: str
     order_id: int
@@ -80,6 +94,12 @@ Event = FiveSecondBar | Execution | Commission | OrderUpdate | Connection | Brok
 class Broker(Protocol):
     def subscribe(self, contract: Contract) -> None:
         """Start five-second trade bars for ``contract``."""
+
+    def minute_history(
+        self, contract: Contract, start: datetime, end: datetime
+    ) -> list[HistoryMinute]:
+        """One-minute trade bars starting in [``start``, ``end``), oldest first; minutes
+        without trades are absent. Waits for the answer."""
 
     def events(self, timeout: float) -> list[Event]:
         """Everything reported since the last call, waiting up to ``timeout`` seconds

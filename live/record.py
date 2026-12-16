@@ -7,6 +7,12 @@ rerun over the recorded bars (A4 step 3, reconciliation) reads it back. The file
 on this machine with the deployment; it holds trades and prices, so it is never
 logged or sent anywhere (CLAUDE.md rule 9).
 
+Besides what the broker reports, the runner records its own decisions: each order it
+asks for (before sending it) and the id it got, each order refused and why, orders
+the session's rebuilt history would have triggered and that were not sent, alerts,
+and the reason it began stopping. The bars rebuilt from IBKR's history after a late
+start are their own kind, so a rerun knows which bars came from where.
+
 Reading checks the numbering. A last line cut short (a crash while writing) is
 reported as ``partial_end``, never dropped silently.
 """
@@ -33,7 +39,60 @@ from live.broker import (
 from pipeline.ledger.canonical import JSONValue, canonical_json
 
 FILE = "events.jsonl"
-Entry = Event | MinuteBar
+
+
+@dataclass(frozen=True)
+class HistoryBar(MinuteBar):
+    """A minute bar rebuilt from IBKR's one-minute history after a late start; ``parts``
+    is 0."""
+
+
+@dataclass(frozen=True)
+class OrderRequest:
+    time: datetime
+    ref: str
+    contract: Contract
+    quantity: int
+
+
+@dataclass(frozen=True)
+class OrderPlaced:
+    ref: str
+    order_id: int
+
+
+@dataclass(frozen=True)
+class OrderRefused:
+    time: datetime
+    contract: Contract
+    quantity: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class OrderNotSent:
+    """An order the rebuilt history triggered: it was due before the runner started."""
+
+    time: datetime
+    contract: Contract
+    quantity: int
+
+
+@dataclass(frozen=True)
+class Alert:
+    time: datetime
+    text: str
+
+
+@dataclass(frozen=True)
+class Stopping:
+    time: datetime
+    reason: str  # a StopReason value
+    error: str | None  # an error's name, never its message
+
+
+Decision = OrderRequest | OrderPlaced | OrderRefused | OrderNotSent | Alert | Stopping
+Entry = Event | MinuteBar | Decision
 _KINDS: dict[str, type[Any]] = {
     "five_second_bar": FiveSecondBar,
     "minute_bar": MinuteBar,
@@ -42,6 +101,13 @@ _KINDS: dict[str, type[Any]] = {
     "order_update": OrderUpdate,
     "connection": Connection,
     "broker_message": BrokerMessage,
+    "history_bar": HistoryBar,
+    "order_request": OrderRequest,
+    "order_placed": OrderPlaced,
+    "order_refused": OrderRefused,
+    "order_not_sent": OrderNotSent,
+    "alert": Alert,
+    "stopping": Stopping,
 }
 _KIND_OF = {cls: kind for kind, cls in _KINDS.items()}
 

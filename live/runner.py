@@ -291,7 +291,8 @@ class Runner:
             self._book.mark[contract] = h.close
             order = self.strategy.on_bar(bar)
             if order is not None:
-                self._write(OrderNotSent(self.clock(), order.contract, order.quantity))
+                # Timed when it was due: as the bar that triggered it ended.
+                self._write(OrderNotSent(bar.time + MINUTE, order.contract, order.quantity))
 
     def _on_minute(self, bar: MinuteBar) -> None:
         contract = Contract(bar.root, bar.month)

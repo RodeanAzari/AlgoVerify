@@ -73,7 +73,7 @@ class OrderRefused:
 class OrderNotSent:
     """An order the rebuilt history triggered: it was due before the runner started."""
 
-    time: datetime
+    time: datetime  # when it was due: the end of the bar that triggered it
     contract: Contract
     quantity: int
 

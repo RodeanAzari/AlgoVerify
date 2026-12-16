@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db paper kill publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db api owner-db paper kill reconcile publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -49,6 +49,11 @@ paper: owner-db
 # The kill switch: every running deployment closes its positions and stops (0051, 0052).
 kill:
 	uv run python -m live.kill --database algoverify_owner --workspace local
+
+# Rerun a stopped deployment in LEAN over its recorded bars and pair the fills (0055).
+reconcile: owner-db
+	uv run python -m live.reconcile --database algoverify_owner --workspace local \
+		--deployment $(ID)
 
 api-owner: owner-db
 	ALGOVERIFY_VIEWER_DATABASE_URL=postgresql+psycopg://algoverify_app@127.0.0.1:54329/algoverify_owner \

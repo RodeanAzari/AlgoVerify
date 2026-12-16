@@ -122,3 +122,47 @@ def record_kill_switch(
     entry = LedgerEntry(workspace_id=workspace_id, kind=EventKind.KILL_SWITCH,
                         created_at=clock(), payload_hash=payload_hash(payload))  # fmt: skip
     return _write(db, entry, payload)
+
+
+@dataclass(frozen=True)
+class DeploymentOnRecord:
+    """What the ledger says about one deployment, for reconciling it."""
+
+    strategy_id: str
+    code_hash: str
+    started: dict[str, JSONValue]  # the ``deployment_started`` payload
+    stopped: bool
+
+
+_ON_RECORD = text(
+    "SELECT l.kind, l.strategy_id, l.code_hash, e.payload FROM ledger l"
+    " JOIN live_events e ON e.workspace_id = l.workspace_id AND e.seq = l.seq"
+    " WHERE l.workspace_id = :w AND l.run_id = :d"
+    " AND l.kind IN ('deployment_started', 'deployment_stopped')"
+)
+
+
+def deployment_on_record(db: Engine, workspace_id: str, deployment_id: str) -> DeploymentOnRecord:
+    """Raises LookupError if the workspace has no such deployment."""
+    with db.begin() as conn:
+        set_workspace(conn, workspace_id)
+        rows = conn.execute(_ON_RECORD, {"w": workspace_id, "d": deployment_id}).all()
+    started = [r for r in rows if r.kind == EventKind.DEPLOYMENT_STARTED.value]
+    if not started:
+        raise LookupError(f"no deployment {deployment_id} in workspace {workspace_id}")
+    s = started[0]
+    return DeploymentOnRecord(s.strategy_id, s.code_hash, dict(s.payload), len(rows) > 1)
+
+
+def record_reconciliation(
+    db: Engine, workspace_id: str, on_record: DeploymentOnRecord, payload: dict[str, JSONValue],
+    engine_version: str, clock: Callable[[], datetime],
+) -> LedgerRecord:  # fmt: skip
+    """Write ``reconciliation_run`` before the rerun starts (decision 0055). Not a trial."""
+    entry = LedgerEntry(
+        workspace_id=workspace_id, kind=EventKind.RECONCILIATION_RUN, created_at=clock(),
+        payload_hash=payload_hash(payload), strategy_id=on_record.strategy_id,
+        run_id=str(payload["deployment_id"]), code_hash=on_record.code_hash,
+        engine_version=engine_version,
+    )  # fmt: skip
+    return _write(db, entry, payload)

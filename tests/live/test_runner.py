@@ -87,6 +87,11 @@ def _no_fsync(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(scope="module")
 def tables() -> FuturesTables:
+    return synthetic_tables()
+
+
+def synthetic_tables() -> FuturesTables:
+    """SYN_NQ from 23 Feb to 12 Mar 2024, cut to the hours the fake plays."""
     t = generate(np.random.default_rng(1), date(2024, 2, 23), date(2024, 3, 12)).tables
     local = t.bars["time"].dt.tz_convert(NY).dt.time
     bars = t.bars[(local >= DAY_OPEN) & (local < DAY_CLOSE)].reset_index(drop=True)
@@ -380,6 +385,8 @@ def test_a_breakout_before_a_late_start_is_not_traded(
     assert played.broker.fills == []
     [not_sent] = of(played.entries, OrderNotSent)
     assert not_sent.quantity in (1, -1)
+    # Timed when it was due, as its bar ended: the start of the bar the reference fills on.
+    assert not_sent.time == _first_entry(tables, day)
     assert played.outcome == Outcome(StopReason.FINISHED, 0, None)
 
 

@@ -29,9 +29,11 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
    weeks; late start rebuilds from IBKR history; leftover position refuses to start; owner
    16 Dec), command `make paper` (`live/run.py`; config 1 refuses a non-DU account) and
    `make kill`. Windows notification checked from WSL; the owner saw it 16 Dec.
-   NEXT, needs the owner (paper account applied for 16 Dec, active about 18 Dec): IB Gateway on Windows logged in to the paper account, API on 4002,
-   then `make paper` (HOST=<ip> if 127.0.0.1 fails). Check the list at the end of 0052
-   (bars, message codes, late start, `make kill` on a real paper position). Then step 3.
+   NEXT, needs the owner (paper account applied 16 Dec, active about 18 Dec): IB Gateway
+   logged in to paper, API on 4002, `make paper`; check the list at the end of 0052.
+3. BUILT 16 Dec (0055), not yet run on a real record: `make reconcile ID=<id>` reruns LEAN on
+   the recorded bars, pairs fills, writes `reconciliation_run` first (migration 0013). A fake
+   deployment through LEAN: every fill paired. Exit-test pass mark: owner, step 5.
    DONE 9 Dec (0054): futures market orders fill at the next traded bar's open; ledger
    `engine_change` written to the owner's ledger 10 Dec (seq 2).
 Strategy Lab brief (`docs/strategy-lab-brief.md`, 0053): separate project, not built here. For
@@ -77,7 +79,7 @@ any real gate 09 read; time one full futures audit.
   `make sample-nq-sweep` (a five-cell counted sweep on synthetic data, sample DB),
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
   127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
-  `make paper` / `make kill` (IBKR paper trading and its kill switch, owner's ledger).
+  `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055).
 
 ## Data on this machine (never in the repo)
 

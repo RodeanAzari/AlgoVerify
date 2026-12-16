@@ -52,6 +52,15 @@ def third_friday(year: int, month: int) -> date:
 
 def live_schedule(root: str, start: date, end: date, rule: SessionsBeforeLastTrade) -> Schedule:
     """The schedule for every session from ``start`` to ``end``."""
+    tables = calendar_tables(root, start, end)
+    schedule = roll_schedule(tables, root, rule)
+    held = {d.date(): int(m) for d, m in zip(schedule["date"], schedule["month"], strict=True)}
+    return Schedule(held, set(early_closes(tables, LISTINGS[root].calendar)))
+
+
+def calendar_tables(root: str, start: date, end: date) -> FuturesTables:
+    """A futures snapshot without bars: ``root``'s sessions from ``start`` to ``end`` and
+    the contracts listed through them, from the calendar alone."""
     if root not in LISTINGS:
         raise ValueError(f"no listing known for {root}")
     if end < start:
@@ -89,7 +98,4 @@ def live_schedule(root: str, start: date, end: date, rule: SessionsBeforeLastTra
         "multiplier": pd.Series([listing.multiplier], dtype="str"),
         "currency": pd.Series(["USD"], dtype="str"),
     })  # fmt: skip
-    tables = FuturesTables(roots, sessions, contracts, empty_table("bars"))
-    schedule = roll_schedule(tables, root, rule)
-    held = {d.date(): int(m) for d, m in zip(schedule["date"], schedule["month"], strict=True)}
-    return Schedule(held, set(early_closes(tables, listing.calendar)))
+    return FuturesTables(roots, sessions, contracts, empty_table("bars"))

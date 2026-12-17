@@ -83,7 +83,7 @@ any real gate 09 read; time one full futures audit.
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
   127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
   `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055),
-  `make monitor TRIAL=<id>` (0056), `make live-viewer` / `make live-schema` (0058).
+  `make monitor TRIAL=<id>` (0056), `make live-viewer` / `make live-schema` (0058), `make backup` (0059).
 
 ## Data on this machine (never in the repo)
 
@@ -140,9 +140,9 @@ strategy. No command yet runs gate 09 on real data.
   hand; remove the LEAN guard once the Python one is in use; phone push alert before live.
 - Live risk limits (max contracts, daily loss, open orders): owner to set in a new
   `live/config/` version before anything goes live; version 1 is paper-only placeholders.
-- Owner ledger database `algoverify_owner`: set up 4 Dec (11a). No command yet runs research
-  on real NQ into it; ask the owner when they want one. It lives in Docker volume `pgdata`
-  with no backup: raise backups before it holds real trials.
+- Owner ledger database `algoverify_owner`: set up 4 Dec (11a); `make backup` (0059) copies it
+  to `~/algoverify-data/backups/` and proves the copy restores. Copying backups off this disk
+  is the owner's step. Real NQ gated trial into it: in progress 17 Dec (owner "go for it").
 - Viewer stack, owner 4 Dec: Next.js (`web/`) talking to FastAPI (`api/`), as agreed. Node 26 and
   pnpm are in `~/.local/node` (the Makefile adds it to PATH); Playwright's Chromium is in
   `~/.cache/ms-playwright`.

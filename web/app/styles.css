@@ -638,6 +638,15 @@ table.data a.primary:hover {
 .c-area {
   fill: var(--chart-muted);
 }
+.c-band {
+  fill: var(--chart-muted);
+  opacity: 0.55;
+}
+.c-line-paper {
+  fill: none;
+  stroke: var(--aqua);
+  stroke-width: 1.75;
+}
 .c-bar-line {
   fill: none;
   stroke: var(--text-2);
@@ -721,6 +730,20 @@ table.heat td.best {
 }
 .key-hollow {
   border: 1px solid var(--line-strong);
+}
+.key-line {
+  display: inline-block;
+  width: 16px;
+  border-top: 2px solid var(--aqua);
+}
+.key-line.median {
+  border-top: 2px dashed var(--text-2);
+}
+.key-band {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  background: var(--chart-muted);
 }
 
 /* Read-only definition lists: parameters, reproducibility. */

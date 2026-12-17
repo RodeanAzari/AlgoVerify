@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db paper kill reconcile monitor publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db api owner-db paper kill reconcile monitor live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -69,6 +69,14 @@ api-schema:
 	uv run python -m api.schema
 	cd web && pnpm -s gen:api
 
+# The paper-trading screens' read-only server on 127.0.0.1:8001 (0058), and its schema.
+live-viewer: owner-db
+	uv run python -m live.viewer
+
+live-schema:
+	uv run python -m live.viewer --schema
+	cd web && pnpm -s gen:live
+
 # The local viewer on 127.0.0.1:3000 (decision 0040). Needs `make api` running.
 web:
 	cd web && pnpm build && pnpm start
@@ -93,6 +101,9 @@ typecheck:
 	cd web && pnpm -s exec openapi-typescript ../api/openapi.json --output .api-schema.check.ts >/dev/null \
 		&& cmp -s .api-schema.check.ts lib/api-schema.ts; s=$$?; rm -f .api-schema.check.ts; \
 		test $$s -eq 0 || { echo "web/lib/api-schema.ts is stale: run make api-schema" >&2; exit 1; }
+	cd web && pnpm -s exec openapi-typescript ../live/openapi.json --output .live-schema.check.ts >/dev/null \
+		&& cmp -s .live-schema.check.ts lib/live-schema.ts; s=$$?; rm -f .live-schema.check.ts; \
+		test $$s -eq 0 || { echo "web/lib/live-schema.ts is stale: run make live-schema" >&2; exit 1; }
 
 audit:
 	uv run pip-audit --skip-editable

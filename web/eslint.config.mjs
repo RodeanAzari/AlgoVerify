@@ -7,6 +7,7 @@ const config = [
       ".next/**",
       "node_modules/**",
       "lib/api-schema.ts",
+      "lib/live-schema.ts",
       "next-env.d.ts",
       "playwright-report/**",
       "test-results/**",

@@ -11,6 +11,7 @@
     "build": "NEXT_TELEMETRY_DISABLED=1 next build",
     "start": "NEXT_TELEMETRY_DISABLED=1 next start --hostname 127.0.0.1 --port 3000",
     "gen:api": "openapi-typescript ../api/openapi.json --output lib/api-schema.ts",
+    "gen:live": "openapi-typescript ../live/openapi.json --output lib/live-schema.ts",
     "lint": "eslint . && prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

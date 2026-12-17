@@ -101,3 +101,25 @@ test("the portfolio shows its members and the sidebar links to it", async ({ pag
   ).toBeVisible();
   await expect(page.getByText("Reported for your decision.")).toBeVisible();
 });
+
+// The paper-trading page reads its own server in live/ (decision 0058), which the e2e
+// stack does not start: the page must still render, fit and pass, and say how to start it.
+// With the server running it shows the deployments instead; either way it is reachable
+// from the sidebar.
+test("the paper-trading page renders whether or not its server runs", async ({ page }) => {
+  await page.goto("/app/strategies");
+  const menu = page.getByRole("button", { name: "Menu" });
+  if (await menu.isVisible()) await menu.click(); // the phone's drawer
+  await expect(page.getByRole("link", { name: "Paper trading" })).toHaveAttribute(
+    "href",
+    "/app/paper",
+  );
+  await check(page, "/app/paper");
+  await expect(page.getByRole("heading", { level: 1, name: /Paper trading/ })).toBeVisible();
+  await expect(
+    page
+      .getByText("AlgoVerify never trades real money.", { exact: false })
+      .or(page.getByText("make live-viewer"))
+      .first(),
+  ).toBeVisible();
+});

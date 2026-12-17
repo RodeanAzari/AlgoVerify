@@ -7,9 +7,9 @@ In Track A the web app is a local results viewer: the audit report, strategies l
 | Research mode | `/app/research/{strategy}` | `design/app-research.html` | A2 |
 | Optimiser | `/app/optimiser/{sweep}` | `design/app-optimiser.html` | A2 |
 | Portfolio | `/app/portfolio` | `design/app-portfolio.html` | A3 |
-| Paper and live trading | `/app/live` | `design/app-live-trading.html` | A4 |
+| Paper trading (paper only, decision 0057) | `/app/paper` | `design/app-live-trading.html` | A4 |
 
-These four carry the Track A sidebar: Strategies, Research, Optimiser, Research ledger, Portfolio, Live trading, Settings. Use that sidebar on every page of the local build. The older app designs still show the product sidebar (New audit, Monitoring, Verified reports); in Track A, monitoring lives inside Live trading and New audit becomes "Send to full audit" from Research.
+These four carry the Track A sidebar: Strategies, Research, Optimiser, Research ledger, Portfolio, Paper trading, Settings. Use that sidebar on every page of the local build. The older app designs still show the product sidebar (New audit, Monitoring, Verified reports); in Track A, monitoring lives inside Paper trading and New audit becomes "Send to full audit" from Research.
 
 Not designed: the sweep planning step before a sweep runs (ranges and the cost preview), the notebook launcher, the risk-limits editor and the override confirmation.
 

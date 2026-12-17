@@ -36,8 +36,8 @@ gate 08, 5 30-day exit check and hand-over: rule sheet + standalone Python progr
    deployment through LEAN: every fill paired. Exit-test pass mark: owner, step 5.
 4. 4a BUILT 17 Dec (0056): `make monitor TRIAL=<run id>`: deployments' session P&L from their
    records against gate 08's resampled range; config `live/monitor_config/1.json` (5th-95th,
-   alert after 5 sessions; not set by owner). Writes nothing to the ledger. 4b NEXT: the
-   live-trading and monitoring screens (web must not import live/; plan first).
+   alert after 5 sessions; not set by owner). Writes nothing to the ledger. 4b BUILT 17 Dec
+   (0058): `/app/paper` (read-only, no buttons) fed by `make live-viewer` (127.0.0.1:8001).
    DONE 9 Dec (0054): market orders fill at the next traded bar's open (owner ledger seq 2).
 Strategy Lab brief (`docs/strategy-lab-brief.md`, 0053): separate project, not built here. For
 AlgoVerify: split NQ holdout (to 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before
@@ -83,7 +83,7 @@ any real gate 09 read; time one full futures audit.
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
   127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
   `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055),
-  `make monitor TRIAL=<id>` (0056).
+  `make monitor TRIAL=<id>` (0056), `make live-viewer` / `make live-schema` (0058).
 
 ## Data on this machine (never in the repo)
 

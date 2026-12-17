@@ -210,3 +210,71 @@ export function PortfolioChart({
     </div>
   );
 }
+
+export interface RangePoint {
+  cumulative: number;
+  low: number;
+  median: number;
+  high: number;
+}
+
+/** Paper P&L since the first session against the expected range: the band between the
+ * configured percentiles, the median dashed, paper in aqua, all from 0 at day 0. */
+export function RangeChart({
+  points,
+  percentiles,
+}: {
+  points: RangePoint[];
+  percentiles: number[];
+}) {
+  const H = 280;
+  const all: RangePoint[] = [{ cumulative: 0, low: 0, median: 0, high: 0 }, ...points];
+  const levels = extent(all.flatMap((p) => [p.cumulative, p.low, p.high]));
+  if (!levels || points.length === 0) {
+    return <p className="empty">No paper session has been measured yet.</p>;
+  }
+  const n = all.length - 1;
+  const x = linear(0, Math.max(n, 1), PAD.left, W - PAD.right);
+  const y = linear(Math.min(levels[0], 0), Math.max(levels[1], 0), H - PAD.bottom, PAD.top);
+  const band =
+    linePath(all.map((p, i) => [x(i), y(p.high)])) +
+    all
+      .map((p, i) => [x(i), y(p.low)] as const)
+      .reverse()
+      .map(([a, b]) => `L${a.toFixed(1)},${b.toFixed(1)}`)
+      .join("") +
+    "Z";
+  const last = all[n] ?? all[0];
+  const [lo, hi] = percentiles;
+  const money = (v: number) => `${v < 0 ? "-" : ""}$${count(Math.abs(Math.round(v)))}`;
+  const description =
+    `Paper P&L over ${count(n)} sessions, ${money(last?.cumulative ?? 0)} at the latest, ` +
+    `against the expected range from the ${lo}th to the ${hi}th percentile, ` +
+    `${money(last?.low ?? 0)} to ${money(last?.high ?? 0)} at the latest session.`;
+  const dayTicks = [...new Set([0, Math.round(n / 2), n])];
+  return (
+    <div className="chart-wrap" tabIndex={0} role="region" aria-label="Chart, scrolls sideways">
+      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={description}>
+        <YAxis
+          y={y}
+          values={ticks(Math.min(levels[0], 0), Math.max(levels[1], 0), 4)}
+          format={money}
+        />
+        {dayTicks.map((d, k) => (
+          <text
+            key={d}
+            className="c-tick"
+            x={x(d)}
+            y={H - 8}
+            textAnchor={k === 0 ? "start" : k === dayTicks.length - 1 ? "end" : "middle"}
+          >
+            session {d}
+          </text>
+        ))}
+        <path className="c-band" d={band} />
+        <path className="c-bar-line" d={linePath(all.map((p, i) => [x(i), y(p.median)]))} />
+        <path className="c-line-paper" d={linePath(all.map((p, i) => [x(i), y(p.cumulative)]))} />
+      </svg>
+    </div>
+  );
+}

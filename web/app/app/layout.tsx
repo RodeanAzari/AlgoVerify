@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     { label: "Optimiser", href: "/app/optimiser" },
     { label: "Research ledger", href: "/app/ledger", count: trials },
     { label: "Portfolio", href: "/app/portfolio" },
-    { label: "Live trading", href: null, note: "A4" },
+    { label: "Paper trading", href: "/app/paper" },
     { label: "Settings", href: null, note: "later" },
   ];
   const brand = (

@@ -4,7 +4,7 @@ AlgoVerify is an independent audit for algorithmic trading strategies. Under it 
 
 The owner is a solo founder in Ontario, Canada. Assume one developer and a small budget.
 
-**It is built for the owner first.** Track A is a local, single-user engine for the owner's own futures, options and intraday strategies, with research mode, a counted optimiser and paper and live trading. Track B, the product for customers, starts only when the owner says so. Read `docs/12-owner-first.md` before anything else.
+**It is built for the owner first.** Track A is a local, single-user engine for the owner's own futures, options and intraday strategies, with research mode, a counted optimiser and paper trading. Track B, the product for customers, starts only when the owner says so. Read `docs/12-owner-first.md` before anything else.
 
 ## Read before you work
 
@@ -27,7 +27,7 @@ This file holds only what is true in every session. The detail lives in `docs/`.
 
 ## Current phase
 
-**Track A, phase A4, Paper and live trading.** A3's exit test was met on 8 December 2026: gate 09 read a holdout once in LEAN, every second read was refused, and two strategies showed combined drawdown and correlation (`docs/decisions/0049-a3-exit-check.md`); the owner confirmed the move to A4. Change this line when a phase's exit test is met. Track A phases are in `docs/12-owner-first.md`; Track B phases are in `docs/08-roadmap.md` and are not started. Build only the current phase. Do not start a later phase's work because it looks easy. Do not buy or assume a commercial data licence, hosting or legal review during Track A.
+**Track A, phase A4, Paper trading** (paper only; the owner trades live outside AlgoVerify, `docs/decisions/0057-paper-only.md`). A3's exit test was met on 8 December 2026: gate 09 read a holdout once in LEAN, every second read was refused, and two strategies showed combined drawdown and correlation (`docs/decisions/0049-a3-exit-check.md`); the owner confirmed the move to A4. Change this line when a phase's exit test is met. Track A phases are in `docs/12-owner-first.md`; Track B phases are in `docs/08-roadmap.md` and are not started. Build only the current phase. Do not start a later phase's work because it looks easy. Do not buy or assume a commercial data licence, hosting or legal review during Track A.
 
 ## Rules that are never broken
 
@@ -48,13 +48,13 @@ These are the product. A change that weakens one is a bug, whatever else it fixe
 13. **No invented numbers.** No testimonials, customer counts, performance claims or sample results presented as real. Every page with results says they are hypothetical.
 14. **Vendor market data is not shown to users** unless the licence for that vendor allows it. Check `docs/09-compliance-and-copy.md` first.
 15. **Nothing is uncounted.** Research runs and every combination in a parameter sweep write the ledger and count as trials. Research mode never sees holdout data.
-16. **Live trading is the owner's alone.** It lives in `live/`, runs locally on the owner's broker account, and is never reachable from the customer product.
+16. **Paper trading is the owner's alone.** It lives in `live/`, runs locally on the owner's IBKR paper account, and is never reachable from the customer product. Nothing sends an order to a real-money account (0057).
 
 ## Do not build
 
 For customers: trade execution, auto-trading, copy trading, a strategy marketplace, signals, an open-ended research chat over market data, or a model picker. For anyone: an optimiser or sandbox that does not count its trials, or that returns only the best result. Each moves toward regulated advice or contradicts the audit. If a task seems to need one, stop and ask the owner.
 
-Allowed since 1 December 2026: research mode, the counted optimiser, and the owner's own paper and live trading, under the rules in `docs/12-owner-first.md`.
+Allowed since 1 December 2026: research mode, the counted optimiser, and the owner's own paper trading, under the rules in `docs/12-owner-first.md`.
 
 ## Stack
 
@@ -79,7 +79,7 @@ api/          FastAPI app, auth, billing, job enqueueing
 web/          Next.js app
 infra/        Docker, CI, deployment
 docs/         the files listed above, plus docs/decisions/
-live/         owner-only paper and live trading; imported by nothing else
+live/         owner-only paper trading; imported by nothing else
 design/       reference page designs (read-only)
 ```
 

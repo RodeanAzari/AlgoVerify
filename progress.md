@@ -7,15 +7,15 @@ Last updated: 2026-12-17 (session 10).
 
 ## Where we are
 
-**Track A, phase A4: paper and live trading** (`docs/12-owner-first.md`). A0 and A1 exit tests
-met on 1 Dec, A2 on 7 Dec (0042), A3 on 8 Dec (0049); the owner confirmed the move to A4. Track B (customer product,
-`docs/08-roadmap.md`) is paused: workspace isolation/RLS already built stays, not extended.
+**Track A, phase A4: paper trading** (`docs/12-owner-first.md`). Paper only (owner 17 Dec, 0057):
+gates, then paper, then hand-over; the owner trades live outside AlgoVerify. A0-A3 exits met
+1-8 Dec (0042, 0049). Track B (`docs/08-roadmap.md`) is paused; RLS built stays, not extended.
 Decisions 0001-0019 stand (0020). Owner's first market is NQ; history bought from Databento (0023).
 
 A4 exit test: thirty days of paper trading reconcile with a rerun over the same dates.
-A4 plan agreed 8 Dec ("go for it"; the owner has an IBKR account): 1 `live/` controls on LEAN's
-simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch tested in paper),
-3 reconciliation (gate 11, rerun on recorded bars), 4 monitoring vs gate 08, 5 30-day exit check.
+A4 plan agreed 8 Dec: 1 `live/` controls on LEAN's simulated broker, 2 IBKR paper connection
+(re-login alert, kill switch tested in paper), 3 reconciliation (gate 11), 4 monitoring vs
+gate 08, 5 30-day exit check and hand-over to the owner (contents: owner to say).
 1. DONE 8 Dec (0051): `live/`: guard in front of the strategy (brokerage model's
    `can_submit_order`; position, open orders, daily loss; flatten and quit), config
    `live/config/1.json` (placeholder limits, paper only), ledger kinds `deployment_started`/

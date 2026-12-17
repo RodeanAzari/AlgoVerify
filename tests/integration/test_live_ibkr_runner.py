@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy import text
 
 from live.broker import Contract, Event
-from live.config import load_live_config
+from live.config import LiveConfig, load_live_config
 from live.kill import running, send_kill
 from live.ledger import StopReason
 from live.record import read_record
@@ -41,7 +41,7 @@ from tests.live.test_runner import (
 )
 from tests.live.test_runner import tables as tables  # the module-scoped fixture
 
-CONFIG = load_live_config(1)  # limits not set by the owner: paper only
+CONFIG = load_live_config(1)  # limits not set by the owner (placeholders)
 
 
 @pytest.fixture(autouse=True)
@@ -59,6 +59,7 @@ def _ledger(dbs: Databases, ws: str) -> tuple[list[EventKind], list[dict[str, ob
 
 def _deploy(
     dbs: Databases, tmp_path: Path, tables: FuturesTables, day: date, *, paper: bool = True,
+    config: LiveConfig = CONFIG,
     configure: Callable[[FakeBroker, str, Path], None] = lambda b, ws, root: None,
 ) -> tuple[str, Path, FakeBroker, Outcome, list[str]]:  # fmt: skip
     ws, root = f"ws-{uuid4()}", tmp_path / "live"
@@ -67,7 +68,7 @@ def _deploy(
                         horizon=at(day, 23, 0) + timedelta(days=2))  # fmt: skip
     configure(broker, ws, root)
     alerts: list[str] = []
-    plan = Plan("orb", opening_range_spec(), CONFIG, account_is_paper=paper)
+    plan = Plan("orb", opening_range_spec(), config, account_is_paper=paper)
     outcome = deploy(dbs.app, ws, plan, broker=broker, strategy=strategy(tables, day, day),
                      market=MARKET, root=root, clock=clock, alert=alerts.append)  # fmt: skip
     return ws, root, broker, outcome, alerts
@@ -105,11 +106,15 @@ def test_a_deployment_is_recorded_before_it_trades_and_when_it_ends(
     assert len(read_record(folder).entries) > 0
 
 
-def test_a_config_without_the_owners_limits_refuses_a_real_account(
-    dbs: Databases, tmp_path: Path, tables: FuturesTables
+@pytest.mark.parametrize("owner_set", [False, True])
+def test_a_real_account_is_refused_whatever_the_config(
+    dbs: Databases, tmp_path: Path, tables: FuturesTables, owner_set: bool
 ) -> None:
-    with pytest.raises(NotPaperError, match="no limits set by the owner"):
-        _deploy(dbs, tmp_path, tables, date(2024, 2, 26), paper=False)
+    # Paper only (owner, 17 Dec; decision 0057): even limits set by the owner never open
+    # a real-money account, and nothing is recorded or created.
+    config = CONFIG.model_copy(update={"risk_set_by_owner": owner_set})
+    with pytest.raises(NotPaperError, match="paper accounts only"):
+        _deploy(dbs, tmp_path, tables, date(2024, 2, 26), paper=False, config=config)
     assert not (tmp_path / "live").exists()
 
 

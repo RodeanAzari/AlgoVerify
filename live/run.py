@@ -6,9 +6,9 @@
 
 IB Gateway runs on Windows, logged in by hand, with its API enabled. The command:
 
-1. Connects and reads the account. A config whose limits the owner has not set
-   (``risk_set_by_owner`` false) trades a paper account only; IBKR's paper accounts
-   are named DU..., so anything else is refused before anything is recorded.
+1. Connects and reads the account. AlgoVerify trades paper accounts only, whatever the
+   config (owner, 17 Dec; decision 0057); IBKR's paper accounts are named DU..., so
+   anything else is refused before anything is recorded.
 2. Records ``deployment_started`` (CLAUDE.md rule 1), then marks the deployment running
    under ``runs/live/<id>/`` so ``python -m live.kill`` reaches it.
 3. Runs it (``live/runner.py``) until it stops; records ``deployment_stopped`` with the
@@ -59,7 +59,7 @@ PAPER_PREFIX = "DU"
 
 
 class NotPaperError(RuntimeError):
-    """A config without the owner's limits may trade a paper account only."""
+    """AlgoVerify trades paper accounts only (decision 0057)."""
 
 
 @dataclass(frozen=True)
@@ -100,14 +100,14 @@ def deploy(
     market: Market, root: Path, clock: Callable[[], datetime], alert: Callable[[str], None],
 ) -> Outcome:  # fmt: skip
     """Record, run and record the end of one deployment."""
-    if not plan.config.risk_set_by_owner and not plan.account_is_paper:
-        raise NotPaperError(f"config {plan.config.version} has no limits set by the owner")
+    if not plan.account_is_paper:
+        raise NotPaperError("not a paper account: AlgoVerify trades paper accounts only")
     deployment_id = uuid4().hex
     folder = root / deployment_id
     (folder / CONTROL).mkdir(parents=True)
     d = Deployment(
         deployment_id=deployment_id, strategy_id=plan.strategy_id,
-        broker="ibkr-paper" if plan.account_is_paper else "ibkr", code_hash=hash_code(ALGORITHM),
+        broker="ibkr-paper", code_hash=hash_code(ALGORITHM),
         guard_hash=sha256_hex((LIVE / "guard.py").read_bytes()),
         parameters_hash=payload_hash({k: str(p.value) for k, p in plan.spec.parameters.items()}),
         config=plan.config, engine_version=f"ib_async {version('ib_async')}",
@@ -189,7 +189,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                          market=market, root=args.root, clock=lambda: datetime.now(UTC),
                          alert=windows_alert)  # fmt: skip
     except NotPaperError as exc:
-        print(f"REFUSED: {exc}; it may trade a paper account only.", file=sys.stderr)
+        print(f"REFUSED: {exc}.", file=sys.stderr)
         return 2
     finally:
         broker.ib.disconnect()

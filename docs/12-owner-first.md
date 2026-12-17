@@ -25,7 +25,7 @@ Effort is a rough estimate for one developer. Build only the current phase, name
 | A1 Foundation | Futures intraday data adapter with every individual contract and explicit roll rules; spec format; ledger; reproducibility record | 4 to 6 weeks | A hand-coded textbook futures strategy behaves as expected, every run logged |
 | A2 Pipeline, research mode, viewer | Gates 00 to 08; research mode; counted optimiser; local results viewer | 9 to 13 weeks | Random-entry and deliberately overfit strategies are rejected every time, including ones found by the optimiser |
 | A3 Holdout and portfolio | Gate 09 with the holdout lock; portfolio view | 3 to 5 weeks | A second read of the holdout is refused; two strategies show combined drawdown and correlation |
-| A4 Paper and live trading | Paper trading on IBKR, then live; monitoring and reconciliation (gate 11) | 4 to 6 weeks | Thirty days of paper trading reconcile with a rerun over the same dates |
+| A4 Paper trading | Paper trading on IBKR; monitoring and reconciliation (gate 11); hand-over to the owner, who trades live outside AlgoVerify (`decisions/0057-paper-only.md`) | 4 to 6 weeks | Thirty days of paper trading reconcile with a rerun over the same dates |
 | A5 AI layer | Plain English, a paper or Pine Script to an approved spec and a checked build | 7 to 10 weeks | AI builds of the owner's hand-coded strategies give matching trade lists |
 | A6 Options | Steps 6a, 6b and 6c in `11-options.md` | 8 to 12 weeks for 6a | 6a reproduces Cboe's PutWrite and BuyWrite indices from raw data |
 
@@ -78,11 +78,11 @@ Owner only. This code is never part of the customer product.
 
 - It lives in its own module, `live/`, which nothing in `api/` or `pipeline/` imports.
 - Broker: the owner's IBKR account, connected directly from `live/` (`decisions/0052-ibkr-direct.md`). LEAN's Interactive Brokers plugin is not used: it will not run without a paid QuantConnect licence. Paper and live trading run each strategy's live version in Python; LEAN stays the backtest engine. API access needs an IBKR Pro account. The local connection asks for re-authentication every Sunday; a missed one stops trading, so alert on it.
-- Order: paper first. A strategy goes live only after it has passed gates 00 to 09 and completed the paper period in config (default 30 trading days) with reconciliation inside tolerance. An override by the owner is allowed and is written to the ledger.
+- Paper only (owner, 17 Dec 2026; `decisions/0057-paper-only.md`). A strategy is paper traded after it has passed gates 00 to 09. After the paper period in config (default 30 trading days) with reconciliation inside tolerance, its algorithm is handed to the owner, who runs it live on IBKR outside AlgoVerify. Real-money trading from `live/` is a possible later extension, not built.
 - Risk limits are config, checked before every order: maximum position per instrument, maximum daily loss, maximum open orders. A breach flattens and stops the strategy.
-- A kill switch stops all strategies with one command and is tested in paper before any live run.
+- A kill switch stops all strategies with one command and is tested in paper.
 - Broker credentials stay in the local secrets store. They are never logged.
-- Gate 11 monitoring and reconciliation run on the live fills from day one.
+- Gate 11 monitoring and reconciliation run on the paper fills from day one.
 - Built 8 Dec 2026 (`decisions/0051-live-controls.md`), step 1 on LEAN's simulated broker: the risk guard in front of every deployed strategy (checked in `can_submit_order`, which LEAN calls before any order leaves), the versioned config in `live/config/` (version 1: placeholder limits, paper only), deployment records in the ledger, and the kill command `python -m live.kill`. The IBKR paper connection is step 2; on 9 Dec 2026 the owner chose to connect to IBKR directly rather than through LEAN (`decisions/0052-ibkr-direct.md`). Built 16 Dec 2026, step 2 in code: the runner (`live/runner.py`), the live roll schedule and `make paper`, tested against a fake broker; its first runs against IB Gateway in paper are the owner's. Built 16 Dec 2026, step 3 (`decisions/0055-reconciliation.md`): `make reconcile` reruns the LEAN version over a stopped deployment's recorded bars and pairs its fills with the broker's; how much difference the 30-day exit test allows is the owner's to set. Built 17 Dec 2026, step 4a (`decisions/0056-monitoring.md`): `make monitor` compares the deployments' session P&L with the range gate 08's method gives from the trial's development results, and alerts after a run of sessions outside it; the range and the run length are versioned config, the owner's to set.
 
 ## Data, kept cheap

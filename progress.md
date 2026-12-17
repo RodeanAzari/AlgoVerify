@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-16 (session 10).
+Last updated: 2026-12-17 (session 10).
 
 ## Where we are
 
@@ -34,8 +34,11 @@ simulated broker, 2 IBKR paper connection (Docker, re-login alert, kill switch t
 3. BUILT 16 Dec (0055), not yet run on a real record: `make reconcile ID=<id>` reruns LEAN on
    the recorded bars, pairs fills, writes `reconciliation_run` first (migration 0013). A fake
    deployment through LEAN: every fill paired. Exit-test pass mark: owner, step 5.
-   DONE 9 Dec (0054): futures market orders fill at the next traded bar's open; ledger
-   `engine_change` written to the owner's ledger 10 Dec (seq 2).
+4. 4a BUILT 17 Dec (0056): `make monitor TRIAL=<run id>`: deployments' session P&L from their
+   records against gate 08's resampled range; config `live/monitor_config/1.json` (5th-95th,
+   alert after 5 sessions; not set by owner). Writes nothing to the ledger. 4b NEXT: the
+   live-trading and monitoring screens (web must not import live/; plan first).
+   DONE 9 Dec (0054): market orders fill at the next traded bar's open (owner ledger seq 2).
 Strategy Lab brief (`docs/strategy-lab-brief.md`, 0053): separate project, not built here. For
 AlgoVerify: split NQ holdout (to 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before
 any real gate 09 read; time one full futures audit.
@@ -79,7 +82,8 @@ any real gate 09 read; time one full futures audit.
   `make sample-nq-sweep` (a five-cell counted sweep on synthetic data, sample DB),
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
   127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
-  `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055).
+  `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055),
+  `make monitor TRIAL=<id>` (0056).
 
 ## Data on this machine (never in the repo)
 
@@ -128,15 +132,12 @@ strategy. No command yet runs gate 09 on real data.
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- pytest after 0051: 1111 passed (0052's guard adds 27 unit tests, run alone), none skipped (LEAN incl., 30 min). `make verify` on 4 Dec: 912 pytest passed, none skipped (LEAN included, 16 min); 35 vitest;
-  e2e 7 passed (the phone-menu test is skipped at desktop width by design); lint, mypy, tsc,
-  pip-audit, pnpm audit, secrets.
+- `make verify` on 16 Dec: 1274 pytest (LEAN incl., 23 min), 42 vitest, e2e 11 (+1 skipped by design).
 
 ## Open questions for the owner
 
-- A4 step 2 (owner 9 Dec): market data "I think" (check real-time, refuse delayed); IB Gateway
-  on Windows, logged in by hand; remove the LEAN guard once the Python one is in use.
-  re-login/disconnect alert is a Windows desktop notification (phone push before live).
+- A4 step 2 (owner 9 Dec): check market data is real-time; IB Gateway on Windows, logged in by
+  hand; remove the LEAN guard once the Python one is in use; phone push alert before live.
 - Live risk limits (max contracts, daily loss, open orders): owner to set in a new
   `live/config/` version before anything goes live; version 1 is paper-only placeholders.
 - Owner ledger database `algoverify_owner`: set up 4 Dec (11a). No command yet runs research

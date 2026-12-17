@@ -58,10 +58,12 @@ def tables() -> FuturesTables:
     return synthetic_tables()
 
 
-def _deployed(dbs: Databases, tmp_path: Path, tables: FuturesTables) -> tuple[str, Path, str, int]:
-    """A finished deployment, its record renamed to NQ. Returns the workspace, the
-    deployments' folder, the deployment id and its number of fills."""
-    ws, root = f"ws-{uuid4()}", tmp_path / "live"
+def _deployed(
+    dbs: Databases, tmp_path: Path, tables: FuturesTables, ws: str | None = None
+) -> tuple[str, Path, str, int]:
+    """A finished deployment, its record renamed to NQ. Returns the workspace (a new one
+    unless given), the deployments' folder, the deployment id and its number of fills."""
+    ws, root = ws or f"ws-{uuid4()}", tmp_path / "live"
     clock = Clock(at(FIRST, 8, 59))
     broker = FakeBroker(clock, deque(five_second_bars(tables, FIRST, LAST)), tables,
                         horizon=at(LAST, 23, 0) + timedelta(days=2))  # fmt: skip

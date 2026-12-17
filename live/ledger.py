@@ -9,7 +9,7 @@ Deployments are not trials: they test nothing new, so they do not change trial c
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
@@ -166,3 +166,27 @@ def record_reconciliation(
         engine_version=engine_version,
     )  # fmt: skip
     return _write(db, entry, payload)
+
+
+_OF_STRATEGY = text(
+    "SELECT l.run_id, l.kind, l.code_hash, e.payload FROM ledger l"
+    " JOIN live_events e ON e.workspace_id = l.workspace_id AND e.seq = l.seq"
+    " WHERE l.workspace_id = :w AND l.strategy_id = :s"
+    " AND l.kind IN ('deployment_started', 'deployment_stopped') ORDER BY l.seq"
+)
+
+
+def deployments_of(
+    db: Engine, workspace_id: str, strategy_id: str
+) -> dict[str, DeploymentOnRecord]:
+    """Every deployment of a strategy, by deployment id, in the order they started."""
+    with db.begin() as conn:
+        set_workspace(conn, workspace_id)
+        rows = conn.execute(_OF_STRATEGY, {"w": workspace_id, "s": strategy_id}).all()
+    found: dict[str, DeploymentOnRecord] = {}
+    for r in rows:
+        if r.kind == EventKind.DEPLOYMENT_STARTED.value:
+            found[r.run_id] = DeploymentOnRecord(strategy_id, r.code_hash, dict(r.payload), False)
+        elif r.run_id in found:
+            found[r.run_id] = replace(found[r.run_id], stopped=True)
+    return found

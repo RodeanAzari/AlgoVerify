@@ -101,9 +101,9 @@ def test_a_failed_notification_is_reported_and_does_not_raise(
 
 def test_nothing_in_the_folder_is_unhashed(tmp_path: Path) -> None:
     # Every Python file in live/ that the runner imports is hashed; the rest are the
-    # LEAN guard (removed once the Python guard is in use), config, ledger, kill and the
-    # reconciliation, which reads a deployment after it has stopped.
+    # LEAN guard (removed once the Python guard is in use), config, ledger, kill, the
+    # reconciliation and the monitor, which read deployments' records and trade nothing.
     imported = {p.name for p in LIVE.glob("*.py")} - {"__init__.py"}
     unhashed = imported - set(TRADING_FILES)
-    assert unhashed == {"config.py", "deploy.py", "kill.py", "ledger.py", "reconcile.py",
-                        "simulated.py"}  # fmt: skip
+    assert unhashed == {"config.py", "deploy.py", "kill.py", "ledger.py", "monitor.py",
+                        "reconcile.py", "simulated.py"}  # fmt: skip

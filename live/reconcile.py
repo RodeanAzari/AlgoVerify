@@ -167,6 +167,22 @@ def split_sessions(
     return rerun, cut
 
 
+def recorded_sessions(
+    entries: Sequence[Entry], spec: Spec
+) -> tuple[FuturesTables, list[date], list[date]]:
+    """The calendar with the recorded bars, then ``split_sessions`` on the spec's roll.
+    Raises RefusedError if the record holds no bars."""
+    market = _spec_root(spec)
+    bars = recorded_bars(entries, market)
+    if bars.empty:
+        raise RefusedError("the record holds no bars")
+    local = bars["time"].dt.tz_convert(NY)
+    tables = replace(calendar_tables(market, local.min().date(), local.max().date()), bars=bars)
+    schedule = roll_schedule(tables, market, roll_rule(spec))
+    held = {d.date(): int(m) for d, m in zip(schedule["date"], schedule["month"], strict=True)}
+    return tables, *split_sessions(tables, market, held)
+
+
 def _due(starts: dict[int, list[pd.Timestamp]], month: int, at: datetime) -> datetime | None:
     """The end of the contract's first bar starting at or after ``at``'s minute."""
     minute = pd.Timestamp(at).tz_convert(UTC).floor("min")
@@ -370,14 +386,7 @@ def reconcile(
     folder = root / deployment_id
     record: Record = read_record(folder)
     market = _spec_root(spec)
-    bars = recorded_bars(record.entries, market)
-    if bars.empty:
-        raise RefusedError("the record holds no bars")
-    local = bars["time"].dt.tz_convert(NY)
-    tables = replace(calendar_tables(market, local.min().date(), local.max().date()), bars=bars)
-    schedule = roll_schedule(tables, market, roll_rule(spec))
-    held = {d.date(): int(m) for d, m in zip(schedule["date"], schedule["month"], strict=True)}
-    sessions, cut = split_sessions(tables, market, held)
+    tables, sessions, cut = recorded_sessions(record.entries, spec)
     if not sessions:
         raise RefusedError("no session was recorded from 09:30 to 15:45")
     parameters = rerun_parameters(tables, spec, sessions, cut)

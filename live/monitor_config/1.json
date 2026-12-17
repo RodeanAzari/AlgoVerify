@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "note": "The design's illustrative values. The owner has not set how far outside the expected range, or for how long, a strategy may run (decision 0056, step 5).",
+  "set_by_owner": false,
+  "n_paths": 10000,
+  "lower_percentile": 5,
+  "upper_percentile": 95,
+  "alert_after_sessions": 5
+}

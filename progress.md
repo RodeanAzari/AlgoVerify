@@ -15,7 +15,7 @@ Decisions 0001-0019 stand (0020). Owner's first market is NQ; history bought fro
 A4 exit test: thirty days of paper trading reconcile with a rerun over the same dates.
 A4 plan agreed 8 Dec: 1 `live/` controls on LEAN's simulated broker, 2 IBKR paper connection
 (re-login alert, kill switch tested in paper), 3 reconciliation (gate 11), 4 monitoring vs
-gate 08, 5 30-day exit check and hand-over to the owner (contents: owner to say).
+gate 08, 5 30-day exit check and hand-over: rule sheet + standalone Python program (0057).
 1. DONE 8 Dec (0051): `live/`: guard in front of the strategy (brokerage model's
    `can_submit_order`; position, open orders, daily loss; flatten and quit), config
    `live/config/1.json` (placeholder limits, paper only), ledger kinds `deployment_started`/

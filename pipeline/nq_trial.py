@@ -59,6 +59,7 @@ WORK = Path.home() / "algoverify-data" / "work"
 KNOWN_ANSWERS = REPO / "engine" / "known_answers" / "nq_opening_range.json"
 THRESHOLDS_VERSION = 3  # published in the owner's ledger (decision 0044)
 LOOKAHEAD_RUNS = 2  # gate 00's truncation reruns (decision 0029)
+WORKERS = 4  # LEAN runs at once: 2.4x one at a time; 8 gave 3.0x near the memory cap (0064)
 
 
 class RefusedError(RuntimeError):
@@ -145,6 +146,7 @@ def plan(tables: FuturesTables, holdout: HoldoutWindows, *, strategy_id: str,
 def run(
     db: Engine, p: Plan, *, snapshot: Path, holdout: HoldoutWindows, outputs: OutputStore,
     work: Path, pipeline_version: str, backtest: Backtest = run_backtest,
+    workers: int = 1,
 ) -> TrialResult:  # fmt: skip
     """Record and run the planned trial. Refuses a dirty working tree."""
     if pipeline_version.endswith("-dirty"):
@@ -164,6 +166,7 @@ def run(
         lookahead=True, neighbours=p.neighbours, permutations=N_PERMUTATIONS,
         outputs=outputs, holdout=holdout,
         known_answers=KnownAnswerSetup(load_known_answers(KNOWN_ANSWERS), case_window),
+        workers=workers,
     )  # fmt: skip
 
 
@@ -181,6 +184,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--snapshot", type=Path, default=SNAPSHOT)
     parser.add_argument("--skip-missing", action="store_true",
                         help="skip sessions with no bars, named in the trial")  # fmt: skip
+    parser.add_argument("--workers", type=int, default=WORKERS,
+                        help="LEAN runs at once (measured best: 4, decision 0064)")  # fmt: skip
     parser.add_argument("--confirm", action="store_true", help="write the ledger and run")
     args = parser.parse_args(argv)
     seed = args.seed if args.seed is not None else secrets.randbits(62)
@@ -218,7 +223,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         result = run(app, p, snapshot=args.snapshot, holdout=holdout,
                      outputs=local_outputs(OWNER_OUTPUTS_BUCKET), work=work,
-                     pipeline_version=git_pipeline_version(REPO))  # fmt: skip
+                     pipeline_version=git_pipeline_version(REPO),
+                     workers=args.workers)  # fmt: skip
     except RefusedError as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2

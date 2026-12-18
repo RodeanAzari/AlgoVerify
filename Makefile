@@ -34,7 +34,8 @@ owner-db: db
 nq-trial: owner-db
 	uv run python -m pipeline.nq_trial --strategy-id $(STRATEGY) --cash $(CASH) \
 		--margin $(MARGIN) $(if $(RANGE),--range-minutes $(RANGE)) \
-		$(if $(SKIP_MISSING),--skip-missing) $(if $(CONFIRM),--confirm)
+		$(if $(SKIP_MISSING),--skip-missing) $(if $(WORKERS),--workers $(WORKERS)) \
+		$(if $(CONFIRM),--confirm)
 
 # A dated copy of the owner's ledger database and results bucket, outside Docker, proved
 # by restoring it into a scratch database (0059). `make backup-check DIR=` rechecks one.

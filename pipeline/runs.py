@@ -23,7 +23,9 @@ unexpected exception, never its message, which could quote strategy code or para
 
 import shutil
 import subprocess
-from collections.abc import Callable, Sequence
+from collections import deque
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -681,6 +683,29 @@ def _refuse_window_past(parameters: dict[str, str], data: _TrialData) -> None:
         )
 
 
+def in_order[T](jobs: Iterator[Callable[[], T]], workers: int, done: Callable[[T], None]) -> None:
+    """Run ``jobs``, at most ``workers`` at once, passing each result to ``done`` in job
+    order. Each job is taken from the iterator in this thread, in order, only when a
+    place is free: whatever builds a job (a draw from a generator, converting data)
+    happens exactly as it would one at a time. On the first failure, the jobs already
+    running are waited for, nothing after the failed one is passed on, and it raises.
+    The runs are separate LEAN processes, so threads are enough (decision 0064)."""
+    if workers < 1:
+        raise ValueError("workers must be at least 1")
+    if workers == 1:
+        for job in jobs:
+            done(job())
+        return
+    with ThreadPoolExecutor(workers) as pool:
+        running: deque[Future[T]] = deque()
+        for job in jobs:
+            running.append(pool.submit(job))
+            if len(running) == workers:
+                done(running.popleft().result())
+        while running:
+            done(running.popleft().result())
+
+
 def run_trial(
     db: Engine,
     *,
@@ -707,6 +732,7 @@ def run_trial(
     outputs: OutputStore | None = None,
     holdout: HoldoutWindows | None = None,
     known_answers: KnownAnswerSetup | None = None,
+    workers: int = 1,
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
@@ -743,6 +769,9 @@ def run_trial(
     own data and run with the trial's code and the case's parameters, for gate 01; each
     run writes a ``robustness_run`` record. The cases are built before anything is
     recorded, so a case file that cannot be built is refused, not counted.
+
+    ``workers`` is how many of the extra runs may run at once (``in_order``); it
+    changes no result, so it is not recorded.
 
     ``work`` must not exist yet. Inputs are checked first (the snapshot's hashes, the
     algorithm folder); a failure there raises before anything is recorded, since nothing
@@ -823,84 +852,92 @@ def run_trial(
             )
         )
 
+        # Each job is made by a function, so it holds its own values, never a loop's.
+        def run_on(lean: Path, params: dict[str, str], folder: Path) -> Callable[[], RunOutput]:
+            return lambda: backtest(lean_data=lean, algorithm=algorithm, parameters=params,
+                                    work=folder, data_mount=data.mount)  # fmt: skip
+
+        def grid_job(params: dict[str, str], run: Callable[[], RunOutput]) -> Callable[[], GridRun]:
+            return lambda: GridRun(params, data.closes(run()))
+
+        def same_data(sets: Sequence[dict[str, str]], name: str, runs: list[GridRun]) -> None:
+            def jobs() -> Iterator[Callable[[], GridRun]]:
+                for i, params in enumerate(sets):
+                    run = run_on(lean_data, dict(params), work / name / str(i))
+                    yield grid_job(dict(params), run)
+
+            in_order(jobs(), workers, runs.append)
+
         def make_grid() -> list[GridRun]:
-            for i, params in enumerate(grid):
-                grid_output = data.closes(
-                    backtest(
-                        lean_data=lean_data,
-                        algorithm=algorithm,
-                        parameters=dict(params),
-                        work=work / "grid" / str(i),
-                        data_mount=data.mount,
-                    )
-                )
-                grid_runs.append(GridRun(dict(params), grid_output))
+            same_data(grid, "grid", grid_runs)
             return grid_runs
 
         def make_neighbours() -> list[GridRun]:
-            for i, params in enumerate(neighbours):
-                neighbour_output = data.closes(
-                    backtest(
-                        lean_data=lean_data,
-                        algorithm=algorithm,
-                        parameters=dict(params),
-                        work=work / "neighbours" / str(i),
-                        data_mount=data.mount,
-                    )
-                )
-                neighbour_runs.append(GridRun(dict(params), neighbour_output))
+            same_data(neighbours, "neighbours", neighbour_runs)
             return neighbour_runs
 
         def make_lookahead() -> list[LookaheadRun]:
-            for i, cut in enumerate(cuts):
-                if data.write_lean_until is None:  # checked by _lookahead_cuts before recording
-                    raise ValueError("look-ahead reruns are built for futures trials only")
-                cut_params = {**record.parameters, "end": cut.isoformat()}
-                cut_output = backtest(
-                    lean_data=data.write_lean_until(work / "lookahead" / str(i) / "lean", cut),
-                    algorithm=algorithm,
-                    parameters=cut_params,
-                    work=work / "lookahead" / str(i) / "run",
-                    data_mount=data.mount,
-                )
-                cut_runs.append(LookaheadRun(cut, cut_params, cut_output))
+            write_until = data.write_lean_until
+            if write_until is None:  # checked by _lookahead_cuts before recording
+                raise ValueError("look-ahead reruns are built for futures trials only")
+
+            def cut_job(cut: date, params: dict[str, str], run: Callable[[], RunOutput]
+                        ) -> Callable[[], LookaheadRun]:  # fmt: skip
+                return lambda: LookaheadRun(cut, params, run())
+
+            def jobs() -> Iterator[Callable[[], LookaheadRun]]:
+                for i, cut in enumerate(cuts):
+                    cut_params = {**record.parameters, "end": cut.isoformat()}
+                    lean = write_until(work / "lookahead" / str(i) / "lean", cut)
+                    run = run_on(lean, cut_params, work / "lookahead" / str(i) / "run")
+                    yield cut_job(cut, cut_params, run)
+
+            in_order(jobs(), workers, cut_runs.append)
             return cut_runs
 
         def make_permutations() -> list[GridRun]:
+            write_permuted = data.write_lean_permuted
+            if write_permuted is None:  # checked before recording
+                raise ValueError("permutation runs are built for futures trials only")
             rng = np.random.default_rng([record.seed, PERMUTATION_STREAM])
-            for i in range(permutations):
-                if data.write_lean_permuted is None:  # checked before recording
-                    raise ValueError("permutation runs are built for futures trials only")
-                folder = work / "permutations" / str(i)
-                permuted_output = data.closes(
-                    backtest(
-                        lean_data=data.write_lean_permuted(folder / "lean", rng),
-                        algorithm=algorithm,
-                        parameters=record.parameters,
-                        work=folder / "run",
-                        data_mount=data.mount,
-                    )
-                )
-                shutil.rmtree(folder / "lean")
-                permuted_runs.append(GridRun(dict(record.parameters), permuted_output))
+
+            def deleting(lean: Path, run: Callable[[], RunOutput]) -> Callable[[], RunOutput]:
+                def job() -> RunOutput:
+                    try:
+                        return run()
+                    finally:
+                        shutil.rmtree(lean.parent)  # each permuted market's data, once run
+
+                return job
+
+            def jobs() -> Iterator[Callable[[], GridRun]]:
+                for i in range(permutations):
+                    folder = work / "permutations" / str(i)
+                    lean = write_permuted(folder / "lean", rng)  # in order: the draws
+                    run = run_on(lean, record.parameters, folder / "run")
+                    yield grid_job(dict(record.parameters), deleting(lean, run))
+
+            in_order(jobs(), workers, permuted_runs.append)
             return permuted_runs
 
         def make_known_answers() -> list[KnownAnswerRun]:
             p = record.parameters
             lean = LEAN_FUTURES[p["lean_future"]]
             margin = (int(p["margin_initial"]), int(p["margin_maintenance"]))
-            for i, (tables, case_params) in enumerate(cases):
-                folder = work / "known_answers" / str(i)
-                case_output = backtest(
-                    lean_data=write_lean_futures(
-                        tables, p["root"], lean, folder / "lean", margin=margin
-                    ),
-                    algorithm=algorithm,
-                    parameters=case_params,
-                    work=folder / "run",
-                    data_mount=data.mount,
-                )
-                case_runs.append(KnownAnswerRun(i, case_params, case_output))
+
+            def case_job(i: int, params: dict[str, str], run: Callable[[], RunOutput]
+                         ) -> Callable[[], KnownAnswerRun]:  # fmt: skip
+                return lambda: KnownAnswerRun(i, params, run())
+
+            def jobs() -> Iterator[Callable[[], KnownAnswerRun]]:
+                for i, (tables, case_params) in enumerate(cases):
+                    folder = work / "known_answers" / str(i)
+                    data_ = write_lean_futures(tables, p["root"], lean, folder / "lean",
+                                               margin=margin)  # fmt: skip
+                    run = run_on(data_, case_params, folder / "run")
+                    yield case_job(i, case_params, run)
+
+            in_order(jobs(), workers, case_runs.append)
             return case_runs
 
         sharpe = trial_sharpe(output)

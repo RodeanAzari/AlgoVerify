@@ -83,7 +83,7 @@ Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
   127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
   `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055),
-  `make monitor TRIAL=<id>` (0056), `make paper-exit TRIAL=<id>` (0061), `make rule-sheet` (0062), `make handover` (0063), `make live-viewer` / `make live-schema` (0058), `make backup` (0059), `make nq-trial` (0060).
+  `make monitor TRIAL=<id>` (0056), `make paper-exit TRIAL=<id>` (0061), `make rule-sheet` (0062), `make handover` (0063), `make live-viewer` / `make live-schema` (0058), `make backup` (0059), `make nq-trial` (0060; `WORKERS=`, 0064).
 
 ## Data on this machine (never in the repo)
 
@@ -115,8 +115,7 @@ strategy. No command yet runs gate 09 on real data.
 ## Known limits
 
 - exchange_calendars applies today's CME hours to all years: 0.4% of real NQ bars excluded and
-  recorded (0027). LEAN conversion writes the whole root (~90 s per run); restrict to the window
-  when gate re-runs make it matter.
+  recorded (0027). Conversion 12 s a run; extra runs 4 at once (0064): a full trial ~2 h, est.
 - Gate 02 does not support scaling in or out (gate errors). Futures fills that land after the
   order minute (no trade in that contract) must be reported; not yet surfaced in results.
 - Look-ahead reruns cost two more LEAN runs and conversions per trial; a full-sample statistic

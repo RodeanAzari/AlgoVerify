@@ -636,6 +636,8 @@ def test_known_answer_cases_run_with_the_trials_code_and_are_logged(
     robust = EventKind.ROBUSTNESS_RUN
     assert [r.kind for r in chain] == [EventKind.TRIAL_STARTED, robust, robust, robust,
                                        EventKind.RUN_FINISHED]  # fmt: skip
+    # Each case keeps its own number on the record, in case order.
+    assert [run.index for run in seen[0].known_answer_runs] == [0, 1, 2]
     for record, run in zip(chain[1:4], seen[0].known_answer_runs, strict=True):
         want_payload = robustness_payload(result.record.run_id, run.index, run,
                                           "gate_01_known_answer")  # fmt: skip

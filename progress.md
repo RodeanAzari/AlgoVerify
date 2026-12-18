@@ -38,10 +38,10 @@ gate 08, 5 30-day exit check and hand-over: rule sheet + standalone Python progr
    (0058): `/app/paper` (read-only, no buttons) fed by `make live-viewer` (127.0.0.1:8001).
    DONE 9 Dec (0054): market orders fill at the next traded bar's open (owner ledger seq 2).
 5. Exit check BUILT 18 Dec (0061): `make paper-exit TRIAL=<id>`, marks `live/exit_config/1.json`
-   (draft: 30 sessions, 0 unexplained, 1/4 ticks). NEXT: rule sheet; program waits on limits.
-Strategy Lab brief (`docs/strategy-lab-brief.md`, 0053): separate project, not built here. For
-AlgoVerify: split NQ holdout (to 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before
-any real gate 09 read; time one full futures audit.
+   (draft: 30 sessions, 0 unexplained, 1/4 ticks). Rule sheet BUILT 18 Dec (0062): `make
+   rule-sheet TRIAL=<id> [DRAFT=1]`. NEXT: standalone program, waits on the owner's limits.
+Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split NQ holdout (to
+30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before any real gate 09 read.
 
 ## Built, by area (decision records in docs/decisions/)
 
@@ -83,7 +83,7 @@ any real gate 09 read; time one full futures audit.
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
   127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
   `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055),
-  `make monitor TRIAL=<id>` (0056), `make paper-exit TRIAL=<id>` (0061), `make live-viewer` / `make live-schema` (0058), `make backup` (0059), `make nq-trial` (0060).
+  `make monitor TRIAL=<id>` (0056), `make paper-exit TRIAL=<id>` (0061), `make rule-sheet` (0062), `make live-viewer` / `make live-schema` (0058), `make backup` (0059), `make nq-trial` (0060).
 
 ## Data on this machine (never in the repo)
 
@@ -129,9 +129,9 @@ strategy. No command yet runs gate 09 on real data.
   integration tests create a fresh database per session. The LEAN image is ~42 GB; tests marked
   `lean` run locally only.
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
-- Package is `pipeline/marketdata`, not `data` (`.gitignore` excludes every `data/` folder).
+- Package is `pipeline/marketdata`, not `data`: `.gitignore` excludes `data/` folders.
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` on 16 Dec: 1274 pytest (LEAN incl., 23 min), 42 vitest, e2e 11 (+1 skipped by design).
+- `make verify` 18 Dec: ~1360 pytest (LEAN incl., 36 min), 49 vitest, e2e 13 (+1 skipped).
 
 ## Open questions for the owner
 

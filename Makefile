@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db paper kill reconcile monitor paper-exit nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db api owner-db paper kill reconcile monitor paper-exit rule-sheet nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -77,6 +77,11 @@ monitor: owner-db
 # The A4 exit test: a trial's paper deployments, reconciled, against live/exit_config (0061).
 paper-exit: owner-db
 	uv run python -m live.exit_check --database algoverify_owner --workspace local --trial $(TRIAL)
+
+# The hand-over rule sheet for a trial; DRAFT=1 writes it even when not ready (0062).
+rule-sheet: owner-db
+	uv run python -m live.rule_sheet --database algoverify_owner --workspace local \
+		--trial $(TRIAL) $(if $(DRAFT),--draft)
 
 api-owner: owner-db
 	ALGOVERIFY_VIEWER_DATABASE_URL=postgresql+psycopg://algoverify_app@127.0.0.1:54329/algoverify_owner \

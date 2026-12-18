@@ -22,3 +22,5 @@ build/
 
 # Windows download markers
 *:Zone.Identifier
+# Playwright CLI output (may contain credentials)
+.playwright-cli/

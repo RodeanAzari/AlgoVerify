@@ -18,11 +18,11 @@ from sqlalchemy.exc import IntegrityError, ProgrammingError
 from live.config import load_live_config
 from live.ledger import (
     Deployment,
-    StopReason,
     record_kill_switch,
     record_started,
     record_stopped,
 )
+from live.stop import StopReason
 from pipeline.ledger.canonical import payload_hash
 from pipeline.ledger.chain import EventKind, verify_chain
 from pipeline.ledger.store import load_chain, set_workspace

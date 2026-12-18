@@ -14,7 +14,8 @@ from typing import Any
 
 import pytest
 
-from live.run import LIVE, TRADING_FILES, is_paper, live_code_hash, opening_range, windows_alert
+from live.broker import is_paper
+from live.run import LIVE, TRADING_FILES, live_code_hash, opening_range, windows_alert
 from live.schedule import live_schedule
 from pipeline.futures_trial import opening_range_spec
 from pipeline.marketdata.rolls import SessionsBeforeLastTrade
@@ -106,6 +107,6 @@ def test_nothing_in_the_folder_is_unhashed(tmp_path: Path) -> None:
     # and trade nothing.
     imported = {p.name for p in LIVE.glob("*.py")} - {"__init__.py"}
     unhashed = imported - set(TRADING_FILES)
-    assert unhashed == {"config.py", "deploy.py", "exit_check.py", "kill.py", "ledger.py",
-                        "monitor.py", "reconcile.py", "rule_sheet.py", "simulated.py",
-                        "viewer.py"}  # fmt: skip
+    assert unhashed == {"config.py", "deploy.py", "exit_check.py", "handover.py", "kill.py",
+                        "ledger.py", "monitor.py", "program.py", "reconcile.py",
+                        "rule_sheet.py", "simulated.py", "viewer.py"}  # fmt: skip

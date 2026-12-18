@@ -11,23 +11,15 @@ Deployments are not trials: they test nothing new, so they do not change trial c
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from enum import StrEnum
 
 from sqlalchemy import Engine, bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 
 from live.config import LiveConfig
+from live.stop import StopReason
 from pipeline.ledger.canonical import JSONValue, payload_hash
 from pipeline.ledger.chain import EventKind, LedgerEntry, LedgerRecord
 from pipeline.ledger.store import append_event, set_workspace
-
-
-class StopReason(StrEnum):
-    FINISHED = "finished"  # the strategy's own end, or the engine's end of data
-    RISK_BREACH = "risk_breach"  # the guard flattened and stopped it
-    KILL_SWITCH = "kill_switch"  # the owner's kill switch
-    ERROR = "error"  # it could not run or finish cleanly
-    CANCELLED = "cancelled"  # interrupted on this machine
 
 
 @dataclass(frozen=True)

@@ -34,15 +34,16 @@ from uuid import uuid4
 
 from sqlalchemy import Engine
 
-from live.broker import Broker
+from live.broker import Broker, is_paper
 from live.config import LiveConfig, load_live_config
 from live.guard import Guard
-from live.ledger import Deployment, StopReason, record_started, record_stopped
+from live.ledger import Deployment, record_started, record_stopped
 from live.nq_opening_range import OpeningRange
 from live.record import Recorder
 from live.runner import Market, Outcome, Runner
 from live.schedule import LISTINGS, live_schedule
 from live.simulated import CONTROL, RUNNING
+from live.stop import StopReason
 from pipeline.ledger.canonical import payload_hash, sha256_hex
 from pipeline.marketdata.rolls import SessionsBeforeLastTrade
 from pipeline.runs import hash_code
@@ -53,9 +54,8 @@ ROOT = LIVE.parent / "runs" / "live"
 ALGORITHM = LIVE.parent / "engine" / "algorithms" / "nq_opening_range"  # the tested version
 # The files that decide and send orders; their hash is recorded with each deployment.
 TRADING_FILES = ("nq_opening_range.py", "runner.py", "guard.py", "bars.py", "broker.py",
-                 "ibkr.py", "schedule.py", "record.py", "run.py")  # fmt: skip
+                 "ibkr.py", "schedule.py", "record.py", "run.py", "stop.py")  # fmt: skip
 SCHEDULE_DAYS = 60  # longer than any run between IBKR's weekly logins
-PAPER_PREFIX = "DU"
 
 
 class NotPaperError(RuntimeError):
@@ -70,16 +70,14 @@ class Plan:
     account_is_paper: bool
 
 
-def is_paper(accounts: Sequence[str]) -> bool:
-    return bool(accounts) and all(a.startswith(PAPER_PREFIX) for a in accounts)
-
-
 def live_code_hash() -> str:
     return payload_hash({name: sha256_hex((LIVE / name).read_bytes()) for name in TRADING_FILES})
 
 
-def opening_range(spec: Spec, today: date) -> tuple[OpeningRange, Market]:
-    """The live version for ``spec``, scheduled from ``today`` for SCHEDULE_DAYS."""
+def opening_range(
+    spec: Spec, today: date, days: int = SCHEDULE_DAYS
+) -> tuple[OpeningRange, Market]:
+    """The live version for ``spec``, scheduled from ``today`` for ``days``."""
     universe = spec.universe
     if not isinstance(universe, FuturesUniverse):
         raise ValueError("not a futures spec")
@@ -88,7 +86,7 @@ def opening_range(spec: Spec, today: date) -> tuple[OpeningRange, Market]:
     if set(spec.parameters) != {"range_minutes"}:
         raise ValueError("the opening-range strategy takes range_minutes only")
     rule = SessionsBeforeLastTrade(universe.roll.sessions)
-    schedule = live_schedule(universe.root, today, today + timedelta(days=SCHEDULE_DAYS), rule)
+    schedule = live_schedule(universe.root, today, today + timedelta(days=days), rule)
     minutes = int(spec.parameters["range_minutes"].value)
     listing = LISTINGS[universe.root]
     market = Market(universe.root, Decimal(listing.tick_size), Decimal(listing.multiplier))

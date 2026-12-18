@@ -39,7 +39,7 @@ gate 08, 5 30-day exit check and hand-over: rule sheet + standalone Python progr
    DONE 9 Dec (0054): market orders fill at the next traded bar's open (owner ledger seq 2).
 5. Exit check BUILT 18 Dec (0061): `make paper-exit TRIAL=<id>`, marks `live/exit_config/1.json`
    (draft: 30 sessions, 0 unexplained, 1/4 ticks). Rule sheet BUILT 18 Dec (0062): `make
-   rule-sheet TRIAL=<id> [DRAFT=1]`. NEXT: standalone program, waits on the owner's limits.
+   rule-sheet TRIAL=<id> [DRAFT=1]`. Program BUILT 18 Dec (0063): `make handover`. Left: owner's.
 Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split NQ holdout (to
 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before any real gate 09 read.
 
@@ -83,7 +83,7 @@ Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
   127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
   `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055),
-  `make monitor TRIAL=<id>` (0056), `make paper-exit TRIAL=<id>` (0061), `make rule-sheet` (0062), `make live-viewer` / `make live-schema` (0058), `make backup` (0059), `make nq-trial` (0060).
+  `make monitor TRIAL=<id>` (0056), `make paper-exit TRIAL=<id>` (0061), `make rule-sheet` (0062), `make handover` (0063), `make live-viewer` / `make live-schema` (0058), `make backup` (0059), `make nq-trial` (0060).
 
 ## Data on this machine (never in the repo)
 

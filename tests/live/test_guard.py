@@ -18,7 +18,7 @@ import pytest
 
 from live.config import RiskLimits
 from live.guard import Guard, Order, read_kill_time
-from live.ledger import StopReason
+from live.stop import StopReason
 
 NQ = "NQM4"
 START = Decimal(1_000_000)

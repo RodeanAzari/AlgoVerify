@@ -20,11 +20,11 @@ from sqlalchemy import text
 from live.broker import Contract, Event
 from live.config import LiveConfig, load_live_config
 from live.kill import running, send_kill
-from live.ledger import StopReason
 from live.record import read_record
 from live.run import NotPaperError, Plan, deploy
 from live.runner import Outcome
 from live.simulated import RUNNING
+from live.stop import StopReason
 from pipeline.futures_trial import opening_range_spec
 from pipeline.ledger.chain import EventKind
 from pipeline.ledger.store import load_chain, set_workspace

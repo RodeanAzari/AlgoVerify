@@ -27,7 +27,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from live.config import RiskLimits
-from live.ledger import StopReason
+from live.stop import StopReason
 
 NEW_YORK = ZoneInfo("America/New_York")
 SESSION_SHIFT = timedelta(hours=6)  # 18:00 New York is 00:00 of the session's day

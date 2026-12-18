@@ -10,10 +10,18 @@ Prices and money are ``Decimal`` as the broker sent them; ``None`` where it sent
 nothing. Times are timezone-aware UTC.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
+
+PAPER_PREFIX = "DU"  # IBKR names its paper accounts DU...
+
+
+def is_paper(accounts: Sequence[str]) -> bool:
+    """Every account the login manages is a paper account (and there is at least one)."""
+    return bool(accounts) and all(a.startswith(PAPER_PREFIX) for a in accounts)
 
 
 @dataclass(frozen=True)

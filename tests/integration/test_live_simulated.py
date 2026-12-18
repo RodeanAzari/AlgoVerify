@@ -27,8 +27,8 @@ from engine.lean_futures import LEAN_FUTURES, write_lean_futures
 from engine.runner import FUTURES_CME_MOUNT, EngineError
 from live.config import LiveConfig, RiskLimits, load_live_config
 from live.kill import running, send_kill
-from live.ledger import StopReason
 from live.simulated import RUNNING, SimulatedResult, prepare, run
+from live.stop import StopReason
 from pipeline.futures_trial import (
     ALGORITHM,
     opening_range_parameters,

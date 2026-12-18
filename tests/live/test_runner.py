@@ -48,7 +48,6 @@ from live.broker import (
 from live.config import RiskLimits
 from live.guard import Guard
 from live.ibkr import BrokerReportError
-from live.ledger import StopReason
 from live.nq_opening_range import OpeningRange
 from live.record import (
     FILE,
@@ -64,6 +63,7 @@ from live.record import (
     read_record,
 )
 from live.runner import Market, Outcome, Runner
+from live.stop import StopReason
 from pipeline.marketdata.futures import FuturesTables
 from pipeline.marketdata.rolls import SessionsBeforeLastTrade, roll_schedule
 from pipeline.marketdata.synthetic_futures import generate

@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db paper kill reconcile monitor paper-exit rule-sheet nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -82,6 +82,11 @@ paper-exit: owner-db
 rule-sheet: owner-db
 	uv run python -m live.rule_sheet --database algoverify_owner --workspace local \
 		--trial $(TRIAL) $(if $(DRAFT),--draft)
+
+# The hand-over program's folder, with the owner's limits from live config CONFIG (0063).
+handover: owner-db
+	uv run python -m live.handover --database algoverify_owner --workspace local \
+		--trial $(TRIAL) --config $(CONFIG)
 
 api-owner: owner-db
 	ALGOVERIFY_VIEWER_DATABASE_URL=postgresql+psycopg://algoverify_app@127.0.0.1:54329/algoverify_owner \

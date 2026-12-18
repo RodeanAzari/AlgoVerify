@@ -70,3 +70,18 @@ def test_the_command_refuses_an_unknown_trial_with_code_2(
     monkeypatch.setattr("pipeline.futures_trial.local_engines", lambda name: (dbs.app, dbs.app))
     assert main(["--database", "unused", "--workspace", _ws(dbs), "--trial", "nope"]) == 2
     assert capsys.readouterr().err.startswith("REFUSED: no trial nope")
+
+
+def test_the_program_is_not_built_for_an_unready_trial(
+    dbs: Databases, tmp_path: Path, tables: FuturesTables, outputs: OutputStore,
+    snapshot_dir: Path,
+) -> None:  # fmt: skip
+    from live.config import load_live_config
+    from live.handover import handover
+
+    ws, root, _, _ = _deployed(dbs, tmp_path, tables, ws=_ws(dbs))
+    trial = _trial(dbs, ws, snapshot_dir, tmp_path, outputs).record.run_id
+    with pytest.raises(RefusedError, match="not ready to hand over"):
+        handover(dbs.app, ws, trial, spec=NQ, exit_config=load_exit_config(1),
+                 config=load_live_config(1), root=root, clock=lambda: T)  # fmt: skip
+    assert not (root / "handover").exists()

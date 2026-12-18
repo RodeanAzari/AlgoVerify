@@ -34,7 +34,8 @@ from engine.runner import (
 )
 from live.config import LiveConfig
 from live.deploy import GUARD, Broker, build_algorithm
-from live.ledger import Deployment, StopReason, record_started, record_stopped
+from live.ledger import Deployment, record_started, record_stopped
+from live.stop import StopReason
 from pipeline.ledger.canonical import payload_hash, sha256_hex
 from pipeline.runs import hash_code
 

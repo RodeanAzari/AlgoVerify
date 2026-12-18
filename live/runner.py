@@ -53,7 +53,6 @@ from live.broker import (
 )
 from live.guard import Guard, read_kill_time
 from live.guard import Order as GuardOrder
-from live.ledger import StopReason
 from live.nq_opening_range import CLOSE, RANGE_START, CloseOut, OpeningRange
 from live.record import (
     Alert,
@@ -66,6 +65,7 @@ from live.record import (
     Recorder,
     Stopping,
 )
+from live.stop import StopReason
 
 NY = ZoneInfo("America/New_York")
 POLL_SECONDS = 1.0

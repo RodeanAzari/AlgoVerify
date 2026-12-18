@@ -266,6 +266,7 @@ def _monitoring(root: Path, trial_id: str) -> dict[str, Any] | None:
 class RuleSheet:
     missing: list[str]
     path: Path
+    paper: Paper
 
 
 def rule_sheet(
@@ -296,7 +297,7 @@ def rule_sheet(
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / ("rule-sheet-DRAFT.md" if missing else "rule-sheet.md")
     path.write_text(text_)
-    return RuleSheet(missing, path)
+    return RuleSheet(missing, path, paper)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

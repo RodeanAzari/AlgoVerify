@@ -18,6 +18,7 @@ from it, through ``parse_results``.
 
 import json
 import os
+import re
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -169,7 +170,31 @@ def run_backtest(
     (work / "engine.log").write_text(proc.stdout + proc.stderr)
     if proc.returncode != 0:
         raise EngineError(f"LEAN exited with code {proc.returncode}; see {work / 'engine.log'}")
-    return parse_results(results)
+    return parse_results(results, missing_days(parameters))
+
+
+MISSING_SESSIONS = "missing_sessions"  # a run's parameter: sessions known to have no data
+_FAILED_FILE = re.compile(r"/(\d{8})_[a-z]+\.zip$")
+
+
+def missing_days(parameters: dict[str, str]) -> frozenset[str]:
+    """The sessions a run declares to have no data, as LEAN names their files (YYYYMMDD).
+    The declaration is a parameter, so it is part of the run's record (decision 0060)."""
+    text = parameters.get(MISSING_SESSIONS, "")
+    return frozenset(d.replace("-", "") for d in text.split(",") if d)
+
+
+def _only_declared_failures(results: Path, report: dict[str, Any], missing: frozenset[str]) -> bool:
+    """True when every data request LEAN failed is for a file of a declared missing day."""
+    if not missing:
+        return False
+    name = report.get("failed-data-requests-file")
+    path = results / name if isinstance(name, str) and "/" not in name else None
+    if path is None or not path.is_file():
+        return False
+    lines = [line.strip() for line in path.read_text().splitlines() if line.strip()]
+    found = [_FAILED_FILE.search(line) for line in lines]
+    return bool(lines) and all(m is not None and m.group(1) in missing for m in found)
 
 
 def _withdrawn(order: dict[str, Any]) -> bool:
@@ -181,8 +206,11 @@ def _withdrawn(order: dict[str, Any]) -> bool:
     )
 
 
-def parse_results(results: Path) -> RunOutput:
-    """Read fills and daily equity from LEAN's output folder. Raises EngineError."""
+def parse_results(results: Path, missing: frozenset[str] = frozenset()) -> RunOutput:
+    """Read fills and daily equity from LEAN's output folder. Raises EngineError.
+
+    A data request LEAN could not load is an error, unless every failed request is for a
+    day in ``missing``, the sessions the run declared to have no data."""
     main = results / f"{ALGORITHM_CLASS}.json"
     if not main.is_file():
         raise EngineError("LEAN wrote no result file")
@@ -194,7 +222,9 @@ def parse_results(results: Path) -> RunOutput:
     if len(reports) != 1:
         raise EngineError("LEAN wrote no single data monitor report")
     monitor = json.loads(reports[0].read_text())
-    if monitor.get("failed-data-requests-count") != 0:
+    if monitor.get("failed-data-requests-count") != 0 and not _only_declared_failures(
+        results, monitor, missing
+    ):
         raise EngineError("LEAN could not load some data it requested")
     if not monitor.get("succeeded-data-requests-count"):
         raise EngineError("the backtest read no data")

@@ -37,6 +37,7 @@ from sqlalchemy.pool import NullPool
 
 from engine.futures_reference import RefFill, early_closes, simulate
 from engine.lean_futures import contracts_parameter
+from engine.runner import MISSING_SESSIONS
 from pipeline.gates.futures import futures_gates, roll_rule
 from pipeline.gates.grid import configuration_grid
 from pipeline.gates.neighbours import neighbour_parameters
@@ -149,19 +150,33 @@ def opening_range_window(
     tables: FuturesTables, spec: Spec, *, start: date, end: date
 ) -> dict[str, str]:
     """The parameters that depend on the window and its data: the window itself, the
-    contract held on each session (the spec's roll rule) and the early closes skipped.
-    Gate 09 rederives them for the holdout (decision 0047); nothing else changes."""
+    contract held on each session (the spec's roll rule), the sessions with no bars at all
+    (``missing_sessions``, decision 0060) and the sessions skipped: early closes and the
+    missing ones. Gate 09 rederives them for the holdout (decision 0047); nothing else
+    changes. The engine accepts LEAN's failed data requests only on the missing sessions."""
     root = _futures_root(spec)
     calendar = str(tables.roots.set_index("root").loc[root, "calendar"])
     schedule = roll_schedule(tables, root, roll_rule(spec))
+    missing = empty_sessions(tables, root, start, end)
+    early = [d for d in early_closes(tables, calendar) if start <= d <= end]
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
         "contracts": contracts_parameter(tables, root, schedule, start, end),
-        "skip": ",".join(
-            d.isoformat() for d in early_closes(tables, calendar) if start <= d <= end
-        ),
+        "skip": ",".join(d.isoformat() for d in sorted(set(early) | set(missing))),
+        MISSING_SESSIONS: ",".join(d.isoformat() for d in missing),
     }
+
+
+def empty_sessions(tables: FuturesTables, root: str, start: date, end: date) -> list[date]:
+    """Sessions of ``root``'s calendar from ``start`` to ``end`` with no bar of the root on
+    that date, New York or UTC. Data the vendor lost; never filled (decision 0060)."""
+    calendar = str(tables.roots.set_index("root").loc[root, "calendar"])
+    s = tables.sessions[tables.sessions["calendar"] == calendar]
+    days = [d.date() for d in s["date"] if start <= d.date() <= end]
+    bars = tables.bars[tables.bars["root"] == root]["time"]
+    traded = set(bars.dt.tz_convert("America/New_York").dt.date) | set(bars.dt.date)
+    return [d for d in days if d not in traded]
 
 
 def _futures_root(spec: Spec) -> str:

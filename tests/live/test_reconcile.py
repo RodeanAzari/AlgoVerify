@@ -7,7 +7,7 @@ The fake fills at the open of the next traded five-second bar, which is the minu
 open, so every live fill is the rerun's price less its 1 tick of slippage."""
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -223,14 +223,35 @@ def test_a_session_cut_short_between_full_ones_is_skipped_by_the_rerun() -> None
     from live.schedule import calendar_tables
     from pipeline.futures_trial import opening_range_spec
 
-    t = calendar_tables("NQ", date(2024, 11, 25), date(2024, 12, 6))
+    def with_bars(days: list[date]) -> FuturesTables:
+        t = calendar_tables("NQ", date(2024, 11, 25), date(2024, 12, 6))
+        times = [datetime(d.year, d.month, d.day, 15, tzinfo=UTC) for d in days]
+        bars = pd.DataFrame({
+            "root": pd.Series(["NQ"] * len(days), dtype="str"),
+            "month": pd.Series([202412] * len(days), dtype="int64"),
+            "time": pd.Series(pd.DatetimeIndex(times).as_unit("ns")),
+            **{k: pd.Series([1] * len(days), dtype="int64")
+               for k in ("open", "high", "low", "close", "volume")},
+        })  # fmt: skip
+        return replace(t, bars=bars)
+
+    weekdays = [date(2024, 11, 25) + timedelta(days=i) for i in range(12)]
+    weekdays = [d for d in weekdays if d.weekday() < 5]
     sessions = [date(2024, 11, 25), date(2024, 11, 27), date(2024, 12, 6)]
     cut = [date(2024, 11, 22), date(2024, 11, 26), date(2024, 12, 9)]
-    p = rerun_parameters(t, opening_range_spec("NQ"), sessions, cut)
+    p = rerun_parameters(with_bars(weekdays), opening_range_spec("NQ"), sessions, cut)
     assert (p["start"], p["end"]) == ("2024-11-25", "2024-12-06")
     # 29 November is the early close after Thanksgiving (the calendar marks the 28th).
     assert p["skip"].split(",") == ["2024-11-26", "2024-11-28", "2024-11-29"]
+    assert p["missing_sessions"] == ""
     assert (p["range_minutes"], p["slippage_ticks"], p["commission"]) == ("30", "1", "2.25")
+    # A session with no recorded bars at all (the deployment was not running) is named
+    # and skipped, so LEAN may fail to load exactly that day (decision 0060).
+    gap = date(2024, 12, 3)
+    p = rerun_parameters(with_bars([d for d in weekdays if d != gap]), opening_range_spec("NQ"),
+                         sessions, cut)  # fmt: skip
+    assert p["missing_sessions"] == "2024-12-03"
+    assert p["skip"].split(",") == ["2024-11-26", "2024-11-28", "2024-11-29", "2024-12-03"]
 
 
 def test_a_different_size_at_the_same_minute_is_not_a_match(

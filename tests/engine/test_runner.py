@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 import engine.runner as runner
-from engine.runner import EngineError, Limits, docker_command, parse_results
+from engine.runner import EngineError, Limits, docker_command, missing_days, parse_results
 
 
 def _cmd() -> list[str]:
@@ -63,7 +63,7 @@ def test_image_is_pinned_by_digest() -> None:
 
 def _write(results: Path, *, orders: dict[str, Any] | None = None, log: str = "",
            failed: int = 0, succeeded: int = 2, state: dict[str, str] | None = None,
-           doc: Any = None) -> Path:  # fmt: skip
+           doc: Any = None, failed_files: list[str] | None = None) -> Path:  # fmt: skip
     results.mkdir()
     if doc is None:
         doc = {
@@ -79,11 +79,12 @@ def _write(results: Path, *, orders: dict[str, Any] | None = None, log: str = ""
         }  # fmt: skip
     (results / "Strategy.json").write_text(json.dumps(doc))
     (results / "Strategy-log.txt").write_text(log)
-    (results / "data-monitor-report-1.json").write_text(
-        json.dumps(
-            {"failed-data-requests-count": failed, "succeeded-data-requests-count": succeeded}
-        )
-    )
+    report: dict[str, Any] = {"failed-data-requests-count": failed,
+                              "succeeded-data-requests-count": succeeded}  # fmt: skip
+    if failed_files is not None:
+        report["failed-data-requests-file"] = "failed-data-requests-1.txt"
+        (results / "failed-data-requests-1.txt").write_text("\n".join(failed_files) + "\n")
+    (results / "data-monitor-report-1.json").write_text(json.dumps(report))
     return results
 
 
@@ -162,3 +163,31 @@ def test_oversized_output_is_an_error(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(runner, "_MAX_RESULT_BYTES", 10)
     with pytest.raises(EngineError, match="size limit"):
         parse_results(_write(tmp_path / "r"))
+
+
+LEAN_DATA = "/Lean/Data/future/cme/minute/nq"
+
+
+def test_failed_requests_pass_only_when_every_one_is_a_declared_missing_day(
+    tmp_path: Path,
+) -> None:
+    # Decision 0060: six 2014 sessions have no NQ bars. LEAN asks for their files and
+    # fails; a run that declares exactly those days may go on. Anything else is an error.
+    files = [f"{LEAN_DATA}/20140612_trade.zip", f"{LEAN_DATA}/20140613_trade.zip",
+             f"{LEAN_DATA}/20140612_trade.zip"]  # fmt: skip
+    declared = missing_days({"missing_sessions": "2014-06-12,2014-06-13"})
+    assert declared == {"20140612", "20140613"}
+    ok = _write(tmp_path / "a", failed=3, failed_files=files)
+    assert len(parse_results(ok, declared).fills) == 1
+    cases: list[tuple[str, dict[str, Any], frozenset[str]]] = [
+        ("undeclared", {"failed": 3, "failed_files": files}, frozenset()),
+        ("one more day", {"failed": 4, "failed_files": [*files, f"{LEAN_DATA}/20140923_trade.zip"]},
+         declared),
+        ("no list", {"failed": 3}, declared),
+        ("empty list", {"failed": 3, "failed_files": []}, declared),
+        ("odd line", {"failed": 1, "failed_files": ["something else"]}, declared),
+    ]  # fmt: skip
+    for name, kwargs, missing in cases:
+        with pytest.raises(EngineError, match="could not load"):
+            parse_results(_write(tmp_path / name.replace(" ", "-"), **kwargs), missing)
+    assert missing_days({}) == frozenset() and missing_days({"missing_sessions": ""}) == frozenset()

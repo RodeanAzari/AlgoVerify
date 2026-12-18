@@ -85,6 +85,59 @@ def test_written_bytes_depend_only_on_the_data(tables: FuturesTables, tmp_path: 
     assert files("a") == files("b")
 
 
+def _reference(tables: FuturesTables) -> dict[str, dict[str, str]]:
+    """Each trade zip's entries as the first converter wrote them, row by row (kept here
+    as the reference for the faster one, decision 0064)."""
+    bars = tables.bars[tables.bars["root"] == ROOT]
+    tick = Decimal(NQ.tick_size)
+    out: dict[str, dict[str, str]] = {}
+    utc_day = bars["time"].dt.floor("D")
+    for day, rows in bars.groupby(utc_day):
+        stamp = pd.Timestamp(day).strftime("%Y%m%d")
+        entries = out.setdefault(f"{stamp}_trade.zip", {})
+        for month, r in rows.groupby("month"):
+            ms = (r["time"] - pd.Timestamp(day)) // pd.Timedelta(milliseconds=1)
+            entries[f"{stamp}_nq_minute_trade_{month}.csv"] = "".join(
+                f"{t},{price_text(o, tick)},{price_text(h, tick)},{price_text(lo, tick)},"
+                f"{price_text(c, tick)},{v}\n"
+                for t, o, h, lo, c, v in zip(
+                    ms, r["open"], r["high"], r["low"], r["close"], r["volume"], strict=True
+                )
+            )
+    return out
+
+
+def _written(cme: Path) -> dict[str, dict[str, str]]:
+    out = {}
+    for path in sorted((cme / "minute/nq").glob("*_trade.zip")):
+        with zipfile.ZipFile(path) as z:
+            out[path.name] = {n: z.read(n).decode() for n in z.namelist()}
+    return out
+
+
+def test_every_entry_matches_the_row_by_row_reference(
+    tables: FuturesTables, tmp_path: Path
+) -> None:
+    cme = write_lean_futures(tables, ROOT, NQ, tmp_path / "a", margin=MARGIN)
+    assert _written(cme) == _reference(tables)
+    # Entries in each zip in contract order, as LEAN's readers found them before.
+    for entries in _written(cme).values():
+        assert list(entries) == sorted(entries)
+
+
+def test_rows_out_of_order_and_gaps_are_kept_as_the_snapshot_has_them(
+    tables: FuturesTables, tmp_path: Path
+) -> None:
+    rng = np.random.default_rng(2)
+    bars = tables.bars.iloc[rng.permutation(len(tables.bars))].reset_index(drop=True)
+    gaps = bars.drop(index=bars.index[(bars["month"] == 202406) & (bars["time"].dt.day == 28)])
+    t = replace(tables, bars=gaps.reset_index(drop=True))
+    cme = write_lean_futures(t, ROOT, NQ, tmp_path / "a", margin=MARGIN)
+    assert _written(cme) == _reference(t)
+    assert "20240228_nq_minute_trade_202406.csv" in _reference(tables)["20240228_trade.zip"]
+    assert "20240228_nq_minute_trade_202406.csv" not in _written(cme)["20240228_trade.zip"]
+
+
 def test_refuses_what_lean_would_read_differently(tables: FuturesTables, tmp_path: Path) -> None:
     with pytest.raises(ConversionError, match="multiplier"):
         write_lean_futures(

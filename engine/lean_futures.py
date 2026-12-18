@@ -32,11 +32,13 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from pipeline.marketdata.futures import FuturesTables
 
 _FIXED_ZIP_TIME = (2024, 1, 1, 0, 0, 0)  # same bytes on every run
+ZIP_LEVEL = 1  # LEAN reads any deflate level; the fastest one, measured (decision 0064)
 
 
 @dataclass(frozen=True)
@@ -56,12 +58,22 @@ class ConversionError(ValueError):
     """The snapshot cannot be written in LEAN's format as it stands."""
 
 
-def _zip(path: Path, entries: dict[str, list[str]]) -> None:
+def _zip(path: Path, entries: dict[str, str]) -> None:
     with zipfile.ZipFile(path, "w") as z:
-        for name, lines in entries.items():
+        for name, text in entries.items():
             info = zipfile.ZipInfo(name, _FIXED_ZIP_TIME)
             info.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(info, "\n".join(lines) + "\n")
+            # The level must be given here: a ZipInfo ignores the archive's own.
+            z.writestr(info, text, compresslevel=ZIP_LEVEL)
+
+
+def _price_columns(bars: pd.DataFrame, tick: Decimal) -> list[np.ndarray]:
+    """Open, high, low and close as text, each distinct price formatted once."""
+    columns = ("open", "high", "low", "close")
+    values = np.concatenate([bars[c].to_numpy(dtype=np.int64) for c in columns])
+    distinct, inverse = np.unique(values, return_inverse=True)
+    text = np.array([price_text(int(t), tick) for t in distinct], dtype=object)[inverse]
+    return list(text.reshape(len(columns), len(bars)))
 
 
 def price_text(ticks: int, tick_size: Decimal) -> str:
@@ -104,24 +116,33 @@ def write_lean_futures(
     bars = tables.bars[tables.bars["root"] == root]
     if bars.empty:
         raise ConversionError(f"{root} has no bars")
-    tick = Decimal(lean.tick_size)
     cme = out / "cme"
     minute = cme / "minute" / lean.ticker
     minute.mkdir(parents=True)
     utc_day = bars["time"].dt.floor("D")
-    for day, rows in bars.groupby(utc_day):
-        stamp = pd.Timestamp(day).strftime("%Y%m%d")
-        entries: dict[str, list[str]] = {}
-        for month, r in rows.groupby("month"):
-            ms = (r["time"] - pd.Timestamp(day)) // pd.Timedelta(milliseconds=1)
-            entries[f"{stamp}_{lean.ticker}_minute_trade_{month}.csv"] = [
-                f"{t},{price_text(o, tick)},{price_text(h, tick)},{price_text(lo, tick)},"
-                f"{price_text(c, tick)},{v}"
-                for t, o, h, lo, c, v in zip(
-                    ms, r["open"], r["high"], r["low"], r["close"], r["volume"], strict=True
-                )
-            ]
-        _zip(minute / f"{stamp}_trade.zip", entries)
+    # One stable sort by (UTC day, contract) keeps each entry's rows in snapshot order,
+    # as grouping did; each distinct price is formatted once by ``price_text``.
+    time_ns = bars["time"].astype("int64").to_numpy()  # UTC nanoseconds
+    day_ns = utc_day.astype("int64").to_numpy()
+    month_of = bars["month"].to_numpy(dtype=np.int64)
+    order = np.lexsort((month_of, day_ns))  # stable: rows keep snapshot order within a key
+    day_ns, month_of = day_ns[order], month_of[order]
+    ms = ((time_ns[order] - day_ns) // 1_000_000).astype(str).astype(object)
+    o, h, lo, c = _price_columns(bars.iloc[order], Decimal(lean.tick_size))
+    volume = bars["volume"].to_numpy()[order].astype(str).astype(object)
+    lines = ms + "," + o + "," + h + "," + lo + "," + c + "," + volume
+    new_key = np.r_[True, (day_ns[1:] != day_ns[:-1]) | (month_of[1:] != month_of[:-1])]
+    starts = np.flatnonzero(new_key)
+    ends = np.r_[starts[1:], len(order)]
+    by_day: dict[int, dict[str, str]] = {}
+    for a, z in zip(starts, ends, strict=True):
+        entries = by_day.setdefault(int(day_ns[a]), {})
+        stamp = pd.Timestamp(int(day_ns[a])).strftime("%Y%m%d")
+        entries[f"{stamp}_{lean.ticker}_minute_trade_{month_of[a]}.csv"] = (
+            "\n".join(lines[a:z]) + "\n"
+        )
+    for d, entries in by_day.items():
+        _zip(minute / f"{pd.Timestamp(d).strftime('%Y%m%d')}_trade.zip", entries)
     # LEAN asks for these on every calendar day of the backtest and one either side.
     first: date = utc_day.min().date()
     last: date = utc_day.max().date()

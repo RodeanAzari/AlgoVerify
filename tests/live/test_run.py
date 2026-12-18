@@ -106,5 +106,5 @@ def test_nothing_in_the_folder_is_unhashed(tmp_path: Path) -> None:
     # and trade nothing.
     imported = {p.name for p in LIVE.glob("*.py")} - {"__init__.py"}
     unhashed = imported - set(TRADING_FILES)
-    assert unhashed == {"config.py", "deploy.py", "kill.py", "ledger.py", "monitor.py",
-                        "reconcile.py", "simulated.py", "viewer.py"}  # fmt: skip
+    assert unhashed == {"config.py", "deploy.py", "exit_check.py", "kill.py", "ledger.py",
+                        "monitor.py", "reconcile.py", "simulated.py", "viewer.py"}  # fmt: skip

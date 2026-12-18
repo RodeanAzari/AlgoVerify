@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-17 (session 10).
+Last updated: 2026-12-18 (session 11).
 
 ## Where we are
 
@@ -37,6 +37,8 @@ gate 08, 5 30-day exit check and hand-over: rule sheet + standalone Python progr
    alert after 5 sessions; not set by owner). Writes nothing to the ledger. 4b BUILT 17 Dec
    (0058): `/app/paper` (read-only, no buttons) fed by `make live-viewer` (127.0.0.1:8001).
    DONE 9 Dec (0054): market orders fill at the next traded bar's open (owner ledger seq 2).
+5. Exit check BUILT 18 Dec (0061): `make paper-exit TRIAL=<id>`, marks `live/exit_config/1.json`
+   (draft: 30 sessions, 0 unexplained, 1/4 ticks). NEXT: rule sheet; program waits on limits.
 Strategy Lab brief (`docs/strategy-lab-brief.md`, 0053): separate project, not built here. For
 AlgoVerify: split NQ holdout (to 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before
 any real gate 09 read; time one full futures audit.
@@ -81,7 +83,7 @@ any real gate 09 read; time one full futures audit.
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
   127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
   `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055),
-  `make monitor TRIAL=<id>` (0056), `make live-viewer` / `make live-schema` (0058), `make backup` (0059), `make nq-trial` (0060).
+  `make monitor TRIAL=<id>` (0056), `make paper-exit TRIAL=<id>` (0061), `make live-viewer` / `make live-schema` (0058), `make backup` (0059), `make nq-trial` (0060).
 
 ## Data on this machine (never in the repo)
 
@@ -119,7 +121,6 @@ strategy. No command yet runs gate 09 on real data.
   order minute (no trade in that contract) must be reported; not yet surfaced in results.
 - Look-ahead reruns cost two more LEAN runs and conversions per trial; a full-sample statistic
   that barely moves when data is cut can slip past them (0029 "Limits").
-- `exchange_calendars` emits ~800 pandas 4 deprecation warnings per test run from its own code.
 
 ## Environment notes
 

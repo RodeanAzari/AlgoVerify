@@ -190,3 +190,25 @@ def deployments_of(
         elif r.run_id in found:
             found[r.run_id] = replace(found[r.run_id], stopped=True)
     return found
+
+
+_RECONCILIATIONS = text(
+    "SELECT l.seq, l.run_id, e.payload FROM ledger l"
+    " JOIN live_events e ON e.workspace_id = l.workspace_id AND e.seq = l.seq"
+    " WHERE l.workspace_id = :w AND l.strategy_id = :s AND l.kind = 'reconciliation_run'"
+    " ORDER BY l.seq"
+)
+
+
+def reconciliations_of(
+    db: Engine, workspace_id: str, strategy_id: str
+) -> dict[str, list[tuple[int, dict[str, JSONValue]]]]:
+    """Every ``reconciliation_run`` of a strategy's deployments: by deployment id, its
+    ledger sequence numbers and payloads, oldest first."""
+    with db.begin() as conn:
+        set_workspace(conn, workspace_id)
+        rows = conn.execute(_RECONCILIATIONS, {"w": workspace_id, "s": strategy_id}).all()
+    found: dict[str, list[tuple[int, dict[str, JSONValue]]]] = {}
+    for r in rows:
+        found.setdefault(r.run_id, []).append((r.seq, dict(r.payload)))
+    return found

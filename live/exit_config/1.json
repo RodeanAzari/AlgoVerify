@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "note": "Draft marks. The owner has not set how many reconciled sessions, unexplained differences or ticks of price difference the A4 exit test allows (decisions 0055, 0061). 'Thirty days' is read as thirty sessions rerun in full.",
+  "set_by_owner": false,
+  "min_sessions": 30,
+  "max_unexplained": 0,
+  "max_mean_ticks": "1",
+  "max_trade_ticks": "4"
+}

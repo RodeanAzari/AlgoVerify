@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db paper kill reconcile monitor nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db api owner-db paper kill reconcile monitor paper-exit nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -73,6 +73,10 @@ reconcile: owner-db
 # A trial's deployments against the range gate 08's method predicts; alerts (0056).
 monitor: owner-db
 	uv run python -m live.monitor --database algoverify_owner --workspace local --trial $(TRIAL)
+
+# The A4 exit test: a trial's paper deployments, reconciled, against live/exit_config (0061).
+paper-exit: owner-db
+	uv run python -m live.exit_check --database algoverify_owner --workspace local --trial $(TRIAL)
 
 api-owner: owner-db
 	ALGOVERIFY_VIEWER_DATABASE_URL=postgresql+psycopg://algoverify_app@127.0.0.1:54329/algoverify_owner \

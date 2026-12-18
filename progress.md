@@ -9,9 +9,7 @@ Last updated: 2026-12-17 (session 10).
 
 **Track A, phase A4: paper trading** (`docs/12-owner-first.md`). Paper only (owner 17 Dec, 0057):
 gates, then paper, then hand-over; the owner trades live outside AlgoVerify. A0-A3 exits met
-1-8 Dec (0042, 0049). Track B (`docs/08-roadmap.md`) is paused; RLS built stays, not extended.
-Decisions 0001-0019 stand (0020). Owner's first market is NQ; history bought from Databento (0023).
-
+1-8 Dec (0042, 0049). Track B paused (`docs/08-roadmap.md`). First market NQ, Databento (0023).
 A4 exit test: thirty days of paper trading reconcile with a rerun over the same dates.
 A4 plan agreed 8 Dec: 1 `live/` controls on LEAN's simulated broker, 2 IBKR paper connection
 (re-login alert, kill switch tested in paper), 3 reconciliation (gate 11), 4 monitoring vs
@@ -83,7 +81,7 @@ any real gate 09 read; time one full futures audit.
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
   127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
   `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055),
-  `make monitor TRIAL=<id>` (0056), `make live-viewer` / `make live-schema` (0058), `make backup` (0059).
+  `make monitor TRIAL=<id>` (0056), `make live-viewer` / `make live-schema` (0058), `make backup` (0059), `make nq-trial` (0060).
 
 ## Data on this machine (never in the repo)
 
@@ -142,7 +140,8 @@ strategy. No command yet runs gate 09 on real data.
   `live/config/` version before anything goes live; version 1 is paper-only placeholders.
 - Owner ledger database `algoverify_owner`: set up 4 Dec (11a); `make backup` (0059) copies it
   to `~/algoverify-data/backups/` and proves the copy restores. Copying backups off this disk
-  is the owner's step. Real NQ gated trial into it: in progress 17 Dec (owner "go for it").
+  is the owner's step. Real NQ trial (0060): `make nq-trial`, 2010 on with six empty 2014
+  sessions named and skipped, $100k, margins 22,000/18,000 (placeholders); started 18 Dec.
 - Viewer stack, owner 4 Dec: Next.js (`web/`) talking to FastAPI (`api/`), as agreed. Node 26 and
   pnpm are in `~/.local/node` (the Makefile adds it to PATH); Playwright's Chromium is in
   `~/.cache/ms-playwright`.

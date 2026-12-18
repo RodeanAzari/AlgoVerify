@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db paper kill reconcile monitor backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db api owner-db paper kill reconcile monitor nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -28,6 +28,13 @@ api: db
 # missing, never reset. `make api-owner` points the viewer at them.
 owner-db: db
 	uv run python -m pipeline.owner_db
+
+# The owner's NQ opening-range strategy as a real gated trial, gates 00 to 08, in the
+# owner's ledger (0060). Prints the plan only unless CONFIRM=1; takes hours.
+nq-trial: owner-db
+	uv run python -m pipeline.nq_trial --strategy-id $(STRATEGY) --cash $(CASH) \
+		--margin $(MARGIN) $(if $(RANGE),--range-minutes $(RANGE)) \
+		$(if $(SKIP_MISSING),--skip-missing) $(if $(CONFIRM),--confirm)
 
 # A dated copy of the owner's ledger database and results bucket, outside Docker, proved
 # by restoring it into a scratch database (0059). `make backup-check DIR=` rechecks one.

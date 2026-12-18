@@ -179,8 +179,13 @@ def check(folder: Path, restore_into: str = CHECK_DATABASE) -> list[str]:
             conn.execute(text(f'DROP DATABASE IF EXISTS "{restore_into}" WITH (FORCE)'))
     if restored != summary["ledger"]:
         problems.append("the restored ledger differs from the summary")
-    problems += [f"workspace {ws}: chain fails" for ws, s in restored.items() if not s["chain_ok"]]
     return problems
+
+
+def broken_chains(summary: dict[str, Any]) -> list[str]:
+    """Workspaces whose chain did not verify in the database that was backed up. The copy
+    can be faithful and the ledger still broken: that is its own alarm, not a bad copy."""
+    return [ws for ws, s in summary["ledger"].items() if not s["chain_ok"]]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -203,7 +208,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     for p in problems:
         print(f"FAIL {p}", file=sys.stderr)
     print("ok   restores and matches" if not problems else "FAILED the check")
-    return 0 if not problems else 1
+    broken = broken_chains(summary)
+    for ws in broken:
+        print(f"FAIL workspace {ws}: its ledger chain does not verify in the live database",
+              file=sys.stderr)  # fmt: skip
+    return 0 if not problems and not broken else 1
 
 
 if __name__ == "__main__":

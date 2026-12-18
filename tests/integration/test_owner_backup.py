@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import text
 
 from pipeline.gates.publishing import publish_thresholds
-from pipeline.owner_backup import BackupError, Store, _sha256, backup, check
+from pipeline.owner_backup import BackupError, Store, _sha256, backup, broken_chains, check
 from tests.integration.conftest import Databases
 from tests.integration.test_holdout_read import REPORTED, T
 
@@ -113,3 +113,20 @@ def test_an_object_key_that_leaves_the_folder_is_refused(dbs: Databases, tmp_pat
     with pytest.raises(BackupError, match="leaves the folder"):
         _backup(dbs, tmp_path, {"../../escape.json": b"{}"})
     assert not (tmp_path.parent / "escape.json").exists()
+
+
+def test_a_broken_live_chain_is_its_own_alarm_not_a_bad_copy(
+    dbs: Databases, tmp_path: Path, scratch: str
+) -> None:
+    # A record tampered with in the live database: the copy is faithful, so the check
+    # passes, and the summary names the broken workspace for the command to report.
+    a, b = _ledgered(dbs)
+    with dbs.superuser.begin() as conn:
+        conn.execute(text("ALTER TABLE ledger DISABLE TRIGGER ledger_no_update_delete"))
+        conn.execute(text("UPDATE ledger SET seed = 7 WHERE workspace_id = :w"),
+                     {"w": a})  # fmt: skip
+        conn.execute(text("ALTER TABLE ledger ENABLE TRIGGER ledger_no_update_delete"))
+    folder = _backup(dbs, tmp_path)
+    assert check(folder, restore_into=scratch) == []
+    broken = broken_chains(json.loads((folder / "summary.json").read_text()))
+    assert a in broken and b not in broken

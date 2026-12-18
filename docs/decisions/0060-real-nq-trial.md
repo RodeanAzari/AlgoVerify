@@ -26,3 +26,11 @@ Shown before the real trial: a trial in LEAN on a synthetic six-month history wi
 **Timing** (measured 17 Dec, one pass from 2 January 2015 with the read-only algorithm): read the snapshot 3 s, convert to LEAN's format 27 s, LEAN 26 s, no failed data requests. 158 passes with the strategy's own logic and the gates' work on top: an estimate of 3 to 4 hours, to be checked against the first runs.
 
 **Verification.** `tests/pipeline/test_nq_trial.py`, 9 tests on a synthetic snapshot: the plan covers the window and counts every LEAN run; data reaching the holdout, a session with no bars, nonsense cash or margins and a range outside 10 to 60 are refused; a later start avoids the hole; uncommitted changes are refused before anything runs. Six planted bugs, each caught. The run itself (`run`) is glue over `run_trial`, which has its own tests; it has not been run end to end on real data.
+
+**The first run, 18 Dec 2026 (hypothetical results on historical data).** Trial 1 of `nq-opening-range`, run `31eff8e9-849c-44f9-9947-127f877f6ff0`, diagnostic, started 00:57 UTC from commit `e6e8a9d`. The six empty sessions loaded as declared. In LEAN the account fell from $100,000 to $21,256.50 by 26 February 2018, below one contract's initial margin of $22,002.25 (with commission); LEAN refused every later order, 1,420 of them, through 30 November 2023. The engine treats orders that never fill as a run that does not follow the strategy's rules, so the trial ended as an error after 80 seconds, with no gate results (rule 5). It is recorded and counts as one trial (rules 1 and 15).
+
+What changed after it, with no further trial:
+- The engine names this case: "the account could not cover margin: N orders refused from <date>", instead of listing every order id (the recorded error of trial 1 keeps the long list; the ledger is not edited).
+- `make nq-trial` prints that the trial is recorded and ended in error, instead of a traceback.
+
+Not done: a second trial with more stated capital. It would be trial 2 of the strategy and raise gate 06's bar, and choosing the capital after seeing this outcome is the owner's decision.

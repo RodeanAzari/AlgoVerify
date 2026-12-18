@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 from sqlalchemy import Engine
 
-from engine.runner import run_backtest
+from engine.runner import EngineError, run_backtest
 from pipeline.futures_trial import (
     ALGORITHM,
     REPO,
@@ -222,6 +222,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except RefusedError as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
+    except EngineError as exc:
+        # run_trial recorded the ending first: the trial counts, and ended in error.
+        print(f"the trial is recorded and ended in error: {exc}", file=sys.stderr)
+        return 1
     r = result.record
     print(f"trial {r.trial_number} of {r.strategy_id}, run {r.run_id}")
     for g in result.verdict.results:

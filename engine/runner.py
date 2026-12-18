@@ -252,9 +252,21 @@ def parse_results(results: Path, missing: frozenset[str] = frozenset()) -> RunOu
         equity = [(int(v[0]), Decimal(v[4])) for v in series]  # [time, open, high, low, close]
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise EngineError("LEAN result file has an unexpected shape") from exc
-    unfilled = [o["id"] for o in doc["orders"].values() if o["status"] != 3 and not _withdrawn(o)]
+    unfilled = [o for o in doc["orders"].values() if o["status"] != 3 and not _withdrawn(o)]
     if unfilled:
-        raise EngineError(f"orders not filled: {unfilled}")
+        first = min(unfilled, key=lambda o: str(o.get("createdTime") or ""))
+        since = str(first.get("createdTime") or "")[:10]
+        if "Insufficient buying power" in log:
+            # The account could no longer cover a contract's margin: LEAN refused every
+            # order from then on. Still an error (the run is not the strategy's rules),
+            # named as what it is; counts and a date only (rule 9).
+            raise EngineError(
+                f"the account could not cover margin: {len(unfilled)} orders refused from {since}"
+            )
+        ids = [int(o["id"]) for o in unfilled]
+        shown = ids[:10]
+        more = f" and {len(ids) - len(shown)} more" if len(ids) > len(shown) else ""
+        raise EngineError(f"orders not filled: {shown}{more}")
     return RunOutput(sorted(fills, key=lambda f: f.order_id), equity, log)
 
 

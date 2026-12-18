@@ -140,8 +140,8 @@ strategy. No command yet runs gate 09 on real data.
   `live/config/` version before anything goes live; version 1 is paper-only placeholders.
 - Owner ledger database `algoverify_owner`: set up 4 Dec (11a); `make backup` (0059) copies it
   to `~/algoverify-data/backups/` and proves the copy restores. Copying backups off this disk
-  is the owner's step. Real NQ trial (0060): `make nq-trial`, 2010 on with six empty 2014
-  sessions named and skipped, $100k, margins 22,000/18,000 (placeholders); started 18 Dec.
+  is the owner's step. Real NQ trial 1 (0060), 18 Dec: ended in error, the $100k account fell
+  below one contract's margin in Feb 2018. Recorded. Trial 2 (more capital?) is the owner's.
 - Viewer stack, owner 4 Dec: Next.js (`web/`) talking to FastAPI (`api/`), as agreed. Node 26 and
   pnpm are in `~/.local/node` (the Makefile adds it to PATH); Playwright's Chromium is in
   `~/.cache/ms-playwright`.

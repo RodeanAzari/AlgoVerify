@@ -191,3 +191,20 @@ def test_failed_requests_pass_only_when_every_one_is_a_declared_missing_day(
         with pytest.raises(EngineError, match="could not load"):
             parse_results(_write(tmp_path / name.replace(" ", "-"), **kwargs), missing)
     assert missing_days({}) == frozenset() and missing_days({"missing_sessions": ""}) == frozenset()
+
+
+def test_orders_refused_for_margin_are_named_as_such_and_still_an_error(tmp_path: Path) -> None:
+    # The owner's first real trial (decision 0060): the account fell below one contract's
+    # margin and LEAN refused every later order. Still an error, but the record should say
+    # what happened, not list a thousand order ids.
+    refused = {str(i): {"id": i, "symbol": {"value": "S1"}, "lastFillTime": None,
+                        "quantity": 1.0, "price": 0.0, "status": 7,
+                        "createdTime": f"2018-02-{26 + i % 3}T16:44:00Z"}
+               for i in range(2, 30)}  # fmt: skip
+    log = "2018-02-26 11:44:00 Order Error: ids: [2], Insufficient buying power to complete"
+    with pytest.raises(EngineError) as err:
+        parse_results(_write(tmp_path / "r", orders={"1": FILLED, **refused}, log=log))
+    assert str(err.value) == "the account could not cover margin: 28 orders refused from 2018-02-26"
+    # Without that reason in the log, a long list is cut short.
+    with pytest.raises(EngineError, match=r"orders not filled: \[2, 3, .* and 18 more"):
+        parse_results(_write(tmp_path / "s", orders={"1": FILLED, **refused}))

@@ -6,6 +6,12 @@ import { GATES } from "./gates";
 
 export type RunProgress = components["schemas"]["RunProgress"];
 
+/** Where the live page asks for a run's progress: the page's own server, which passes
+ * the request to the viewer API (app/data/runs/[run]/progress, served at /data/...). */
+export function progressUrl(runId: string): string {
+  return `/data/runs/${encodeURIComponent(runId)}/progress`;
+}
+
 export type GateState =
   "pass" | "fail" | "error" | "reported" | "not applicable" | "running" | "queued" | "not run";
 
@@ -43,17 +49,23 @@ function judgedState(result: string): GateState {
 }
 
 /** Every gate in order: judged ones as judged, the one measuring as running, the rest
- * queued while the run goes on and not run once the ledger has closed it. */
+ * queued while the run goes on, and not run once passed over or once the ledger has
+ * closed the run. */
 export function liveGates(p: RunProgress): LiveGate[] {
   const judged = new Map(p.gates.map((g) => [g.gate, g]));
   const ended = p.ending !== null;
+  // Gates run in order, so one below the furthest reached that was never judged was not
+  // in this run; a diagnostic run stops at gate 08 (CLAUDE.md rule 4).
+  const reached = [...p.gates.map((g) => g.gate), ...(p.gate ? [p.gate] : [])].sort().at(-1);
+  const passedOver = (gate: string) =>
+    (reached !== undefined && gate < reached) || (p.mode === "diagnostic" && gate > "08");
   return GATES.map(([gate, name]) => {
     const g = judged.get(gate);
     const state: GateState = g
       ? judgedState(g.result)
       : !ended && p.gate === gate
         ? "running"
-        : ended
+        : ended || passedOver(gate)
           ? "not run"
           : "queued";
     return {
@@ -89,10 +101,11 @@ export function clockText(seconds: number): string {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
-/** Seconds from the run's start to now, or to its last update once it has ended. */
+/** Seconds from the run's start to now, or to its last update once it has ended. None
+ * for an untracked run the ledger has not closed: nothing shows it is still going. */
 export function elapsedSeconds(p: RunProgress, nowMs: number): number | null {
   const start = Date.parse(p.started_at);
-  if (Number.isNaN(start)) return null;
+  if (Number.isNaN(start) || (!p.tracked && p.ending === null)) return null;
   if (p.ending === null) return (nowMs - start) / 1000;
   const last = p.updated_at ? Date.parse(p.updated_at) : Number.NaN;
   return Number.isNaN(last) ? null : (last - start) / 1000;

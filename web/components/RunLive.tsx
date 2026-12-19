@@ -3,7 +3,7 @@
 // own server for the run's progress every few seconds until the ledger has closed the
 // run, then links to the full report. Whether the run ended comes from the ledger.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Metrics, PageHead, Panel, StatusMark } from "@/components/ui";
 import { gateValue, utc } from "@/lib/format";
@@ -14,6 +14,7 @@ import {
   liveGates,
   logTime,
   nowText,
+  progressUrl,
   type RunProgress,
 } from "@/lib/run-progress";
 import { endingStatus } from "@/lib/status";
@@ -26,11 +27,18 @@ export function RunLive({ initial }: { initial: RunProgress }) {
   const [now, setNow] = useState(() => Date.now());
   const [offline, setOffline] = useState(false);
   const ended = p.ending !== null;
+  const log = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Keep the newest line in sight as lines arrive; the log is oldest first.
+    const el = log.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [p.log.length]);
 
   useEffect(() => {
     if (ended) return;
     let stop = false;
-    const url = `/app/data/runs/${encodeURIComponent(p.run_id)}/progress`;
+    const url = progressUrl(p.run_id);
     const ask = async () => {
       try {
         const response = await fetch(url, { cache: "no-store" });
@@ -115,7 +123,11 @@ export function RunLive({ initial }: { initial: RunProgress }) {
           {
             label: "Elapsed",
             value: elapsed === null ? "-" : clockText(elapsed),
-            note: ended ? "start to last update" : "no estimate of time left",
+            note: ended
+              ? "start to last update"
+              : elapsed === null
+                ? "unknown: progress not tracked"
+                : "no estimate of time left",
           },
           {
             label: "Last update",
@@ -137,14 +149,22 @@ export function RunLive({ initial }: { initial: RunProgress }) {
         <div className="stack">
           <Panel title="Run log" meta={ended ? "ended" : "live"}>
             {p.log.length ? (
-              <ol className="runlog">
-                {p.log.map((line, i) => (
-                  <li key={i} className={i === p.log.length - 1 && !ended ? "latest" : undefined}>
-                    <time className="t">{logTime(line.at)}</time>
-                    <span>{line.text}</span>
-                  </li>
-                ))}
-              </ol>
+              <div
+                className="runlog"
+                ref={log}
+                tabIndex={0}
+                role="region"
+                aria-label="Run log, scrolls"
+              >
+                <ol>
+                  {p.log.map((line, i) => (
+                    <li key={i} className={i === p.log.length - 1 && !ended ? "latest" : undefined}>
+                      <time className="t">{logTime(line.at)}</time>
+                      <span>{line.text}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
             ) : (
               <div className="panel-body">
                 <p>No log for this run.</p>

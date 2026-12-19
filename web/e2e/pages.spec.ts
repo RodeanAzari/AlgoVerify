@@ -3,6 +3,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { progressUrl } from "../lib/run-progress";
+
 const DISCLAIMER = "All results are hypothetical and do not predict future performance.";
 
 async function check(page: Page, path: string) {
@@ -56,6 +58,7 @@ test("an unknown id is a 404 page, not an error", async ({ page }) => {
     "/app/research/a%20b",
     "/app/ledger?strategy=nope",
     "/app/portfolio?member=no-such-run",
+    "/app/runs/no-such-run",
   ]) {
     // prettier-ignore
     const response = await page.goto(path);
@@ -122,4 +125,22 @@ test("the paper-trading page renders whether or not its server runs", async ({ p
       .or(page.getByText("make live-viewer"))
       .first(),
   ).toBeVisible();
+});
+
+test("a trial's live page renders, and the route it refreshes from answers", async ({
+  page,
+  request,
+}) => {
+  // The page asks progressUrl every few seconds while a run goes on (decision 0068).
+  const api = "http://127.0.0.1:8000";
+  const strategies = (await (await request.get(`${api}/api/strategies`)).json()) as {
+    latest_gated: { run_id: string } | null;
+  }[];
+  const runId = strategies.find((s) => s.latest_gated)?.latest_gated?.run_id;
+  expect(runId, "the sample database should have a gated trial").toBeTruthy();
+  await check(page, `/app/runs/${runId}`);
+  const response = await request.get(progressUrl(runId ?? ""));
+  expect(response.status()).toBe(200);
+  expect(((await response.json()) as { run_id: string }).run_id).toBe(runId);
+  expect((await request.get(progressUrl("no-such-run"))).status()).toBe(404);
 });

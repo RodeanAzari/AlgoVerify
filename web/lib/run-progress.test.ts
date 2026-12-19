@@ -56,12 +56,31 @@ describe("liveGates", () => {
     const gates = liveGates(
       progress({ gates: [judged("00", "pass"), judged("01", "not_applicable", null)], gate: "02" }),
     );
+    // A diagnostic run never reaches 09 to 11.
     expect(gates.map((g) => g.state)).toEqual([
       "pass", "not applicable", "running", "queued", "queued", "queued",
-      "queued", "queued", "queued", "queued", "queued", "queued",
+      "queued", "queued", "queued", "not run", "not run", "not run",
     ]); // prettier-ignore
     expect(gates[0]).toMatchObject({ value: "1", op: ">=", mark: "0.7" });
     expect(gates[3]).toMatchObject({ value: null, mark: null });
+  });
+
+  it("shows gates the run passed over, or a diagnostic run never reaches, as not run", () => {
+    const states = liveGates(
+      progress({ gates: [judged("00", "fail"), judged("02", "fail")], gate: "05" }),
+    ).map((g) => g.state);
+    expect(states.slice(0, 6)).toEqual([
+      "fail",
+      "not run",
+      "fail",
+      "not run",
+      "not run",
+      "running",
+    ]);
+    expect(states.slice(6, 9)).toEqual(["queued", "queued", "queued"]);
+    expect(states.slice(9)).toEqual(["not run", "not run", "not run"]); // diagnostic: never 09 to 11
+    const standard = liveGates(progress({ mode: "standard", gate: "05" })).map((g) => g.state);
+    expect(standard.slice(9)).toEqual(["queued", "queued", "queued"]);
   });
 
   it("never shows a gate running or queued once the ledger has closed the run", () => {
@@ -93,6 +112,8 @@ describe("time", () => {
     expect(elapsedSeconds(progress({ ending: ENDING }), now)).toBe(374);
     expect(elapsedSeconds(progress({ ending: ENDING, updated_at: null }), now)).toBeNull();
     expect(elapsedSeconds(progress({ started_at: "nonsense" }), now)).toBeNull();
+    // Untracked and never closed: perhaps stopped long ago, so no clock counts on.
+    expect(elapsedSeconds(progress({ tracked: false }), now)).toBeNull();
   });
   it("writes minutes and seconds, with hours when there are any", () => {
     expect([clockText(374), clockText(3734), clockText(59.9), clockText(-5)]).toEqual([

@@ -963,9 +963,12 @@ table.data tr.chosen td {
 table.data tr.running td:first-child {
   color: var(--blue-text);
 }
-.runlog {
+.runlog ol {
   list-style: none;
   margin: 0;
+  padding: 0;
+}
+.runlog {
   padding: 10px 16px 12px;
   max-height: 420px;
   overflow-y: auto;

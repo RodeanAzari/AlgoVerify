@@ -451,6 +451,25 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HoldoutWindowView": {
+        "properties": {
+          "root": {
+            "title": "Root",
+            "type": "string"
+          },
+          "starts": {
+            "format": "date",
+            "title": "Starts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "root",
+          "starts"
+        ],
+        "title": "HoldoutWindowView",
+        "type": "object"
+      },
       "JsonValue": {},
       "LatestGated": {
         "properties": {
@@ -1059,6 +1078,10 @@
       "RunProgress": {
         "description": "A run as it goes (decision 0068). Whether it has ended comes from the ledger;\nwhat it is doing, from the progress file its trial command writes, if any.",
         "properties": {
+          "closed": {
+            "title": "Closed",
+            "type": "boolean"
+          },
           "data_until": {
             "anyOf": [
               {
@@ -1179,6 +1202,7 @@
           "thresholds_version",
           "data_until",
           "started_at",
+          "closed",
           "ending",
           "tracked",
           "updated_at",
@@ -1233,6 +1257,88 @@
           "trades"
         ],
         "title": "RunStats",
+        "type": "object"
+      },
+      "RunningRun": {
+        "description": "A run the ledger has not closed: still going, or stopped before it could close.",
+        "properties": {
+          "extra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgressExtra"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "tracked": {
+            "title": "Tracked",
+            "type": "boolean"
+          },
+          "trial_number": {
+            "title": "Trial Number",
+            "type": "integer"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "run_id",
+          "strategy_id",
+          "trial_number",
+          "mode",
+          "started_at",
+          "tracked",
+          "gate",
+          "extra",
+          "updated_at"
+        ],
+        "title": "RunningRun",
         "type": "object"
       },
       "StrategyLedger": {
@@ -1602,6 +1708,49 @@
           "synthetic"
         ],
         "title": "SweepView",
+        "type": "object"
+      },
+      "SystemStatus": {
+        "description": "What the home page shows beside the strategies and the chain (decision 0069).",
+        "properties": {
+          "holdout": {
+            "items": {
+              "$ref": "#/components/schemas/HoldoutWindowView"
+            },
+            "title": "Holdout",
+            "type": "array"
+          },
+          "holdout_reads": {
+            "title": "Holdout Reads",
+            "type": "integer"
+          },
+          "running": {
+            "items": {
+              "$ref": "#/components/schemas/RunningRun"
+            },
+            "title": "Running",
+            "type": "array"
+          },
+          "snapshots": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Snapshots",
+            "type": "array"
+          },
+          "thresholds_version": {
+            "title": "Thresholds Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thresholds_version",
+          "holdout",
+          "holdout_reads",
+          "snapshots",
+          "running"
+        ],
+        "title": "SystemStatus",
         "type": "object"
       },
       "Trade": {
@@ -2090,6 +2239,25 @@
           }
         },
         "summary": "Progress"
+      }
+    },
+    "/api/status": {
+      "get": {
+        "description": "Open runs, holdout windows and reads, snapshots, thresholds (decision 0069).",
+        "operationId": "status_api_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Status"
       }
     },
     "/api/strategies": {

@@ -102,6 +102,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Status
+         * @description Open runs, holdout windows and reads, snapshots, thresholds (decision 0069).
+         */
+        get: operations["status_api_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/strategies": {
         parameters: {
             query?: never;
@@ -312,6 +332,16 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HoldoutWindowView */
+        HoldoutWindowView: {
+            /** Root */
+            root: string;
+            /**
+             * Starts
+             * Format: date
+             */
+            starts: string;
+        };
         JsonValue: unknown;
         /** LatestGated */
         LatestGated: {
@@ -491,6 +521,8 @@ export interface components {
          *     what it is doing, from the progress file its trial command writes, if any.
          */
         RunProgress: {
+            /** Closed */
+            closed: boolean;
             /** Data Until */
             data_until: string | null;
             ending: components["schemas"]["Ending"] | null;
@@ -535,6 +567,32 @@ export interface components {
             sharpe: number | null;
             /** Trades */
             trades: number;
+        };
+        /**
+         * RunningRun
+         * @description A run the ledger has not closed: still going, or stopped before it could close.
+         */
+        RunningRun: {
+            extra: components["schemas"]["ProgressExtra"] | null;
+            /** Gate */
+            gate: string | null;
+            /** Mode */
+            mode: string | null;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Strategy Id */
+            strategy_id: string;
+            /** Tracked */
+            tracked: boolean;
+            /** Trial Number */
+            trial_number: number;
+            /** Updated At */
+            updated_at: string | null;
         };
         /** StrategyLedger */
         StrategyLedger: {
@@ -651,6 +709,22 @@ export interface components {
             synthetic: boolean;
             /** Trials Before */
             trials_before: number;
+        };
+        /**
+         * SystemStatus
+         * @description What the home page shows beside the strategies and the chain (decision 0069).
+         */
+        SystemStatus: {
+            /** Holdout */
+            holdout: components["schemas"]["HoldoutWindowView"][];
+            /** Holdout Reads */
+            holdout_reads: number;
+            /** Running */
+            running: components["schemas"]["RunningRun"][];
+            /** Snapshots */
+            snapshots: string[];
+            /** Thresholds Version */
+            thresholds_version: string;
         };
         /** Trade */
         Trade: {
@@ -870,6 +944,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_api_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStatus"];
                 };
             };
         };

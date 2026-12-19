@@ -34,6 +34,7 @@ from api.reads import (
     StrategySummary,
     SweepSummary,
     SweepView,
+    SystemStatus,
 )
 from api.settings import Settings
 from pipeline.gates.thresholds import load_thresholds
@@ -124,6 +125,11 @@ def create_app(reader: Reader) -> FastAPI:
             return found(lambda: reader.bars(run_id, at(frm), at(to)))
         except BarsError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    @app.get("/api/status")
+    def status() -> SystemStatus:
+        """Open runs, holdout windows and reads, snapshots, thresholds (decision 0069)."""
+        return reader.status()
 
     @app.get("/api/runs/{run_id}/progress")
     def progress(run_id: Id) -> RunProgress:

@@ -36,6 +36,7 @@ async function paths(page: Page): Promise<string[]> {
   const sweep = (await hrefs('a[href^="/app/optimiser/"]'))[0];
   const found = [ledger, report, research, sweep].filter((p): p is string => !!p);
   return [
+    "/app",
     "/app/strategies",
     "/app/research",
     "/app/optimiser",
@@ -47,7 +48,7 @@ async function paths(page: Page): Promise<string[]> {
 
 test("every page renders, fits and passes the accessibility check", async ({ page }) => {
   const all = await paths(page);
-  expect(all.length, "the sample database should have a ledger, report, run and sweep").toBe(9);
+  expect(all.length, "the sample database should have a ledger, report, run and sweep").toBe(10);
   for (const path of all) await check(page, path);
 });
 

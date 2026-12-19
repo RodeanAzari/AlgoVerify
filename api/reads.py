@@ -219,7 +219,8 @@ class RunProgress(_Model):
     thresholds_version: str | None
     data_until: date | None
     started_at: datetime
-    ending: Ending | None  # None: the ledger has not closed the run
+    closed: bool  # the ledger holds the run's closing event
+    ending: Ending | None  # how it ended; None if open, or closed before endings were kept
     tracked: bool  # a progress file was found for this run
     updated_at: str | None
     gate: str | None  # the gate measuring now
@@ -241,6 +242,51 @@ def read_progress(folder: Path | None, run_id: str) -> dict[str, Any] | None:
     if not isinstance(body, dict) or body.get("run_id") != run_id:
         return None
     return body
+
+
+class RunningRun(_Model):
+    """A run the ledger has not closed: still going, or stopped before it could close."""
+
+    run_id: str
+    strategy_id: str
+    trial_number: int
+    mode: str | None
+    started_at: datetime
+    tracked: bool
+    gate: str | None
+    extra: ProgressExtra | None
+    updated_at: str | None
+
+
+class HoldoutWindowView(_Model):
+    root: str
+    starts: date
+
+
+class SystemStatus(_Model):
+    """What the home page shows beside the strategies and the chain (decision 0069)."""
+
+    thresholds_version: str
+    holdout: list[HoldoutWindowView]
+    holdout_reads: int  # holdout_read events in the ledger
+    snapshots: list[str]  # snapshot folders on this machine, never the holdout store's
+    running: list[RunningRun]  # newest first
+
+
+# Open: no closing event in the ledger. Not run_closes: runs closed before it existed
+# have no row there (decision 0069).
+_OPEN_RUNS = text(
+    "SELECT r.run_id FROM runs r WHERE r.workspace_id = :w AND NOT EXISTS ("
+    " SELECT 1 FROM ledger l WHERE l.workspace_id = r.workspace_id AND l.run_id = r.run_id"
+    " AND l.kind IN ('run_finished', 'run_cancelled')) ORDER BY r.created_at DESC"
+)
+_CLOSED = text(
+    "SELECT EXISTS (SELECT 1 FROM ledger WHERE workspace_id = :w AND run_id = :r"
+    " AND kind IN ('run_finished', 'run_cancelled'))"
+)
+_HOLDOUT_READS = text(
+    "SELECT count(*) FROM ledger WHERE workspace_id = :w AND kind = 'holdout_read'"
+)
 
 
 class RunStats(_Model):
@@ -560,6 +606,31 @@ class Reader:
         self._mark = gate_06_mark(thresholds)
         self._bars, self._holdout = bars, holdout
         self._progress = progress
+        self._thresholds = thresholds.label
+
+    def status(self) -> SystemStatus:
+        """Runs not yet closed with their progress, the holdout windows and reads, the
+        snapshots on this machine and the thresholds in use (decision 0069)."""
+        with self._db.begin() as conn:
+            set_workspace(conn, self._ws)
+            open_ids = [r.run_id for r in conn.execute(_OPEN_RUNS, {"w": self._ws})]
+            reads = int(conn.execute(_HOLDOUT_READS, {"w": self._ws}).scalar_one())
+        running = []
+        for run_id in open_ids:
+            p = self.progress(run_id)
+            running.append(RunningRun(
+                run_id=run_id, strategy_id=p.strategy_id, trial_number=p.trial_number,
+                mode=p.mode, started_at=p.started_at, tracked=p.tracked, gate=p.gate,
+                extra=p.extra, updated_at=p.updated_at,
+            ))  # fmt: skip
+        windows = [] if self._holdout is None else sorted(self._holdout.starts.items())
+        return SystemStatus(
+            thresholds_version=self._thresholds,
+            holdout=[HoldoutWindowView(root=r, starts=d) for r, d in windows],
+            holdout_reads=reads,
+            snapshots=[] if self._bars is None else self._bars.snapshot_names(),
+            running=running,
+        )
 
     def progress(self, run_id: str) -> RunProgress:
         """A run as it goes. Raises NotFoundError for an unknown run."""
@@ -573,11 +644,13 @@ class Reader:
                 raise NotFoundError(run_id)
             record = load_run(conn, self._ws, run_id)
             ending = _endings(conn, self._ws).get(run_id)
+            closed = bool(conn.execute(_CLOSED, {"w": self._ws, "r": run_id}).scalar_one())
         base = RunProgress(
             run_id=run_id, strategy_id=record.strategy_id, trial_number=record.trial_number,
             mode=None if record.mode is None else record.mode.value,
             thresholds_version=record.thresholds_version, data_until=record.data_until,
-            started_at=record.created_at, ending=ending, tracked=False, updated_at=None,
+            started_at=record.created_at, closed=closed, ending=ending, tracked=False,
+            updated_at=None,
             gate=None, extra=None, gates=[], log=[],
         )  # fmt: skip
         body = read_progress(self._progress, run_id)
@@ -587,8 +660,8 @@ class Reader:
             extra = body.get("extra")
             return base.model_copy(update={
                 "tracked": True, "updated_at": body.get("updated_at"),
-                "gate": None if ending else body.get("gate"),  # the ledger says when it ended
-                "extra": ProgressExtra.model_validate(extra) if extra and not ending else None,
+                "gate": None if closed else body.get("gate"),  # the ledger says when it ended
+                "extra": ProgressExtra.model_validate(extra) if extra and not closed else None,
                 "gates": [ProgressGate.model_validate(g) for g in body.get("gates", [])],
                 "log": [LogLine.model_validate(line) for line in body.get("log", [])],
             })  # fmt: skip

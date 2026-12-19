@@ -1,6 +1,6 @@
 // The live run page's logic (decision 0068): each gate's state while a trial runs, the
 // elapsed time and the headline. Pure functions, tested in run-progress.test.ts. Whether the run
-// has ended comes from the ledger (``ending``), never from the progress file.
+// has ended comes from the ledger (``closed``), never from the progress file.
 import type { components } from "./api-schema";
 import { GATES } from "./gates";
 
@@ -53,7 +53,7 @@ function judgedState(result: string): GateState {
  * closed the run. */
 export function liveGates(p: RunProgress): LiveGate[] {
   const judged = new Map(p.gates.map((g) => [g.gate, g]));
-  const ended = p.ending !== null;
+  const ended = p.closed;
   // Gates run in order, so one below the furthest reached that was never judged was not
   // in this run; a diagnostic run stops at gate 08 (CLAUDE.md rule 4).
   const reached = [...p.gates.map((g) => g.gate), ...(p.gate ? [p.gate] : [])].sort().at(-1);
@@ -83,7 +83,7 @@ export function liveGates(p: RunProgress): LiveGate[] {
 
 /** What is happening now, in words; null once the run has ended. */
 export function nowText(p: RunProgress): string | null {
-  if (p.ending !== null) return null;
+  if (p.closed) return null;
   if (!p.tracked) return "not tracked";
   if (p.gate === null) return p.gates.length ? "between gates" : "the trial's own backtest";
   const extra = p.extra
@@ -105,8 +105,8 @@ export function clockText(seconds: number): string {
  * for an untracked run the ledger has not closed: nothing shows it is still going. */
 export function elapsedSeconds(p: RunProgress, nowMs: number): number | null {
   const start = Date.parse(p.started_at);
-  if (Number.isNaN(start) || (!p.tracked && p.ending === null)) return null;
-  if (p.ending === null) return (nowMs - start) / 1000;
+  if (Number.isNaN(start) || (!p.tracked && !p.closed)) return null;
+  if (!p.closed) return (nowMs - start) / 1000;
   const last = p.updated_at ? Date.parse(p.updated_at) : Number.NaN;
   return Number.isNaN(last) ? null : (last - start) / 1000;
 }

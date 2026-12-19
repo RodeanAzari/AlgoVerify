@@ -26,7 +26,7 @@ export function RunLive({ initial }: { initial: RunProgress }) {
   const [p, setP] = useState(initial);
   const [now, setNow] = useState(() => Date.now());
   const [offline, setOffline] = useState(false);
-  const ended = p.ending !== null;
+  const ended = p.closed;
   const log = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -113,18 +113,22 @@ export function RunLive({ initial }: { initial: RunProgress }) {
           },
           {
             label: ended ? "Ended" : "Now running",
-            value: ended ? (p.ending?.status ?? "-") : (p.gate ?? "-"),
+            value: ended ? (p.ending?.status ?? "closed") : (p.gate ?? "-"),
             note: ended
-              ? p.ending?.first_failed
-                ? `verdict gate ${p.ending.first_failed}`
-                : "no gate failed"
+              ? !p.ending
+                ? "ending not kept"
+                : p.ending.first_failed
+                  ? `verdict gate ${p.ending.first_failed}`
+                  : "no gate failed"
               : (nowText(p) ?? ""),
           },
           {
             label: "Elapsed",
             value: elapsed === null ? "-" : clockText(elapsed),
             note: ended
-              ? "start to last update"
+              ? elapsed === null
+                ? "no progress file to measure from"
+                : "start to last update"
               : elapsed === null
                 ? "unknown: progress not tracked"
                 : "no estimate of time left",

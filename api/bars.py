@@ -74,6 +74,16 @@ class SnapshotIndex:
         self._roots = [r for r in roots if r.is_dir()]  # each folder is checked below
         self._found: dict[str, Path] = {}
 
+    def names(self) -> list[str]:
+        """The folder names of the snapshots found, for the home page (decision 0069)."""
+        return sorted(
+            folder.name
+            for root in self._roots
+            for folder in root.iterdir()
+            if folder.is_dir() and (folder / "manifest.json").is_file()
+            and not in_holdout_store(folder)
+        )  # fmt: skip
+
     def find(self, snapshot_id: str) -> Path | None:
         if snapshot_id not in self._found:
             for root in self._roots:
@@ -227,6 +237,9 @@ class BarsReader:
     def __init__(self, index: SnapshotIndex) -> None:
         self._index = index
         self._kept: tuple[str, FuturesTables] | None = None
+
+    def snapshot_names(self) -> list[str]:
+        return self._index.names()
 
     def tables(self, snapshot_id: str) -> FuturesTables:
         if self._kept is not None and self._kept[0] == snapshot_id:

@@ -12,6 +12,7 @@ export interface NavItem {
   href: string | null; // null: a later phase, shown but not built
   count?: number;
   note?: string;
+  exact?: boolean; // current only on this very path, not on the pages under it
 }
 
 export function Nav({ items, brand }: { items: NavItem[]; brand: React.ReactNode }) {
@@ -39,7 +40,11 @@ export function Nav({ items, brand }: { items: NavItem[]; brand: React.ReactNode
                 <Link
                   className="nav-item"
                   href={item.href}
-                  aria-current={pathname.startsWith(item.href) ? "page" : undefined}
+                  aria-current={
+                    (item.exact ? pathname === item.href : pathname.startsWith(item.href))
+                      ? "page"
+                      : undefined
+                  }
                   onClick={() => setOpen(false)}
                 >
                   <span>{item.label}</span>

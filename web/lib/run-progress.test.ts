@@ -29,6 +29,7 @@ function progress(over: Partial<RunProgress>): RunProgress {
     thresholds_version: "2",
     data_until: null,
     started_at: "2026-12-19T12:00:00Z",
+    closed: over.ending ? true : false, // the ledger closes every run with an ending
     ending: null,
     tracked: true,
     updated_at: "2026-12-19T12:06:14Z",
@@ -90,6 +91,21 @@ describe("liveGates", () => {
     expect(gates.filter((g) => g.state === "running" || g.state === "queued")).toEqual([]);
     expect(gates[5]?.state).toBe("fail");
     expect(gates[6]?.state).toBe("not run");
+  });
+});
+
+describe("a run closed before endings were kept", () => {
+  it("is closed: nothing running or queued, no clock, nothing happening now", () => {
+    const p = progress({
+      closed: true,
+      ending: null,
+      tracked: false,
+      gate: "05",
+      updated_at: null,
+    });
+    expect(liveGates(p).filter((g) => g.state === "running" || g.state === "queued")).toEqual([]);
+    expect(nowText(p)).toBeNull();
+    expect(elapsedSeconds(p, Date.now())).toBeNull(); // no last update to stop at
   });
 });
 

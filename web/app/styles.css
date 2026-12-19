@@ -1000,3 +1000,82 @@ table.data tr.running td:first-child {
   margin: 0;
   color: var(--text-3);
 }
+
+/* Home: the system map (decision 0069). Rows of stages joined by a hairline arrow; on
+   narrow screens the stages stack. */
+.map-row {
+  margin-bottom: 18px;
+}
+.map-label {
+  margin: 0 0 8px;
+  color: var(--text-3);
+}
+.map-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 28px;
+}
+.stage {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.stage + .stage::before {
+  content: "→";
+  position: absolute;
+  left: -22px;
+  top: 14px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+}
+.stage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.stage-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--white);
+}
+.stage-role {
+  margin: 0;
+  color: var(--text-3);
+}
+.stage-facts {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-2);
+}
+.stage-facts li {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.stage-link {
+  margin-top: auto;
+  align-self: flex-start;
+  min-height: var(--target-min);
+  display: inline-flex;
+  align-items: center;
+}
+@media (max-width: 900px) {
+  .map-stages {
+    grid-auto-flow: row;
+    gap: 12px;
+  }
+  .stage + .stage::before {
+    content: none;
+  }
+}

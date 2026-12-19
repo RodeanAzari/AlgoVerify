@@ -11,6 +11,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const strategies = await api.strategies();
   const trials = strategies.reduce((sum, s) => sum + s.trials, 0);
   const items: NavItem[] = [
+    { label: "Overview", href: "/app", exact: true },
     { label: "Strategies", href: "/app/strategies", count: strategies.length },
     { label: "Research", href: "/app/research" },
     { label: "Optimiser", href: "/app/optimiser" },
@@ -20,7 +21,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     { label: "Settings", href: null, note: "later" },
   ];
   const brand = (
-    <Link href="/app/strategies" className="brand">
+    <Link href="/app" className="brand">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 18 18">
         <rect x="1" y="1" width="4" height="16" />
         <rect x="7" y="6" width="4" height="11" />

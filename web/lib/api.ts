@@ -69,6 +69,7 @@ async function bars(runId: string, query: URLSearchParams): Promise<Response> {
 }
 
 export type RunProgress = Schemas["RunProgress"];
+export type SystemStatus = Schemas["SystemStatus"];
 
 /** A run's progress for the browser's refresh, passed through as the API sent it
  * (decision 0068). */
@@ -87,6 +88,7 @@ export const api = {
   run: (runId: string) => get<RunDetail>(`/api/runs/${id(runId)}`),
   progress: (runId: string) => get<RunProgress>(`/api/runs/${id(runId)}/progress`),
   progressRaw,
+  status: () => get<SystemStatus>("/api/status"),
   sweep: (sweepId: string) => get<SweepView>(`/api/sweeps/${id(sweepId)}`),
   chain: () => get<ChainView>("/api/chain"),
   portfolio,

@@ -26,18 +26,15 @@ trades, where a strategy fails, live progress. Plan, in order, each its own comm
    hash under ~/algoverify-data/{snapshots,samples}); `Trade.net_dollars`; web route
    `app/data/runs/[run]/bars`, `components/TradeChart.tsx` (lightweight-charts 5.3.0: candles,
    entry/exit markers, equity pane, zoom refetch, trade list best/worst), `lib/trades.ts`.
-   STATE: 1 and 2 COMMITTED 19 Dec (0066). `make verify` 19 Dec: 1418 pytest (1 guard fixed
-   after: api/bars.py added to the holdout guard list, owner's choice), 58 vitest, e2e 13
-   (+1 skipped), audits and secret scan clean. Colours brought in line with docs/05 (rolls
-   muted, gains blue); losing exits stay --fail (owner may choose). Owner agreed to the
-   lightweight-charts dependency 19 Dec. Planted bugs done 19 Dec (0066).
+   DONE 19 Dec (0066); owner agreed to lightweight-charts. Losing exits --fail (owner may change).
 3. Gate evidence: DONE 19 Dec (0067): a panel per gate under the gates table, plain words
-   from stored details + its own SVG chart. NEXT: step 4.
+   from stored details + its own SVG chart.
 4. Live view of a running trial: DONE 19 Dec (0068): run_trial progress events,
    ~/algoverify-data/progress/<run>.json, GET /api/runs/{id}/progress, /app/runs/{id};
-   watched live on sample trial 3. NEXT: step 5.
-5. Home page = system map with live status (artifact
-   "AlgoVerify system map" is the static version).
+   watched live on sample trial 3.
+5. Home page = system map with live facts: BUILT 19 Dec (0069), /app; GET /api/status.
+   "Open run" = no closing event in the ledger (run_closes lacks pre-3-Dec runs).
+   Owner to look at it (no design file). UI plan steps 1-5 done; next is MNQ.
 Then MNQ (agreed: NQ prices as stand-in, x2/point; margin $4,689.20 / $3,416.50; commission
 $0.25/contract/side all-in, IBKR pays fees). After A4: options (A6) + CME crypto futures (0065).
 `make sample-nq-trial` finished 18 Dec: a gated synthetic trial in the sample DB for the UI.
@@ -131,7 +128,7 @@ strategy. No command yet runs gate 09 on real data.
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data`: `.gitignore` excludes `data/` folders.
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` 19 Dec: 1431 pytest (LEAN incl., 48 min), 79 vitest, e2e 15 (+1 skipped).
+- `make verify` 19 Dec: 1433 pytest (LEAN incl., 42 min), 85 vitest, e2e 15 (+1 skipped).
 
 ## Open questions for the owner
 

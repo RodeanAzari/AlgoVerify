@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { GateEvidence } from "@/components/GateEvidence";
 import { drawdownText, EquityPanel, ReproPanel } from "@/components/run-parts";
 import { TradeChart } from "@/components/TradeChart";
 import { Footer, Metrics, PageHead, Panel, SyntheticBadge, TopBar } from "@/components/ui";
@@ -144,6 +145,7 @@ export default async function ReportPage({
             ) : null}
           </div>
         </div>
+        <GateEvidence gates={run.gates} sharpe={run.stats?.sharpe ?? null} failed={failed} />
         <Footer />
       </main>
     </>
@@ -236,7 +238,9 @@ function GatesPanel({
                 <tr key={gate} className={isVerdict ? "failed" : undefined}>
                   <td className="mono">{gate}</td>
                   <td>
-                    <span className="primary">{name}</span>
+                    <span className="primary">
+                      {g ? <a href={`#gate-${gate}`}>{name}</a> : name}
+                    </span>
                     {g?.statistic ? <span className="secondary">{g.statistic}</span> : null}
                     {g?.after_rejection ? (
                       <span className="secondary">diagnostic, after rejection</span>

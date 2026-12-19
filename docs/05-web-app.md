@@ -11,6 +11,8 @@ In Track A the web app is a local results viewer: the audit report, strategies l
 
 These four carry the Track A sidebar: Strategies, Research, Optimiser, Research ledger, Portfolio, Paper trading, Settings. Use that sidebar on every page of the local build. The older app designs still show the product sidebar (New audit, Monitoring, Verified reports); in Track A, monitoring lives inside Paper trading and New audit becomes "Send to full audit" from Research.
 
+On the audit report, each gate that ran has an evidence panel under the gates table: what it tested and found, in plain words, with its own chart (`decisions/0067-gate-evidence.md`).
+
 Not designed: the sweep planning step before a sweep runs (ranges and the cost preview), the notebook launcher, the risk-limits editor and the override confirmation.
 
 For Track B the first web work is phase 3.

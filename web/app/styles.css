@@ -885,3 +885,76 @@ table.data tr.chosen td {
   overflow-y: auto;
   border: 1px solid var(--line);
 }
+
+/* Gate evidence (decision 0067): one panel per gate that ran, two across on wide screens.
+   Bars: filled when positive, outlined when negative; series colour by kind of test. */
+.evidence {
+  margin-top: 16px;
+}
+.evidence .section-head {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--white);
+}
+.evidence .section-lede {
+  margin: 0 0 12px;
+  color: var(--text-2);
+}
+.evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .evidence-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.c-label {
+  fill: var(--text-2);
+  font-size: 11.5px;
+}
+.c-value {
+  fill: var(--white);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.c-zero {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.c-hbar {
+  stroke-width: 1.25;
+}
+.c-hbar.s-backtest {
+  fill: var(--blue);
+  stroke: var(--blue);
+}
+.c-hbar.s-oos {
+  fill: var(--aqua);
+  stroke: var(--aqua);
+}
+.c-hbar.s-mc {
+  fill: var(--violet);
+  stroke: var(--violet);
+}
+.c-hbar.s-null {
+  fill: var(--chart-muted);
+  stroke: var(--text-3);
+}
+.c-hbar.neg {
+  fill: none;
+}
+.c-range {
+  fill: var(--violet);
+  opacity: 0.45;
+}
+.c-range-mid {
+  stroke: var(--white);
+  stroke-width: 1.5;
+}
+.c-range-point {
+  fill: var(--aqua);
+}

@@ -25,6 +25,7 @@ from api.app import HOST, create_app
 from api.reads import PORTFOLIO_SEED, Reader, output_from_result
 from pipeline.futures_trial import opening_range_spec
 from pipeline.gates.runner import Gate, Measurement, Mode
+from pipeline.ledger.canonical import JSONValue
 from pipeline.ledger.chain import EventKind
 from pipeline.ledger.store import next_trial_number, set_workspace
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
@@ -120,7 +121,7 @@ def seeded(dbs: Databases, storage: Storage, tmp_path_factory: pytest.TempPathFa
     chosen = choose_setting(dbs.app, sweep, sweep.surface.suggested, _clock())
 
     def gates(_inputs: GateInputs) -> list[Gate]:
-        return [Gate("06", lambda: Measurement("deflated_sharpe", Decimal("0.5")))]
+        return [Gate("06", lambda: Measurement("deflated_sharpe", Decimal("0.5"), DETAILS))]
 
     gated = run_trial(
         dbs.app, workspace_id=ws, strategy_id="nq", algorithm=algorithm,
@@ -146,6 +147,12 @@ def _expected_bar(
     bar = gate_06_bar(sharpes, trials + 1, n_returns, NORMAL_SKEWNESS, NORMAL_KURTOSIS,
                       gate_06_mark(THRESHOLDS))  # fmt: skip
     return trials, annualised(bar.sharpe)
+
+
+DETAILS: dict[str, JSONValue] = {
+    "n_trials": 2, "sharpe": "-0.04", "permutation_test": {"p_value": "0.25", "at_or_above": 25},
+    "years": [{"year": 2024, "pnl": "-759.0"}], "trials_assumed_independent": True,
+}  # fmt: skip
 
 
 def test_strategies_show_the_trial_count_the_bar_and_the_latest_verdict(
@@ -223,6 +230,8 @@ def test_a_gated_run_shows_its_gates(seeded: Seeded) -> None:
     assert body["ending"]["first_failed"] == "06"
     [gate] = body["gates"]
     assert (gate["gate"], gate["result"], gate["value"], gate["op"]) == ("06", "fail", "0.5", ">=")
+    # The page explains the gate from what it recorded, so it must arrive whole (0067).
+    assert gate["details"] == DETAILS
     assert body["equity"] == [[t, str(v)] for t, v in seeded.gated.output.equity]
 
 

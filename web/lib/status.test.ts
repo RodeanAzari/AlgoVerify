@@ -58,6 +58,7 @@ describe("gateMarks", () => {
     op: null,
     mark: null,
     after_rejection: false,
+    details: {},
   });
 
   it("has twelve positions in gate order, whatever order the rows come in", () => {

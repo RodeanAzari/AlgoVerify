@@ -20,7 +20,7 @@ from decimal import Decimal
 from typing import Any
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, JsonValue
 from sqlalchemy import Connection, Engine, text
 
 from api.bars import BarsError, BarsReader, view
@@ -98,6 +98,9 @@ class GateRow(_Model):
     op: str | None
     mark: str | None
     after_rejection: bool
+    # What the gate measured, as it recorded it (decision 0067); {"error": reason} for an
+    # error. Shapes differ by gate and market, so the page reads only the keys it knows.
+    details: dict[str, JsonValue] = {}
 
 
 class LatestGated(_Model):
@@ -480,6 +483,7 @@ def _gate_rows(conn: Connection, ws: str, run_id: str) -> list[GateRow]:
             op=None if g.op is None else g.op.value,
             mark=g.mark,
             after_rejection=g.after_rejection,
+            details=g.details,
         )
         for g in load_gate_results(conn, ws, run_id)
     ]

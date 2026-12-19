@@ -266,6 +266,13 @@ export interface components {
         GateRow: {
             /** After Rejection */
             after_rejection: boolean;
+            /**
+             * Details
+             * @default {}
+             */
+            details: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
             /** Gate */
             gate: string;
             /** Mark */
@@ -284,6 +291,7 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        JsonValue: unknown;
         /** LatestGated */
         LatestGated: {
             ending: components["schemas"]["Ending"] | null;

@@ -365,6 +365,14 @@
             "title": "After Rejection",
             "type": "boolean"
           },
+          "details": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "default": {},
+            "title": "Details",
+            "type": "object"
+          },
           "gate": {
             "title": "Gate",
             "type": "string"
@@ -443,6 +451,7 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "JsonValue": {},
       "LatestGated": {
         "properties": {
           "ending": {

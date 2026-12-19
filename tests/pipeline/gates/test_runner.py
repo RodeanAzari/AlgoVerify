@@ -249,3 +249,37 @@ def test_missing_extra_or_non_finite_checks_are_errors(checks: dict[str, str]) -
 def test_the_checks_key_in_details_is_reserved() -> None:
     r = _checked("500", {"years": "5", "match": "1"}, {"checks": "mine"})
     assert r.result is Outcome.ERROR
+
+
+@pytest.mark.parametrize("mode", GATE_MODES)
+def test_watchers_hear_every_result_and_each_gate_before_it_measures(mode: Mode) -> None:
+    # The live page (decision 0068) shows what run_gates decided, gate by gate: every
+    # result the verdict keeps, skipped gates included, and a gate as running only
+    # just before it measures. Watching changes nothing.
+    events: list[tuple[str, str]] = []
+    calls: list[str] = []
+
+    def measuring(g: str) -> Gate:
+        inner = _gate(g, VALUES[int(g)], calls)
+
+        def measure() -> Measurement:
+            events.append(("measure", g))
+            return inner.measure()
+
+        return Gate(g, measure)  # type: ignore[arg-type]
+
+    gates = [measuring(f"0{i}") for i in range(5)]
+    applies = lambda g: g != "02"  # noqa: E731
+    watched = run_gates(gates, _thresholds(), mode=mode, applies=applies,
+                        starting=lambda g: events.append(("start", g)),
+                        judged=lambda r: events.append(("judged", r.gate)))  # fmt: skip
+    plain = run_gates([_gate(f"0{i}", v) for i, v in enumerate(VALUES)], _thresholds(),
+                      mode=mode, applies=applies)  # fmt: skip
+    assert watched == plain
+    judged = [g for kind, g in events if kind == "judged"]
+    assert judged == [r.gate for r in watched.results] == ["00", "01", "02", "03", "04"]
+    for g in calls:  # each gate that measured was started just before it measured
+        i = events.index(("measure", g))
+        assert events[i - 1] == ("start", g)
+    assert [g for kind, g in events if kind == "start"] == calls
+    assert ("start", "02") not in events  # not applicable: never measured

@@ -29,6 +29,7 @@ from api.reads import (
     PortfolioView,
     Reader,
     RunDetail,
+    RunProgress,
     StrategyLedger,
     StrategySummary,
     SweepSummary,
@@ -65,6 +66,7 @@ def reader_from(settings: Settings) -> Reader:
         load_thresholds(settings.thresholds_version),
         BarsReader(SnapshotIndex(settings.snapshot_roots)),
         load_holdout_windows(),
+        settings.progress_dir,
     )
 
 
@@ -122,6 +124,12 @@ def create_app(reader: Reader) -> FastAPI:
             return found(lambda: reader.bars(run_id, at(frm), at(to)))
         except BarsError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    @app.get("/api/runs/{run_id}/progress")
+    def progress(run_id: Id) -> RunProgress:
+        """A run as it goes: the ledger says whether it ended, the trial command's
+        progress file what it is doing (decision 0068)."""
+        return found(lambda: reader.progress(run_id))
 
     @app.get("/api/sweeps/{sweep_id}")
     def sweep(sweep_id: Id) -> SweepView:

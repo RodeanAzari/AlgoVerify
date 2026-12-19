@@ -14,13 +14,15 @@ synthetic root (``SYN_``) is marked synthetic.
 """
 
 import itertools
+import json
 from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 from sqlalchemy import Connection, Engine, text
 
 from api.bars import BarsError, BarsReader, view
@@ -182,6 +184,63 @@ class BarsResponse(_Model):
     rolls: list[RollView]  # where the held contract changes, over the whole window
     first: int  # the run's whole window, UTC seconds
     last: int
+
+
+class ProgressGate(_Model):
+    gate: str
+    result: str
+    statistic: str | None
+    value: str | None
+    op: str | None
+    mark: str | None
+    after_rejection: bool
+    at: str
+
+
+class ProgressExtra(_Model):
+    kind: str  # grid, neighbours, lookahead, permutations, known_answers
+    done: int
+    total: int
+
+
+class LogLine(_Model):
+    at: str
+    text: str
+
+
+class RunProgress(_Model):
+    """A run as it goes (decision 0068). Whether it has ended comes from the ledger;
+    what it is doing, from the progress file its trial command writes, if any."""
+
+    run_id: str
+    strategy_id: str
+    trial_number: int
+    mode: str | None
+    thresholds_version: str | None
+    data_until: date | None
+    started_at: datetime
+    ending: Ending | None  # None: the ledger has not closed the run
+    tracked: bool  # a progress file was found for this run
+    updated_at: str | None
+    gate: str | None  # the gate measuring now
+    extra: ProgressExtra | None  # that gate's extra LEAN runs so far
+    gates: list[ProgressGate]
+    log: list[LogLine]
+
+
+def read_progress(folder: Path | None, run_id: str) -> dict[str, Any] | None:
+    """The run's progress file, or None if there is none or it is not this run's. The
+    writer replaces the file whole, so a half-written file is never read; anything that
+    does not parse is treated as no file."""
+    if folder is None:
+        return None
+    try:
+        body = json.loads((folder / f"{run_id}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(body, dict) or body.get("run_id") != run_id:
+        return None
+    return body
 
 
 class RunStats(_Model):
@@ -495,10 +554,46 @@ class Reader:
     def __init__(
         self, db: Engine, outputs: OutputStore, workspace_id: str, thresholds: Thresholds,
         bars: BarsReader | None = None, holdout: HoldoutWindows | None = None,
+        progress: Path | None = None,
     ) -> None:  # fmt: skip
         self._db, self._outputs, self._ws = db, outputs, workspace_id
         self._mark = gate_06_mark(thresholds)
         self._bars, self._holdout = bars, holdout
+        self._progress = progress
+
+    def progress(self, run_id: str) -> RunProgress:
+        """A run as it goes. Raises NotFoundError for an unknown run."""
+        with self._db.begin() as conn:
+            set_workspace(conn, self._ws)
+            found = conn.execute(
+                text("SELECT 1 FROM runs WHERE workspace_id = :w AND run_id = :r"),
+                {"w": self._ws, "r": run_id},
+            ).first()
+            if found is None:
+                raise NotFoundError(run_id)
+            record = load_run(conn, self._ws, run_id)
+            ending = _endings(conn, self._ws).get(run_id)
+        base = RunProgress(
+            run_id=run_id, strategy_id=record.strategy_id, trial_number=record.trial_number,
+            mode=None if record.mode is None else record.mode.value,
+            thresholds_version=record.thresholds_version, data_until=record.data_until,
+            started_at=record.created_at, ending=ending, tracked=False, updated_at=None,
+            gate=None, extra=None, gates=[], log=[],
+        )  # fmt: skip
+        body = read_progress(self._progress, run_id)
+        if body is None:
+            return base
+        try:  # a file of another shape is no file: the page says progress is not tracked
+            extra = body.get("extra")
+            return base.model_copy(update={
+                "tracked": True, "updated_at": body.get("updated_at"),
+                "gate": None if ending else body.get("gate"),  # the ledger says when it ended
+                "extra": ProgressExtra.model_validate(extra) if extra and not ending else None,
+                "gates": [ProgressGate.model_validate(g) for g in body.get("gates", [])],
+                "log": [LogLine.model_validate(line) for line in body.get("log", [])],
+            })  # fmt: skip
+        except (ValidationError, AttributeError, TypeError):
+            return base
 
     def bars(self, run_id: str, frm: datetime | None, to: datetime | None) -> BarsResponse:
         """The price bars for a run's chart (decision 0066). Raises NotFoundError for an

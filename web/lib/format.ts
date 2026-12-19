@@ -104,3 +104,11 @@ function groupDigits(digits: string): string {
   const body = negative ? digits.slice(1) : digits;
   return `${negative ? "-" : ""}${body.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
 }
+
+/** A gate's recorded value, short: integers as they are, others to four decimals (one
+ * from 100 up). */
+export function gateValue(value: string): string {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return value;
+  return Number.isInteger(n) ? String(n) : stat(n, Math.abs(n) >= 100 ? 1 : 4);
+}

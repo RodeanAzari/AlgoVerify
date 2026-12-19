@@ -71,6 +71,15 @@ from pipeline.marketdata.futures import FuturesSnapshot, FuturesTables, read_fut
 from pipeline.marketdata.permute import permute_futures
 from pipeline.marketdata.snapshot import SnapshotTables, read_snapshot
 from pipeline.outputs import OutputStore
+from pipeline.progress import (
+    ExtraRun,
+    GateJudged,
+    ProgressEvent,
+    ProgressSink,
+    Stage,
+    TrialEnded,
+    TrialStarted,
+)
 from pipeline.spec.schema import GateId
 from pipeline.stats.annualisation import sharpe_ratio, simple_returns
 
@@ -733,6 +742,7 @@ def run_trial(
     holdout: HoldoutWindows | None = None,
     known_answers: KnownAnswerSetup | None = None,
     workers: int = 1,
+    progress: ProgressSink | None = None,
 ) -> TrialResult:
     """Record a trial, run it on the snapshot, run its gates, and record how it ended.
 
@@ -772,6 +782,9 @@ def run_trial(
 
     ``workers`` is how many of the extra runs may run at once (``in_order``); it
     changes no result, so it is not recorded.
+
+    ``progress`` is told what the trial is doing (``pipeline.progress``, decision 0068),
+    from the moment it is recorded to after its ending is recorded. It changes no result.
 
     ``work`` must not exist yet. Inputs are checked first (the snapshot's hashes, the
     algorithm folder); a failure there raises before anything is recorded, since nothing
@@ -835,12 +848,26 @@ def run_trial(
             ),
         )
 
+    def report(event: ProgressEvent) -> None:
+        if progress is not None:
+            progress(event)
+
+    def counted[T](kind: str, total: int, runs: list[T]) -> Callable[[T], None]:
+        def done(run: T) -> None:
+            runs.append(run)
+            report(ExtraRun(clock(), kind, len(runs), total))
+
+        return done
+
+    report(TrialStarted(clock(), record.run_id, strategy_id, record.trial_number, mode.value,
+                        record.thresholds_version, record.data_until))  # fmt: skip
     grid_runs: list[GridRun] = []
     cut_runs: list[LookaheadRun] = []
     neighbour_runs: list[GridRun] = []
     permuted_runs: list[GridRun] = []
     case_runs: list[KnownAnswerRun] = []
     try:
+        report(Stage(clock(), None))
         lean_data = data.write_lean(work / "lean")
         output = data.closes(
             backtest(
@@ -866,7 +893,7 @@ def run_trial(
                     run = run_on(lean_data, dict(params), work / name / str(i))
                     yield grid_job(dict(params), run)
 
-            in_order(jobs(), workers, runs.append)
+            in_order(jobs(), workers, counted(name, len(sets), runs))
 
         def make_grid() -> list[GridRun]:
             same_data(grid, "grid", grid_runs)
@@ -892,7 +919,7 @@ def run_trial(
                     run = run_on(lean, cut_params, work / "lookahead" / str(i) / "run")
                     yield cut_job(cut, cut_params, run)
 
-            in_order(jobs(), workers, cut_runs.append)
+            in_order(jobs(), workers, counted("lookahead", len(cuts), cut_runs))
             return cut_runs
 
         def make_permutations() -> list[GridRun]:
@@ -917,7 +944,7 @@ def run_trial(
                     run = run_on(lean, record.parameters, folder / "run")
                     yield grid_job(dict(record.parameters), deleting(lean, run))
 
-            in_order(jobs(), workers, permuted_runs.append)
+            in_order(jobs(), workers, counted("permutations", permutations, permuted_runs))
             return permuted_runs
 
         def make_known_answers() -> list[KnownAnswerRun]:
@@ -937,7 +964,7 @@ def run_trial(
                     run = run_on(data_, case_params, folder / "run")
                     yield case_job(i, case_params, run)
 
-            in_order(jobs(), workers, case_runs.append)
+            in_order(jobs(), workers, counted("known_answers", len(cases), case_runs))
             return case_runs
 
         sharpe = trial_sharpe(output)
@@ -951,18 +978,22 @@ def run_trial(
                             LazyRuns(make_permutations),
                             None if known_answers is None else known_answers.answers,
                             LazyRuns(make_known_answers))  # fmt: skip
-        verdict = run_gates(gates(inputs), thresholds, mode=mode, applies=applies)
+        verdict = run_gates(gates(inputs), thresholds, mode=mode, applies=applies,
+                            starting=lambda g: report(Stage(clock(), g)),
+                            judged=lambda r: report(GateJudged(clock(), r)))  # fmt: skip
         result_hash = _keep(outputs, record, output)
     except Exception as exc:
         _close(db, record, EventKind.RUN_FINISHED,
                {"status": "error", "error": _describe(exc)}, clock, grid=grid_runs,
                lookahead=cut_runs, neighbours=neighbour_runs,
                permutations=permuted_runs, known_answers=case_runs)  # fmt: skip
+        report(TrialEnded(clock(), "error", error=_describe(exc)))
         raise
     except BaseException:
         _close(db, record, EventKind.RUN_CANCELLED, {"status": "cancelled"}, clock,
                grid=grid_runs, lookahead=cut_runs, neighbours=neighbour_runs,
                permutations=permuted_runs, known_answers=case_runs)  # fmt: skip
+        report(TrialEnded(clock(), "cancelled"))
         raise
 
     finished: dict[str, JSONValue] = {
@@ -973,6 +1004,7 @@ def run_trial(
     }
     _close(db, record, EventKind.RUN_FINISHED, finished, clock, verdict.results, sharpe, grid_runs,
            cut_runs, neighbour_runs, permuted_runs, case_runs)  # fmt: skip
+    report(TrialEnded(clock(), "completed", first_failed=verdict.first_failed))
     return TrialResult(record, output, result_hash, verdict)
 
 

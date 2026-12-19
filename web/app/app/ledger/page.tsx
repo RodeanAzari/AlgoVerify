@@ -222,6 +222,11 @@ function TrialLine({
       </td>
       <td className="nowrap">
         <StatusMark status={status} />
+        {row.ending === null && (row.mode === "standard" || row.mode === "diagnostic") ? (
+          <span className="secondary">
+            <Link href={`/app/runs/${encodeURIComponent(row.run_id)}`}>live view</Link>
+          </span>
+        ) : null}
       </td>
       <td className="num">{stat(row.sharpe)}</td>
       <td className="num t2">{stat(row.needed)}</td>

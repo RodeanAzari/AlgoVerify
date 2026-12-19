@@ -152,8 +152,13 @@ def run_gates(
     *,
     mode: Mode,
     applies: Callable[[GateId], bool],
+    starting: Callable[[GateId], None] | None = None,
+    judged: Callable[[GateResult], None] | None = None,
 ) -> Verdict:
-    """Run ``gates`` in order. ``applies`` is the spec's declaration (``Spec.applies``)."""
+    """Run ``gates`` in order. ``applies`` is the spec's declaration (``Spec.applies``).
+    ``starting`` is told each gate that is about to measure, ``judged`` every result as
+    it is decided, including gates not run or not applicable (progress, decision 0068);
+    neither changes a result."""
     ids = [g.id for g in gates]
     if ids != sorted(ids) or len(set(ids)) != len(ids):
         raise ValueError("gates must be in ascending order, each once")
@@ -165,17 +170,25 @@ def run_gates(
     version = thresholds.label
     results: list[GateResult] = []
     rejected = stopped = False
+
+    def keep(result: GateResult) -> None:
+        results.append(result)
+        if judged is not None:
+            judged(result)
+
     for gate in gates:
         if stopped:
-            results.append(_skipped(gate.id, Outcome.NOT_RUN, version))
+            keep(_skipped(gate.id, Outcome.NOT_RUN, version))
             continue
         if not applies(gate.id):
-            results.append(_skipped(gate.id, Outcome.NOT_APPLICABLE, version))
+            keep(_skipped(gate.id, Outcome.NOT_APPLICABLE, version))
             continue
+        if starting is not None:
+            starting(gate.id)
         result = _judge(gate, thresholds)
         if rejected:
             result = replace(result, after_rejection=True)
-        results.append(result)
+        keep(result)
         if result.result is Outcome.ERROR or (
             result.result is Outcome.FAIL and mode is Mode.STANDARD
         ):

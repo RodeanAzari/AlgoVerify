@@ -81,6 +81,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Progress
+         * @description A run as it goes: the ledger says whether it ended, the trial command's
+         *     progress file what it is doing (decision 0068).
+         */
+        get: operations["progress_api_runs__run_id__progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/strategies": {
         parameters: {
             query?: never;
@@ -304,6 +325,13 @@ export interface components {
             /** Trial Number */
             trial_number: number;
         };
+        /** LogLine */
+        LogLine: {
+            /** At */
+            at: string;
+            /** Text */
+            text: string;
+        };
         /** PortfolioMember */
         PortfolioMember: {
             /** Max Drawdown */
@@ -361,6 +389,34 @@ export interface components {
             paths: number;
             /** Synthetic */
             synthetic: boolean;
+        };
+        /** ProgressExtra */
+        ProgressExtra: {
+            /** Done */
+            done: number;
+            /** Kind */
+            kind: string;
+            /** Total */
+            total: number;
+        };
+        /** ProgressGate */
+        ProgressGate: {
+            /** After Rejection */
+            after_rejection: boolean;
+            /** At */
+            at: string;
+            /** Gate */
+            gate: string;
+            /** Mark */
+            mark: string | null;
+            /** Op */
+            op: string | null;
+            /** Result */
+            result: string;
+            /** Statistic */
+            statistic: string | null;
+            /** Value */
+            value: string | null;
         };
         /** RollView */
         RollView: {
@@ -428,6 +484,42 @@ export interface components {
             trades: components["schemas"]["Trade"][];
             /** Trial Number */
             trial_number: number;
+        };
+        /**
+         * RunProgress
+         * @description A run as it goes (decision 0068). Whether it has ended comes from the ledger;
+         *     what it is doing, from the progress file its trial command writes, if any.
+         */
+        RunProgress: {
+            /** Data Until */
+            data_until: string | null;
+            ending: components["schemas"]["Ending"] | null;
+            extra: components["schemas"]["ProgressExtra"] | null;
+            /** Gate */
+            gate: string | null;
+            /** Gates */
+            gates: components["schemas"]["ProgressGate"][];
+            /** Log */
+            log: components["schemas"]["LogLine"][];
+            /** Mode */
+            mode: string | null;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Strategy Id */
+            strategy_id: string;
+            /** Thresholds Version */
+            thresholds_version: string | null;
+            /** Tracked */
+            tracked: boolean;
+            /** Trial Number */
+            trial_number: number;
+            /** Updated At */
+            updated_at: string | null;
         };
         /** RunStats */
         RunStats: {
@@ -738,6 +830,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BarsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    progress_api_runs__run_id__progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunProgress"];
                 };
             };
             /** @description Validation Error */

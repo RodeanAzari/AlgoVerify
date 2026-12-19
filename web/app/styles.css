@@ -958,3 +958,42 @@ table.data tr.chosen td {
 .c-range-point {
   fill: var(--aqua);
 }
+
+/* Live run page (decision 0068): the gate measuring now, the run log, notices. */
+table.data tr.running td:first-child {
+  color: var(--blue-text);
+}
+.runlog {
+  list-style: none;
+  margin: 0;
+  padding: 10px 16px 12px;
+  max-height: 420px;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.runlog li {
+  display: flex;
+  gap: 12px;
+  padding: 3px 0;
+}
+.runlog .t {
+  color: var(--text-3);
+  flex: none;
+}
+.runlog li.latest,
+.runlog li.latest .t {
+  color: var(--white);
+}
+.notice {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--text-2);
+}
+.note-after {
+  margin: 0;
+  color: var(--text-3);
+}

@@ -10,7 +10,7 @@ import { drawdownText, EquityPanel, ReproPanel } from "@/components/run-parts";
 import { TradeChart } from "@/components/TradeChart";
 import { Footer, Metrics, PageHead, Panel, SyntheticBadge, TopBar } from "@/components/ui";
 import { api, NotFound, type GateRow, type RunDetail } from "@/lib/api";
-import { count, dollars, stat } from "@/lib/format";
+import { count, dollars, gateValue, stat } from "@/lib/format";
 import { GATES } from "@/lib/gates";
 import { endingStatus } from "@/lib/status";
 import type { ChartTrade } from "@/lib/trades";
@@ -246,7 +246,7 @@ function GatesPanel({
                       <span className="secondary">diagnostic, after rejection</span>
                     ) : null}
                   </td>
-                  <td className="num">{g?.value ? trimValue(g.value) : ""}</td>
+                  <td className="num">{g?.value ? gateValue(g.value) : ""}</td>
                   <td className="num t2">
                     {g?.op && g.mark ? `${OP_TEXT[g.op] ?? g.op} ${g.mark}` : ""}
                   </td>
@@ -281,8 +281,3 @@ function ResultMark({ result }: { result: string | undefined }) {
 }
 
 /** Gate values are exact decimals; show at most four places. */
-function trimValue(value: string): string {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return value;
-  return Number.isInteger(n) ? String(n) : stat(n, Math.abs(n) >= 100 ? 1 : 4);
-}

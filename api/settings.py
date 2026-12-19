@@ -19,6 +19,7 @@ from pipeline.futures_trial import (
     THRESHOLDS_VERSION,
     WORKSPACE,
 )
+from pipeline.progress import progress_dir
 
 DATA = Path.home() / "algoverify-data"
 DEFAULT_SNAPSHOTS = os.pathsep.join(str(DATA / f) for f in ("snapshots", "samples"))
@@ -36,6 +37,8 @@ class Settings:
     thresholds_version: int  # gate 06's mark for the bar the next trial must reach
     # Folders holding snapshots, one level down, for runs' price charts (decision 0066).
     snapshot_roots: tuple[Path, ...] = ()
+    # Where trial commands write each run's progress (decision 0068).
+    progress_dir: Path | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -53,4 +56,5 @@ class Settings:
                 for p in env("ALGOVERIFY_VIEWER_SNAPSHOTS", DEFAULT_SNAPSHOTS).split(os.pathsep)
                 if p
             ),
+            progress_dir=progress_dir(),
         )

@@ -51,6 +51,7 @@ from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
 from pipeline.marketdata.rolls import roll_schedule
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
 from pipeline.outputs import OutputStore
+from pipeline.progress import ProgressFile, progress_dir
 from pipeline.runs import Market, TrialResult, git_pipeline_version, run_trial
 from pipeline.spec.schema import (
     FuturesCosts,
@@ -277,6 +278,7 @@ def run_sample(
         neighbours=neighbour_parameters(spec.parameters, params),
         grid=[{**params, **g} for g in grid], permutations=permutations, outputs=outputs,
         holdout=SAMPLE_HOLDOUT,
+        progress=ProgressFile(progress_dir()),
     )  # fmt: skip
     ref, fees = reference_fills(tables, spec, START, END)
     got = [(pd.Timestamp(f.time_utc), f.quantity, f.price) for f in result.output.fills]

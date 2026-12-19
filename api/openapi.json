@@ -501,6 +501,24 @@
         "title": "LatestGated",
         "type": "object"
       },
+      "LogLine": {
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "text"
+        ],
+        "title": "LogLine",
+        "type": "object"
+      },
       "PortfolioMember": {
         "properties": {
           "max_drawdown": {
@@ -700,6 +718,105 @@
           "synthetic"
         ],
         "title": "PortfolioView",
+        "type": "object"
+      },
+      "ProgressExtra": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "done",
+          "total"
+        ],
+        "title": "ProgressExtra",
+        "type": "object"
+      },
+      "ProgressGate": {
+        "properties": {
+          "after_rejection": {
+            "title": "After Rejection",
+            "type": "boolean"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "gate": {
+            "title": "Gate",
+            "type": "string"
+          },
+          "mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark"
+          },
+          "op": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Op"
+          },
+          "result": {
+            "title": "Result",
+            "type": "string"
+          },
+          "statistic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statistic"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "gate",
+          "result",
+          "statistic",
+          "value",
+          "op",
+          "mark",
+          "after_rejection",
+          "at"
+        ],
+        "title": "ProgressGate",
         "type": "object"
       },
       "RollView": {
@@ -937,6 +1054,140 @@
           "synthetic"
         ],
         "title": "RunDetail",
+        "type": "object"
+      },
+      "RunProgress": {
+        "description": "A run as it goes (decision 0068). Whether it has ended comes from the ledger;\nwhat it is doing, from the progress file its trial command writes, if any.",
+        "properties": {
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Until"
+          },
+          "ending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ending"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgressExtra"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate"
+          },
+          "gates": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressGate"
+            },
+            "title": "Gates",
+            "type": "array"
+          },
+          "log": {
+            "items": {
+              "$ref": "#/components/schemas/LogLine"
+            },
+            "title": "Log",
+            "type": "array"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "thresholds_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thresholds Version"
+          },
+          "tracked": {
+            "title": "Tracked",
+            "type": "boolean"
+          },
+          "trial_number": {
+            "title": "Trial Number",
+            "type": "integer"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "run_id",
+          "strategy_id",
+          "trial_number",
+          "mode",
+          "thresholds_version",
+          "data_until",
+          "started_at",
+          "ending",
+          "tracked",
+          "updated_at",
+          "gate",
+          "extra",
+          "gates",
+          "log"
+        ],
+        "title": "RunProgress",
         "type": "object"
       },
       "RunStats": {
@@ -1798,6 +2049,47 @@
           }
         },
         "summary": "Bars"
+      }
+    },
+    "/api/runs/{run_id}/progress": {
+      "get": {
+        "description": "A run as it goes: the ledger says whether it ended, the trial command's\nprogress file what it is doing (decision 0068).",
+        "operationId": "progress_api_runs__run_id__progress_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunProgress"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Progress"
       }
     },
     "/api/strategies": {

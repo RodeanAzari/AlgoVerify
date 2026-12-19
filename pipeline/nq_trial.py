@@ -50,6 +50,7 @@ from pipeline.holdout import HoldoutWindows, load_holdout_windows
 from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
 from pipeline.outputs import OutputStore
 from pipeline.owner_db import OWNER_DATABASE, OWNER_OUTPUTS_BUCKET
+from pipeline.progress import ProgressFile, progress_dir
 from pipeline.runs import Backtest, Market, TrialResult, git_pipeline_version, run_trial
 from pipeline.spec.schema import Spec, spec_hash
 
@@ -167,6 +168,7 @@ def run(
         outputs=outputs, holdout=holdout,
         known_answers=KnownAnswerSetup(load_known_answers(KNOWN_ANSWERS), case_window),
         workers=workers,
+        progress=ProgressFile(progress_dir()),
     )  # fmt: skip
 
 

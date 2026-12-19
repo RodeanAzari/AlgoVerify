@@ -33,8 +33,8 @@ trades, where a strategy fails, live progress. Plan, in order, each its own comm
    lightweight-charts dependency 19 Dec. Planted bugs done 19 Dec (0066).
 3. Gate evidence: DONE 19 Dec (0067): a panel per gate under the gates table, plain words
    from stored details + its own SVG chart. NEXT: step 4.
-4. Live view of a running trial (design `app-run-in-progress.html`): progress file from
-   run_trial, read by the API. 5. Home page = system map with live status (artifact
+4. Live view of a running trial: BUILT 19 Dec (0068): run_trial progress events,
+   ~/algoverify-data/progress/<run>.json, GET /api/runs/{id}/progress, /app/runs/{id}. 5. Home page = system map with live status (artifact
    "AlgoVerify system map" is the static version).
 Then MNQ (agreed: NQ prices as stand-in, x2/point; margin $4,689.20 / $3,416.50; commission
 $0.25/contract/side all-in, IBKR pays fees). After A4: options (A6) + CME crypto futures (0065).

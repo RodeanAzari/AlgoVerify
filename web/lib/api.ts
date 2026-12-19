@@ -68,11 +68,25 @@ async function bars(runId: string, query: URLSearchParams): Promise<Response> {
   });
 }
 
+export type RunProgress = Schemas["RunProgress"];
+
+/** A run's progress for the browser's refresh, passed through as the API sent it
+ * (decision 0068). */
+async function progressRaw(runId: string): Promise<Response> {
+  const response = await fetch(`${BASE}/api/runs/${id(runId)}/progress`, { cache: "no-store" });
+  return new Response(await response.text(), {
+    status: response.status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
 export const api = {
   strategies: () => get<StrategySummary[]>("/api/strategies"),
   strategy: (strategyId: string) => get<StrategyLedger>(`/api/strategies/${id(strategyId)}`),
   sweeps: (strategyId: string) => get<SweepSummary[]>(`/api/strategies/${id(strategyId)}/sweeps`),
   run: (runId: string) => get<RunDetail>(`/api/runs/${id(runId)}`),
+  progress: (runId: string) => get<RunProgress>(`/api/runs/${id(runId)}/progress`),
+  progressRaw,
   sweep: (sweepId: string) => get<SweepView>(`/api/sweeps/${id(sweepId)}`),
   chain: () => get<ChainView>("/api/chain"),
   portfolio,

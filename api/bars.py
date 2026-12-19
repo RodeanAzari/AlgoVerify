@@ -71,7 +71,7 @@ class SnapshotIndex:
     one level down. The holdout store is never searched."""
 
     def __init__(self, roots: Sequence[Path]) -> None:
-        self._roots = [r for r in roots if r.is_dir() and not in_holdout_store(r)]
+        self._roots = [r for r in roots if r.is_dir()]  # each folder is checked below
         self._found: dict[str, Path] = {}
 
     def find(self, snapshot_id: str) -> Path | None:

@@ -30,8 +30,7 @@ trades, where a strategy fails, live progress. Plan, in order, each its own comm
    after: api/bars.py added to the holdout guard list, owner's choice), 58 vitest, e2e 13
    (+1 skipped), audits and secret scan clean. Colours brought in line with docs/05 (rolls
    muted, gains blue); losing exits stay --fail (owner may choose). Owner's yes on the
-   lightweight-charts dependency still to get. NEXT: planted-bug checks on api/bars.py and
-   lib/trades.ts, then step 3.
+   lightweight-charts dependency still to get. Planted bugs done 19 Dec (0066). NEXT: step 3.
 3. Gate evidence: each gate's details (stored already) as plain words + its own chart.
 4. Live view of a running trial (design `app-run-in-progress.html`): progress file from
    run_trial, read by the API. 5. Home page = system map with live status (artifact

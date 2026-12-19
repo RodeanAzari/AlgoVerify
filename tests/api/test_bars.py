@@ -80,6 +80,23 @@ def test_every_held_bar_of_each_session_and_nothing_else(
     assert bars["time"].is_monotonic_increasing
 
 
+def test_a_bar_at_the_session_s_close_belongs_to_no_session(
+    tables: FuturesTables, params: dict[str, str]
+) -> None:
+    # A session runs from its open up to, not including, its close (the daily break
+    # follows), so a bar stamped at the close is never drawn as that session's last minute.
+    held = held_bars(tables, ROOT, params["contracts"], START, END)
+    day = tables.sessions[tables.sessions["date"].dt.date == date(2024, 3, 4)].iloc[0]
+    month = int(held[held["session"] == date(2024, 3, 4)]["month"].iloc[0])
+    at_close = pd.DataFrame({"root": [ROOT], "month": [month], "time": [day["close"]],
+                             "open": [1], "high": [1], "low": [1], "close": [1],
+                             "volume": [1]})  # fmt: skip
+    t = replace(tables, bars=pd.concat([tables.bars, at_close], ignore_index=True))
+    got = held_bars(t, ROOT, params["contracts"], START, END)
+    assert len(got) == len(held)
+    assert day["close"] not in set(got["time"])
+
+
 def _minutes(rows: list[tuple[str, int, int, int, int]]) -> pd.DataFrame:
     return pd.DataFrame({
         "time": pd.to_datetime([r[0] for r in rows], utc=True),

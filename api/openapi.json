@@ -81,6 +81,45 @@
         "title": "Bar",
         "type": "object"
       },
+      "BarsResponse": {
+        "properties": {
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/ChartBarView"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "first": {
+            "title": "First",
+            "type": "integer"
+          },
+          "last": {
+            "title": "Last",
+            "type": "integer"
+          },
+          "resolution": {
+            "title": "Resolution",
+            "type": "integer"
+          },
+          "rolls": {
+            "items": {
+              "$ref": "#/components/schemas/RollView"
+            },
+            "title": "Rolls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "resolution",
+          "bars",
+          "rolls",
+          "first",
+          "last"
+        ],
+        "title": "BarsResponse",
+        "type": "object"
+      },
       "ChainView": {
         "properties": {
           "first_bad_seq": {
@@ -182,6 +221,39 @@
           "after"
         ],
         "title": "Change",
+        "type": "object"
+      },
+      "ChartBarView": {
+        "properties": {
+          "close": {
+            "title": "Close",
+            "type": "number"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "open": {
+            "title": "Open",
+            "type": "number"
+          },
+          "time": {
+            "title": "Time",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "time",
+          "open",
+          "high",
+          "low",
+          "close"
+        ],
+        "title": "ChartBarView",
         "type": "object"
       },
       "CombinedView": {
@@ -619,6 +691,24 @@
           "synthetic"
         ],
         "title": "PortfolioView",
+        "type": "object"
+      },
+      "RollView": {
+        "properties": {
+          "month": {
+            "title": "Month",
+            "type": "integer"
+          },
+          "time": {
+            "title": "Time",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "time",
+          "month"
+        ],
+        "title": "RollView",
         "type": "object"
       },
       "RunDetail": {
@@ -1290,6 +1380,17 @@
             "title": "N",
             "type": "integer"
           },
+          "net_dollars": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Dollars"
+          },
           "points": {
             "anyOf": [
               {
@@ -1611,6 +1712,83 @@
           }
         },
         "summary": "Run"
+      }
+    },
+    "/api/runs/{run_id}/bars": {
+      "get": {
+        "description": "The held contract's price bars for the run's chart, from ``frm`` up to, not\nincluding, ``to`` (UTC seconds), summed to fit (decision 0066). 422 with the\nreason if they can't be shown.",
+        "operationId": "bars_api_runs__run_id__bars_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "frm",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 4102444800,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Frm"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 4102444800,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BarsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bars"
       }
     },
     "/api/strategies": {

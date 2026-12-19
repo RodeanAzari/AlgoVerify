@@ -6,11 +6,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { drawdownText, EquityPanel, ReproPanel } from "@/components/run-parts";
+import { TradeChart } from "@/components/TradeChart";
 import { Footer, Metrics, PageHead, Panel, SyntheticBadge, TopBar } from "@/components/ui";
-import { api, NotFound, type GateRow } from "@/lib/api";
+import { api, NotFound, type GateRow, type RunDetail } from "@/lib/api";
 import { count, dollars, stat } from "@/lib/format";
 import { GATES } from "@/lib/gates";
 import { endingStatus } from "@/lib/status";
+import type { ChartTrade } from "@/lib/trades";
 
 export const metadata: Metadata = { title: "Audit report" };
 
@@ -104,6 +106,24 @@ export default async function ReportPage({
             },
           ]}
         />
+        {run.stats && "root" in run.parameters ? (
+          <Panel
+            title="Price and trades"
+            meta={`${run.parameters.root}, the contract held each session`}
+            foot={
+              run.synthetic ? (
+                <p>Synthetic data: made-up prices from the sample generator, not market history.</p>
+              ) : (
+                <p>
+                  Hypothetical results from historical data. Prices are shown to you alone, on this
+                  machine.
+                </p>
+              )
+            }
+          >
+            <TradeChart runId={run.run_id} trades={chartTrades(run)} equity={chartEquity(run)} />
+          </Panel>
+        ) : null}
         <div className="columns">
           <div className="stack">
             <GatesPanel gates={run.gates} failed={failed} gated={gated} />
@@ -128,6 +148,27 @@ export default async function ReportPage({
       </main>
     </>
   );
+}
+
+/** The run's trades as the chart takes them: times in UTC seconds, figures as numbers. */
+function chartTrades(run: RunDetail): ChartTrade[] {
+  const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+  const num = (x: string | null | undefined) => (x === null || x === undefined ? null : Number(x));
+  return run.trades.map((t) => ({
+    n: t.n,
+    side: t.side === "short" ? "short" : "long",
+    quantity: Number(t.quantity),
+    entry: seconds(t.entry_time),
+    entryPrice: Number(t.entry_price),
+    exit: t.exit_time === null ? null : seconds(t.exit_time),
+    exitPrice: num(t.exit_price),
+    points: num(t.points),
+    net: num(t.net_dollars),
+  }));
+}
+
+function chartEquity(run: RunDetail): [number, number][] {
+  return run.equity.map(([t, v]) => [Number(t), Number(v)]);
 }
 
 function verdictText(

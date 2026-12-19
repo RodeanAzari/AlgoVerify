@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
 
 setup:
 	uv sync
@@ -88,6 +88,14 @@ rule-sheet: owner-db
 handover: owner-db
 	uv run python -m live.handover --database algoverify_owner --workspace local \
 		--trial $(TRIAL) --config $(CONFIG)
+
+# The whole viewer in one command: results, paper trading and the pages, on 127.0.0.1:3000
+# (decision 0066). `make ui` shows the owner's ledger; `make ui-sample` the sample data.
+ui: owner-db
+	infra/ui.sh owner
+
+ui-sample: db
+	infra/ui.sh sample
 
 api-owner: owner-db
 	ALGOVERIFY_VIEWER_DATABASE_URL=postgresql+psycopg://algoverify_app@127.0.0.1:54329/algoverify_owner \

@@ -8,6 +8,7 @@ from the environment; the defaults are the local-only ones in ``infra/docker-com
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from pipeline.futures_trial import (
     S3_ENDPOINT,
@@ -19,6 +20,8 @@ from pipeline.futures_trial import (
     WORKSPACE,
 )
 
+DATA = Path.home() / "algoverify-data"
+DEFAULT_SNAPSHOTS = os.pathsep.join(str(DATA / f) for f in ("snapshots", "samples"))
 _SAMPLE_URL = f"postgresql+psycopg://algoverify_app@127.0.0.1:54329/{SAMPLE_DATABASE}"
 
 
@@ -31,6 +34,8 @@ class Settings:
     s3_secret: str
     outputs_bucket: str
     thresholds_version: int  # gate 06's mark for the bar the next trial must reach
+    # Folders holding snapshots, one level down, for runs' price charts (decision 0066).
+    snapshot_roots: tuple[Path, ...] = ()
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -43,4 +48,9 @@ class Settings:
             s3_secret=S3_SECRET,
             outputs_bucket=env("ALGOVERIFY_VIEWER_OUTPUTS_BUCKET", SAMPLE_OUTPUTS_BUCKET),
             thresholds_version=int(env("ALGOVERIFY_VIEWER_THRESHOLDS", str(THRESHOLDS_VERSION))),
+            snapshot_roots=tuple(
+                Path(p).expanduser()
+                for p in env("ALGOVERIFY_VIEWER_SNAPSHOTS", DEFAULT_SNAPSHOTS).split(os.pathsep)
+                if p
+            ),
         )

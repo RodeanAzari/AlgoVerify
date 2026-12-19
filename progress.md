@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-18 (session 11).
+Last updated: 2026-12-19 (session 12).
 
 ## Where we are
 
@@ -11,35 +11,34 @@ Last updated: 2026-12-18 (session 11).
 gates, then paper, then hand-over; the owner trades live outside AlgoVerify. A0-A3 exits met
 1-8 Dec (0042, 0049). Track B paused (`docs/08-roadmap.md`). First market NQ, Databento (0023).
 A4 exit test: thirty days of paper trading reconcile with a rerun over the same dates.
-A4 plan agreed 8 Dec: 1 `live/` controls on LEAN's simulated broker, 2 IBKR paper connection
-(re-login alert, kill switch tested in paper), 3 reconciliation (gate 11), 4 monitoring vs
-gate 08, 5 30-day exit check and hand-over: rule sheet + standalone Python program (0057).
-1. DONE 8 Dec (0051): `live/`: guard in front of the strategy (brokerage model's
-   `can_submit_order`; position, open orders, daily loss; flatten and quit), config
-   `live/config/1.json` (placeholder limits, paper only), ledger kinds `deployment_started`/
-   `deployment_stopped`/`kill_switch`/`live_override` + `live_events` (migration 0011),
-   `python -m live.kill`. Isolation test: nothing in api/pipeline/engine/ai imports live.
-2. IN PROGRESS (0052). IBKR directly, not LEAN's plugin (needs a paid licence); each traded
-   strategy has a Python live version in `live/`; LEAN stays the backtest engine. Built and
-   tested against fakes: guard, bars (minute complete at its :55 bar), record, IBKR adapter
-   (`ib_async`), live NQ opening range (898 real fills agree), live roll schedule (3,481 real
-   sessions agree), runner `live/runner.py` (fills equal the reference over two synthetic
-   weeks; late start rebuilds from IBKR history; leftover position refuses to start; owner
-   16 Dec), command `make paper` (`live/run.py`; config 1 refuses a non-DU account) and
-   `make kill`. Windows notification checked from WSL; the owner saw it 16 Dec.
-   NEXT, needs the owner (paper account applied 16 Dec, active about 18 Dec): IB Gateway
-   logged in to paper, API on 4002, `make paper`; check the list at the end of 0052.
-3. BUILT 16 Dec (0055), not yet run on a real record: `make reconcile ID=<id>` reruns LEAN on
-   the recorded bars, pairs fills, writes `reconciliation_run` first (migration 0013). A fake
-   deployment through LEAN: every fill paired. Exit-test pass mark: owner, step 5.
-4. 4a BUILT 17 Dec (0056): `make monitor TRIAL=<run id>`: deployments' session P&L from their
-   records against gate 08's resampled range; config `live/monitor_config/1.json` (5th-95th,
-   alert after 5 sessions; not set by owner). Writes nothing to the ledger. 4b BUILT 17 Dec
-   (0058): `/app/paper` (read-only, no buttons) fed by `make live-viewer` (127.0.0.1:8001).
-   DONE 9 Dec (0054): market orders fill at the next traded bar's open (owner ledger seq 2).
-5. Exit check BUILT 18 Dec (0061): `make paper-exit TRIAL=<id>`, marks `live/exit_config/1.json`
-   (draft: 30 sessions, 0 unexplained, 1/4 ticks). Rule sheet BUILT 18 Dec (0062): `make
-   rule-sheet TRIAL=<id> [DRAFT=1]`. Program BUILT 18 Dec (0063): `make handover`. Left: owner's.
+A4 steps 1-5 all BUILT (0051-0063), tested against fakes; none run on IBKR yet: controls and
+kill switch; IBKR runner `make paper`; `make reconcile`; `make monitor` + `/app/paper`;
+`make paper-exit` (draft marks), `make rule-sheet`, `make handover` (owner's program folder).
+Waits on the owner: paper login (IB Gateway paper, port 4002, `make paper`, list in 0052), real
+risk limits, exit-check marks, monitoring alert, off-machine backup copies.
+
+## NOW: the UI (owner, 18 Dec: top priority, ahead of MNQ; memory "ui-is-priority")
+Owner could not follow the work until shown a diagram; wants to SEE runs: price chart with
+trades, where a strategy fails, live progress. Plan, in order, each its own commit + verify:
+1. `make ui` (owner ledger) / `make ui-sample` (`infra/ui.sh`: API 8000, live 8001, web 3000).
+2. Trial chart: `api/bars.py` + `GET /api/runs/{id}/bars` (held contract per session from the
+   `contracts` parameter, summed to <=1500 bars, never holdout; snapshots found by manifest
+   hash under ~/algoverify-data/{snapshots,samples}); `Trade.net_dollars`; web route
+   `app/data/runs/[run]/bars`, `components/TradeChart.tsx` (lightweight-charts 5.3.0: candles,
+   entry/exit markers, equity pane, zoom refetch, trade list best/worst), `lib/trades.ts`.
+   STATE: 1 and 2 COMMITTED 19 Dec (0066). `make verify` 19 Dec: 1418 pytest (1 guard fixed
+   after: api/bars.py added to the holdout guard list, owner's choice), 58 vitest, e2e 13
+   (+1 skipped), audits and secret scan clean. Colours brought in line with docs/05 (rolls
+   muted, gains blue); losing exits stay --fail (owner may choose). Owner's yes on the
+   lightweight-charts dependency still to get. NEXT: planted-bug checks on api/bars.py and
+   lib/trades.ts, then step 3.
+3. Gate evidence: each gate's details (stored already) as plain words + its own chart.
+4. Live view of a running trial (design `app-run-in-progress.html`): progress file from
+   run_trial, read by the API. 5. Home page = system map with live status (artifact
+   "AlgoVerify system map" is the static version).
+Then MNQ (agreed: NQ prices as stand-in, x2/point; margin $4,689.20 / $3,416.50; commission
+$0.25/contract/side all-in, IBKR pays fees). After A4: options (A6) + CME crypto futures (0065).
+`make sample-nq-trial` finished 18 Dec: a gated synthetic trial in the sample DB for the UI.
 Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split NQ holdout (to
 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before any real gate 09 read.
 
@@ -130,7 +129,7 @@ strategy. No command yet runs gate 09 on real data.
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data`: `.gitignore` excludes `data/` folders.
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` 18 Dec: ~1360 pytest (LEAN incl., 36 min), 49 vitest, e2e 13 (+1 skipped).
+- `make verify` 19 Dec: 1418 pytest (LEAN incl., 29 min), 58 vitest, e2e 13 (+1 skipped).
 
 ## Open questions for the owner
 

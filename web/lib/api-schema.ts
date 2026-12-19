@@ -59,6 +59,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/bars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bars
+         * @description The held contract's price bars for the run's chart, from ``frm`` up to, not
+         *     including, ``to`` (UTC seconds), summed to fit (decision 0066). 422 with the
+         *     reason if they can't be shown.
+         */
+        get: operations["bars_api_runs__run_id__bars_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/strategies": {
         parameters: {
             query?: never;
@@ -158,6 +180,19 @@ export interface components {
             /** Sharpe */
             sharpe: number | null;
         };
+        /** BarsResponse */
+        BarsResponse: {
+            /** Bars */
+            bars: components["schemas"]["ChartBarView"][];
+            /** First */
+            first: number;
+            /** Last */
+            last: number;
+            /** Resolution */
+            resolution: number;
+            /** Rolls */
+            rolls: components["schemas"]["RollView"][];
+        };
         /** ChainView */
         ChainView: {
             /** First Bad Seq */
@@ -181,6 +216,19 @@ export interface components {
             before: string | null;
             /** Name */
             name: string;
+        };
+        /** ChartBarView */
+        ChartBarView: {
+            /** Close */
+            close: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Open */
+            open: number;
+            /** Time */
+            time: number;
         };
         /** CombinedView */
         CombinedView: {
@@ -305,6 +353,13 @@ export interface components {
             paths: number;
             /** Synthetic */
             synthetic: boolean;
+        };
+        /** RollView */
+        RollView: {
+            /** Month */
+            month: number;
+            /** Time */
+            time: number;
         };
         /** RunDetail */
         RunDetail: {
@@ -509,6 +564,8 @@ export interface components {
             exit_time: string | null;
             /** N */
             n: number;
+            /** Net Dollars */
+            net_dollars?: string | null;
             /** Points */
             points: string | null;
             /** Quantity */
@@ -639,6 +696,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bars_api_runs__run_id__bars_get: {
+        parameters: {
+            query?: {
+                frm?: number | null;
+                to?: number | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BarsResponse"];
                 };
             };
             /** @description Validation Error */

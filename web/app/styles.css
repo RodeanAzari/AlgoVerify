@@ -790,3 +790,98 @@ table.heat td.best {
 .facts > div {
   display: contents;
 }
+
+/* Trial chart: price, trades and equity (decision 0066). */
+.tc {
+  padding: 14px 16px 16px;
+}
+.tc-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.tc-summary {
+  margin: 0;
+  color: var(--text-2);
+}
+.tc-buttons {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.tc-buttons .meta {
+  font-family: var(--font-mono);
+  color: var(--text-3);
+}
+.tc-chart {
+  height: 480px;
+  border: 1px solid var(--line);
+}
+.tc-error {
+  color: var(--fail);
+  margin: 0 0 10px;
+}
+.tc-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 10px 0 14px;
+  color: var(--text-3);
+}
+.tc-key .k-entry {
+  color: var(--blue-text);
+}
+.tc-key .k-gain,
+table.data td.t-gain {
+  color: var(--blue-text);
+}
+.tc-key .k-loss,
+table.data td.t-loss {
+  color: var(--fail);
+}
+.tc-key .k-roll {
+  color: var(--text-3);
+}
+.tc-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tc-order .button[aria-pressed="true"] {
+  border-color: var(--blue);
+  color: var(--blue-text);
+}
+.tc-more {
+  margin-top: 10px;
+}
+.link-button {
+  min-height: var(--target-min);
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  color: var(--blue-text);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link-button:hover {
+  color: var(--blue-text-hover);
+}
+table.data tr.chosen td {
+  background: var(--highlight);
+}
+@media (max-width: 720px) {
+  .tc-chart {
+    height: 340px;
+  }
+}
+.tc .table-wrap {
+  max-height: 460px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+}

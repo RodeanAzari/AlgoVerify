@@ -7,7 +7,7 @@ points with the wrong sign) would misstate every trade.
 
 from decimal import Decimal
 
-from api.reads import trades_from_fills
+from api.reads import trades_from_fills, with_dollars
 from engine.runner import Fill
 
 
@@ -80,3 +80,22 @@ def test_a_position_open_at_the_end_has_no_exit() -> None:
 
 def test_no_fills_no_trades() -> None:
     assert trades_from_fills([]) == []
+
+
+def test_net_dollars_use_the_contract_multiplier_and_both_sides_commission() -> None:
+    trades = trades_from_fills(
+        [
+            _f(1, "NQH4", "t1", 2, "100.25"),
+            _f(2, "NQH4", "t2", -2, "110.50"),
+            _f(3, "NQH4", "t3", -1, "120"),
+        ]
+    )
+    params = {"lean_future": "NQ", "commission": "2.25"}
+    closed, still_open = with_dollars(trades, params)
+    # 10.25 points x $20 x 2 contracts, less $2.25 on each of 2 bought and 2 sold.
+    assert closed.net_dollars == str(Decimal("10.25") * 20 * 2 - Decimal("2.25") * 4)
+    assert closed.net_dollars == "401.00"
+    assert still_open.net_dollars is None
+    # A run without its contract facts keeps points only.
+    assert [t.net_dollars for t in with_dollars(trades, {"commission": "2.25"})] == [None, None]
+    assert [t.net_dollars for t in with_dollars(trades, {"lean_future": "NQ"})] == [None, None]

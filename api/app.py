@@ -10,6 +10,7 @@ the ledger grows while the viewer is open.
 
 import re
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -19,7 +20,9 @@ from fastapi.telemetry import TelemetryConfig
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
+from api.bars import BarsError, BarsReader, SnapshotIndex
 from api.reads import (
+    BarsResponse,
     ChainView,
     NotFoundError,
     PortfolioError,
@@ -33,6 +36,7 @@ from api.reads import (
 )
 from api.settings import Settings
 from pipeline.gates.thresholds import load_thresholds
+from pipeline.holdout import load_holdout_windows
 from pipeline.outputs import OutputStore
 
 HOST = "127.0.0.1"
@@ -59,6 +63,8 @@ def reader_from(settings: Settings) -> Reader:
         OutputStore(client, settings.outputs_bucket),
         settings.workspace_id,
         load_thresholds(settings.thresholds_version),
+        BarsReader(SnapshotIndex(settings.snapshot_roots)),
+        load_holdout_windows(),
     )
 
 
@@ -98,6 +104,24 @@ def create_app(reader: Reader) -> FastAPI:
     @app.get("/api/runs/{run_id}")
     def run(run_id: Id) -> RunDetail:
         return found(lambda: reader.run(run_id))
+
+    @app.get("/api/runs/{run_id}/bars")
+    def bars(
+        run_id: Id,
+        frm: Annotated[int | None, Query(ge=0, le=4_102_444_800)] = None,
+        to: Annotated[int | None, Query(ge=0, le=4_102_444_800)] = None,
+    ) -> BarsResponse:
+        """The held contract's price bars for the run's chart, from ``frm`` up to, not
+        including, ``to`` (UTC seconds), summed to fit (decision 0066). 422 with the
+        reason if they can't be shown."""
+
+        def at(s: int | None) -> datetime | None:
+            return None if s is None else datetime.fromtimestamp(s, UTC)
+
+        try:
+            return found(lambda: reader.bars(run_id, at(frm), at(to)))
+        except BarsError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
 
     @app.get("/api/sweeps/{sweep_id}")
     def sweep(sweep_id: Id) -> SweepView:

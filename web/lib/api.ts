@@ -53,6 +53,21 @@ async function portfolio(query: string): Promise<PortfolioRead> {
   return { view: (await response.json()) as PortfolioView };
 }
 
+export type BarsResponse = Schemas["BarsResponse"];
+
+/** A run's chart bars for the browser, passed through as the API sent them (decision
+ * 0066): the route checks the input, the API decides. A 422 carries its reason, which
+ * names no strategy content. */
+async function bars(runId: string, query: URLSearchParams): Promise<Response> {
+  const response = await fetch(`${BASE}/api/runs/${id(runId)}/bars?${query}`, {
+    cache: "no-store",
+  });
+  return new Response(await response.text(), {
+    status: response.status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
 export const api = {
   strategies: () => get<StrategySummary[]>("/api/strategies"),
   strategy: (strategyId: string) => get<StrategyLedger>(`/api/strategies/${id(strategyId)}`),
@@ -61,4 +76,5 @@ export const api = {
   sweep: (sweepId: string) => get<SweepView>(`/api/sweeps/${id(sweepId)}`),
   chain: () => get<ChainView>("/api/chain"),
   portfolio,
+  bars,
 };

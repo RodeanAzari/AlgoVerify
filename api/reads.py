@@ -23,9 +23,12 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Connection, Engine, text
 
+from api.bars import BarsError, BarsReader, view
+from engine.lean_futures import LEAN_FUTURES
 from engine.runner import Fill, RunOutput
 from pipeline.gates.risk import RISK_CONFIG_VERSION, load_risk_config
 from pipeline.gates.thresholds import Thresholds
+from pipeline.holdout import HoldoutWindows
 from pipeline.ledger.chain import EventKind, LedgerRecord, verify_chain
 from pipeline.ledger.store import load_chain, next_trial_number, set_workspace
 from pipeline.outputs import OutputStore, OutputStoreError
@@ -134,6 +137,48 @@ class Trade(_Model):
     exit_time: str | None  # None: still open when the run ended
     exit_price: str | None
     points: str | None  # per contract, after the exit price; costs not included
+    # In US dollars after commission on every contract bought and sold; slippage is
+    # already in the fill prices. None for an open trade or a run without contract facts.
+    net_dollars: str | None = None
+
+
+def with_dollars(trades: list[Trade], parameters: dict[str, str]) -> list[Trade]:
+    """Each closed trade's net in dollars, from the run's LEAN contract (its multiplier)
+    and stated commission per contract per side. Unchanged if the run states neither."""
+    lean = LEAN_FUTURES.get(parameters.get("lean_future", ""))
+    if lean is None or "commission" not in parameters:
+        return trades
+    multiplier, commission = Decimal(lean.multiplier), Decimal(parameters["commission"])
+    out = []
+    for t in trades:
+        if t.points is None:
+            out.append(t)
+            continue
+        qty = Decimal(t.quantity)
+        net = Decimal(t.points) * multiplier * qty - commission * qty * 2
+        out.append(t.model_copy(update={"net_dollars": str(net)}))
+    return out
+
+
+class ChartBarView(_Model):
+    time: int  # UTC seconds
+    open: float
+    high: float
+    low: float
+    close: float
+
+
+class RollView(_Model):
+    time: int
+    month: int
+
+
+class BarsResponse(_Model):
+    resolution: int  # minutes per bar; 0 means one bar per session
+    bars: list[ChartBarView]
+    rolls: list[RollView]  # where the held contract changes, over the whole window
+    first: int  # the run's whole window, UTC seconds
+    last: int
 
 
 class RunStats(_Model):
@@ -444,10 +489,36 @@ class Reader:
     """Everything the viewer reads, for one workspace."""
 
     def __init__(
-        self, db: Engine, outputs: OutputStore, workspace_id: str, thresholds: Thresholds
-    ) -> None:
+        self, db: Engine, outputs: OutputStore, workspace_id: str, thresholds: Thresholds,
+        bars: BarsReader | None = None, holdout: HoldoutWindows | None = None,
+    ) -> None:  # fmt: skip
         self._db, self._outputs, self._ws = db, outputs, workspace_id
         self._mark = gate_06_mark(thresholds)
+        self._bars, self._holdout = bars, holdout
+
+    def bars(self, run_id: str, frm: datetime | None, to: datetime | None) -> BarsResponse:
+        """The price bars for a run's chart (decision 0066). Raises NotFoundError for an
+        unknown run and BarsError when its bars cannot be shown."""
+        with self._db.begin() as conn:
+            set_workspace(conn, self._ws)
+            found = conn.execute(
+                text("SELECT 1 FROM runs WHERE workspace_id = :w AND run_id = :r"),
+                {"w": self._ws, "r": run_id},
+            ).first()
+            if found is None:
+                raise NotFoundError(run_id)
+            record = load_run(conn, self._ws, run_id)
+        if self._bars is None or self._holdout is None:
+            raise BarsError("this viewer was started without price data")
+        v = view(self._bars.tables(record.data_snapshot_id), dict(record.parameters),
+                 record.data_until, self._holdout, frm=frm, to=to)  # fmt: skip
+        return BarsResponse(
+            resolution=v.resolution,
+            bars=[ChartBarView(time=b.time, open=b.open, high=b.high, low=b.low, close=b.close)
+                  for b in v.bars],
+            rolls=[RollView(time=r.time, month=r.month) for r in v.rolls],
+            first=v.first, last=v.last,
+        )  # fmt: skip
 
     def _records(self, conn: Connection, strategy_id: str) -> list[RunRecord]:
         ids = [r.run_id for r in conn.execute(_RUNS, {"w": self._ws, "s": strategy_id})]
@@ -599,7 +670,7 @@ class Reader:
         output, result = self._result(run_id, ending)
         stats, equity, drawdown, trades = None, [], [], []
         if output is not None:
-            trades = trades_from_fills(output.fills)
+            trades = with_dollars(trades_from_fills(output.fills), dict(record.parameters))
             equity = [(t, str(v)) for t, v in output.equity]
             drawdown = _drawdown(output.equity)
             if output.equity and "cash" in record.parameters:

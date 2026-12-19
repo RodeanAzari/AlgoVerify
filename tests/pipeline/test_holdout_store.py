@@ -88,7 +88,8 @@ def test_nothing_reads_a_snapshot_in_the_store(tmp_path: Path, store: Path) -> N
 # Who may use each name. A new module that finds or reads the store fails here.
 ALLOWED = {
     "holdout_store_dir": {"pipeline/holdout_store.py"},
-    "in_holdout_store": {"pipeline/holdout_store.py", "pipeline/gate_09.py"},
+    # api/bars.py only to skip the store when finding a run's snapshot (decision 0066).
+    "in_holdout_store": {"pipeline/holdout_store.py", "pipeline/gate_09.py", "api/bars.py"},
     "refuse_holdout_store": {"pipeline/holdout_store.py", "pipeline/marketdata/futures.py"},
     "refuse_holdout_outside": {"pipeline/holdout_store.py", "pipeline/marketdata/databento.py"},
     "_read_futures_snapshot": {"pipeline/marketdata/futures.py", "pipeline/gate_09.py"},

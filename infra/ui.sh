@@ -10,7 +10,8 @@ if [ "$which" = "owner" ]; then
   export ALGOVERIFY_VIEWER_OUTPUTS_BUCKET=algoverify-owner-outputs
 fi
 for port in 3000 8000 8001; do
-  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+  # Ask which ports listen: a connect to a closed port can hang for minutes on WSL.
+  if ss -ltnH "sport = :$port" | grep -q .; then
     echo "port $port is already in use: stop what is running there first" >&2
     exit 1
   fi

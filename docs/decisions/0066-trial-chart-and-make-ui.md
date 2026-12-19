@@ -1,6 +1,6 @@
 # 0066 — A trial's price chart with its trades, and `make ui`
 
-Date: 2026-12-18. Status: accepted (owner, 18 Dec: the UI comes first; they want to see a run's prices and trades). The new dependency, lightweight-charts, still needs the owner's yes (`CLAUDE.md`, Stack).
+Date: 2026-12-18. Status: accepted (owner, 18 Dec: the UI comes first; they want to see a run's prices and trades). The owner agreed to the new dependency, lightweight-charts, on 19 Dec (`CLAUDE.md`, Stack).
 
 **Why.** The owner understands a strategy by seeing it: the price chart with every entry and exit, and where it loses. The trial page showed numbers and an equity line only.
 
@@ -14,7 +14,7 @@ Date: 2026-12-18. Status: accepted (owner, 18 Dec: the UI comes first; they want
 
 **4. The chart** (`web/components/TradeChart.tsx`, `web/lib/trades.ts`). Candles, entry arrows, exit marks (circle for a gain, square for a loss, labelled with the signed net), rolls, an equity pane underneath, and a trade list sorted by time, best or worst, where clicking a trade zooms to it. Times are shown in New York time.
 
-**Why a library, not hand-built SVG** (`05-web-app.md` says charts are hand-built SVG). Panning and zooming through 1,500 candles, with markers that follow the bars and a refetch as the view changes, is a charting library's work, not a few lines. lightweight-charts 5.3.0 is Apache 2.0, has no dependencies and draws on canvas; its licence asks for attribution, which its logo on the chart gives (`attributionLogo: true`). Every other chart stays hand-built SVG. The chart's box is `role="group"` with a description, not `role="img"` (`05-web-app.md`): it is interactive and holds the library's attribution link, which an image may not contain; the trade list is its table view.
+**Why a library, not hand-built SVG** (`05-web-app.md` says charts are hand-built SVG). Panning and zooming through 1,500 candles, with markers that follow the bars and a refetch as the view changes, is a charting library's work, not a few lines. lightweight-charts 5.3.0 is Apache 2.0, brings one small package from the same authors (`fancy-canvas`), draws on canvas and makes no network requests; its licence asks for attribution, which its logo on the chart gives (`attributionLogo: true`). Every other chart stays hand-built SVG. The chart's box is `role="group"` with a description, not `role="img"` (`05-web-app.md`): it is interactive and holds the library's attribution link, which an image may not contain; the trade list is its table view.
 
 **Colours, under `05-web-app.md`.** Candles are greys, and entries, gains and the equity line are `--blue` (the backtest colour). Rolls are `--chart-muted`: violet beside blue fails the colour-blindness check. Losing exits are `--fail`, which bends the rule that orange is never a data series. A loss is told apart by its shape and its signed label as well, so the owner can choose another colour.
 

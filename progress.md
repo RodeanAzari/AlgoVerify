@@ -29,8 +29,8 @@ trades, where a strategy fails, live progress. Plan, in order, each its own comm
    STATE: 1 and 2 COMMITTED 19 Dec (0066). `make verify` 19 Dec: 1418 pytest (1 guard fixed
    after: api/bars.py added to the holdout guard list, owner's choice), 58 vitest, e2e 13
    (+1 skipped), audits and secret scan clean. Colours brought in line with docs/05 (rolls
-   muted, gains blue); losing exits stay --fail (owner may choose). Owner's yes on the
-   lightweight-charts dependency still to get. Planted bugs done 19 Dec (0066).
+   muted, gains blue); losing exits stay --fail (owner may choose). Owner agreed to the
+   lightweight-charts dependency 19 Dec. Planted bugs done 19 Dec (0066).
 3. Gate evidence: DONE 19 Dec (0067): a panel per gate under the gates table, plain words
    from stored details + its own SVG chart. NEXT: step 4.
 4. Live view of a running trial (design `app-run-in-progress.html`): progress file from

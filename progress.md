@@ -33,8 +33,9 @@ trades, where a strategy fails, live progress. Plan, in order, each its own comm
    lightweight-charts dependency 19 Dec. Planted bugs done 19 Dec (0066).
 3. Gate evidence: DONE 19 Dec (0067): a panel per gate under the gates table, plain words
    from stored details + its own SVG chart. NEXT: step 4.
-4. Live view of a running trial: BUILT 19 Dec (0068): run_trial progress events,
-   ~/algoverify-data/progress/<run>.json, GET /api/runs/{id}/progress, /app/runs/{id}. 5. Home page = system map with live status (artifact
+4. Live view of a running trial: DONE 19 Dec (0068): run_trial progress events,
+   ~/algoverify-data/progress/<run>.json, GET /api/runs/{id}/progress, /app/runs/{id};
+   watched live on sample trial 3. NEXT: step 5. 5. Home page = system map with live status (artifact
    "AlgoVerify system map" is the static version).
 Then MNQ (agreed: NQ prices as stand-in, x2/point; margin $4,689.20 / $3,416.50; commission
 $0.25/contract/side all-in, IBKR pays fees). After A4: options (A6) + CME crypto futures (0065).
@@ -129,7 +130,7 @@ strategy. No command yet runs gate 09 on real data.
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
 - Package is `pipeline/marketdata`, not `data`: `.gitignore` excludes `data/` folders.
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` 19 Dec: 1419 pytest (LEAN incl., 42 min), 73 vitest, e2e 13 (+1 skipped).
+- `make verify` 19 Dec: 1431 pytest (LEAN incl., 48 min), 79 vitest, e2e 15 (+1 skipped).
 
 ## Open questions for the owner
 

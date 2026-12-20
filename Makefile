@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq
+.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq snapshot-mnq
 
 setup:
 	uv sync
@@ -33,7 +33,7 @@ owner-db: db
 # owner's ledger (0060). Prints the plan only unless CONFIRM=1; takes hours.
 nq-trial: owner-db
 	uv run python -m pipeline.nq_trial --strategy-id $(STRATEGY) --cash $(CASH) \
-		--margin $(MARGIN) $(if $(RANGE),--range-minutes $(RANGE)) \
+		--margin $(MARGIN) $(if $(ROOT),--root $(ROOT)) $(if $(RANGE),--range-minutes $(RANGE)) \
 		$(if $(SKIP_MISSING),--skip-missing) $(if $(WORKERS),--workers $(WORKERS)) \
 		$(if $(CONFIRM),--confirm)
 
@@ -191,4 +191,9 @@ NQ_DATA_END ?= 2023-12-01
 NQ_SNAPSHOT ?= $(HOME)/algoverify-data/snapshots/nq-databento-$(subst -,,$(NQ_DATA_END))
 snapshot-nq:
 	uv run python -m pipeline.marketdata.databento $(NQ_RAW) $(NQ_SNAPSHOT) --data-end $(NQ_DATA_END)
+
+# MNQ's development snapshot: NQ's prices at $2 a point (decision 0070).
+snapshot-mnq:
+	uv run python -m pipeline.marketdata.micro $(NQ_SNAPSHOT) \
+		$(HOME)/algoverify-data/snapshots/mnq-from-nq-$(subst -,,$(NQ_DATA_END)) --micro MNQ
 

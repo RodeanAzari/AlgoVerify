@@ -471,6 +471,14 @@ def test_the_owner_config_holds_nq_from_december_2023() -> None:
     assert load_holdout_windows(1).starts == {"NQ": date(2023, 12, 1)}
 
 
+def test_the_current_config_starts_mnq_where_nq_starts() -> None:
+    # MNQ's snapshot is NQ's prices (decision 0070): an earlier or later MNQ start
+    # would let MNQ runs see NQ's holdout.
+    current = load_holdout_windows()
+    assert current.version == 2
+    assert current.starts == {"NQ": date(2023, 12, 1), "MNQ": date(2023, 12, 1)}
+
+
 @pytest.mark.lean
 def test_research_run_in_lean(dbs: Databases, ws: str, snapshot_dir: Path, tmp_path: Path) -> None:
     result = run_exploration(

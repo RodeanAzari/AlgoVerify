@@ -1,8 +1,11 @@
 """The owner's NQ opening-range strategy as a real gated trial, gates 00 to 08, in the
-owner's ledger (decision 0060).
+owner's ledger (decision 0060), on NQ or on MNQ (NQ's prices at $2 a point, 0070).
 
     uv run python -m pipeline.nq_trial --strategy-id <id> --cash <dollars> \\
-        --margin <initial> <maintenance> [--range-minutes 30] [--seed N] [--confirm]
+        --margin <initial> <maintenance> [--root MNQ] [--range-minutes 30] [--seed N] \\
+        [--confirm]
+
+Margins are whole dollars: round the broker's figure up (MNQ's $4,689.20 is 4690).
 
 Without ``--confirm`` it prints the plan and writes nothing: the window, the parameters
 that matter and how many LEAN runs the gates need. With it, it refuses unless the code
@@ -30,6 +33,8 @@ from sqlalchemy import Engine
 from engine.runner import EngineError, run_backtest
 from pipeline.futures_trial import (
     ALGORITHM,
+    COMMISSION,
+    DEFAULT_COMMISSION,
     REPO,
     WORKSPACE,
     empty_sessions,
@@ -55,7 +60,9 @@ from pipeline.runs import Backtest, Market, TrialResult, git_pipeline_version, r
 from pipeline.spec.schema import Spec, spec_hash
 
 ROOT = "NQ"
-SNAPSHOT = Path.home() / "algoverify-data" / "snapshots" / "nq-databento-20231201"
+SNAPSHOTS = Path.home() / "algoverify-data" / "snapshots"
+# MNQ's is made from NQ's by pipeline.marketdata.micro (decision 0070).
+SNAPSHOT = {"NQ": SNAPSHOTS / "nq-databento-20231201", "MNQ": SNAPSHOTS / "mnq-from-nq-20231201"}
 WORK = Path.home() / "algoverify-data" / "work"
 KNOWN_ANSWERS = REPO / "engine" / "known_answers" / "nq_opening_range.json"
 THRESHOLDS_VERSION = 3  # published in the owner's ledger (decision 0044)
@@ -85,14 +92,15 @@ class Plan:
                 + len(self.grid) + N_PERMUTATIONS)  # fmt: skip
 
 
-def _spec(range_minutes: int, root: str) -> Spec:
+def _spec(range_minutes: int, root: str, lean_future: str) -> Spec:
     spec = opening_range_spec(root)
     p = spec.parameters["range_minutes"]
     low, high = p.range
     if not low <= range_minutes <= high:
         raise RefusedError(f"range_minutes must be within {low} to {high}")
     data = spec.model_dump(mode="json")
-    data["name"] = f"NQ {range_minutes}-minute opening-range breakout"
+    data["name"] = f"{lean_future} {range_minutes}-minute opening-range breakout"
+    data["costs"]["commission_per_contract"] = COMMISSION.get(lean_future, DEFAULT_COMMISSION)
     data["parameters"]["range_minutes"]["value"] = range_minutes
     return Spec.model_validate(data)
 
@@ -117,7 +125,10 @@ def window(
     if first > last:
         raise RefusedError(f"the window starts after the snapshot's last session, {last}")
     starts = holdout.starts.get(root)
-    if starts is not None and last >= starts:
+    if starts is None:
+        # Nothing would keep its holdout unseen (docs/03, "The holdout lock").
+        raise RefusedError(f"no holdout window is set for {root}")
+    if last >= starts:
         raise RefusedError(f"the snapshot reaches the holdout, which starts {starts}")
     empty = empty_sessions(tables, root, first, last)
     if empty and not skip_missing:
@@ -128,16 +139,16 @@ def window(
 
 def plan(tables: FuturesTables, holdout: HoldoutWindows, *, strategy_id: str,
          range_minutes: int, cash: int, margin: tuple[int, int], seed: int,
-         root: str = ROOT, start: date | None = None,
+         root: str = ROOT, lean_future: str = ROOT, start: date | None = None,
          skip_missing: bool = False) -> Plan:  # fmt: skip
-    """The trial to run. ``root`` is the snapshot's (tests use the synthetic SYN_NQ); LEAN
-    always trades it as NQ."""
+    """The trial to run. ``root`` is the snapshot's (tests use the synthetic SYN_NQ);
+    ``lean_future`` the contract LEAN trades it as, NQ or MNQ, which sets the costs."""
     if cash <= 0 or margin[0] <= 0 or margin[1] <= 0 or margin[1] > margin[0]:
         raise RefusedError("cash and margins must be positive, maintenance at most initial")
-    spec = _spec(range_minutes, root)
+    spec = _spec(range_minutes, root, lean_future)
     first, last = window(tables, holdout, root, start, skip_missing=skip_missing)
     params = opening_range_parameters(tables, spec, start=first, end=last, cash=cash,
-                                      margin=margin, lean_future=ROOT)  # fmt: skip
+                                      margin=margin, lean_future=lean_future)  # fmt: skip
     grid = configuration_grid(spec.parameters, np.random.default_rng(seed))
     return Plan(strategy_id, spec, params, [{**params, **g} for g in grid],
                 neighbour_parameters(spec.parameters, params),
@@ -183,7 +194,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--start", type=date.fromisoformat,
                         help="first session (default the snapshot's first)")  # fmt: skip
     parser.add_argument("--seed", type=int, help="default: a new random seed, recorded")
-    parser.add_argument("--snapshot", type=Path, default=SNAPSHOT)
+    parser.add_argument("--root", default=ROOT, choices=sorted(SNAPSHOT))
+    parser.add_argument("--snapshot", type=Path, help="default: the root's snapshot")
     parser.add_argument("--skip-missing", action="store_true",
                         help="skip sessions with no bars, named in the trial")  # fmt: skip
     parser.add_argument("--workers", type=int, default=WORKERS,
@@ -192,8 +204,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     seed = args.seed if args.seed is not None else secrets.randbits(62)
     holdout = load_holdout_windows()
+    snapshot = args.snapshot or SNAPSHOT[args.root]
     try:
-        tables = read_futures_snapshot(args.snapshot).tables
+        tables = read_futures_snapshot(snapshot).tables
         p = plan(
             tables,
             holdout,
@@ -201,6 +214,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             range_minutes=args.range_minutes,
             cash=args.cash,
             margin=(args.margin[0], args.margin[1]),
+            root=args.root,
+            lean_future=args.root,
             start=args.start,
             skip_missing=args.skip_missing,
             seed=seed,
@@ -208,7 +223,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except RefusedError as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
-    print(f"strategy {p.strategy_id}, range_minutes {args.range_minutes}, seed {p.seed}")
+    print(f"strategy {p.strategy_id}, {args.root}, range_minutes {args.range_minutes}, "
+          f"seed {p.seed}, commission {p.parameters['commission']} a contract a side")  # fmt: skip
     print(f"window {p.parameters['start']} to {p.parameters['end']} (development snapshot)")
     if p.parameters["missing_sessions"]:
         print(f"sessions with no bars, skipped: {p.parameters['missing_sessions']}")
@@ -223,7 +239,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     _, app = local_engines(OWNER_DATABASE)
     work = WORK / datetime.now(UTC).strftime("trial-%Y%m%dT%H%M%SZ")
     try:
-        result = run(app, p, snapshot=args.snapshot, holdout=holdout,
+        result = run(app, p, snapshot=snapshot, holdout=holdout,
                      outputs=local_outputs(OWNER_OUTPUTS_BUCKET), work=work,
                      pipeline_version=git_pipeline_version(REPO),
                      workers=args.workers)  # fmt: skip

@@ -17,7 +17,7 @@ kill switch; IBKR runner `make paper`; `make reconcile`; `make monitor` + `/app/
 Waits on the owner: paper login (IB Gateway paper, port 4002, `make paper`, list in 0052), real
 risk limits, exit-check marks, monitoring alert, off-machine backup copies.
 
-## NOW: the UI (owner, 18 Dec: top priority, ahead of MNQ; memory "ui-is-priority")
+## NOW: MNQ trial (0070). UI plan steps 1-5 done (owner, 18 Dec; memory "ui-is-priority")
 Owner could not follow the work until shown a diagram; wants to SEE runs: price chart with
 trades, where a strategy fails, live progress. Plan, in order, each its own commit + verify:
 1. `make ui` (owner ledger) / `make ui-sample` (`infra/ui.sh`: API 8000, live 8001, web 3000).
@@ -34,9 +34,11 @@ trades, where a strategy fails, live progress. Plan, in order, each its own comm
    watched live on sample trial 3.
 5. Home page = system map with live facts: BUILT 19 Dec (0069), /app; GET /api/status.
    "Open run" = no closing event in the ledger (run_closes lacks pre-3-Dec runs).
-   Owner to look at it (no design file). UI plan steps 1-5 done; next is MNQ.
-Then MNQ (agreed: NQ prices as stand-in, x2/point; margin $4,689.20 / $3,416.50; commission
-$0.25/contract/side all-in, IBKR pays fees). After A4: options (A6) + CME crypto futures (0065).
+   Owner to look at it (no design file). Trial page says why it has no chart (b6fa758).
+MNQ BUILT 19 Dec (0070): `make snapshot-mnq` (NQ prices, x2/point; built, beb353d2...),
+holdout v2 (MNQ = NQ's day), `make nq-trial ROOT=MNQ MARGIN="4690 3417"` ($0.25/side).
+Next: owner confirms strategy id + cash, then the real MNQ trial (158 LEAN runs, hours; no
+tracked edits meanwhile). Then paper MNQ in live/. After A4: options (A6) + crypto (0065).
 `make sample-nq-trial` finished 18 Dec: a gated synthetic trial in the sample DB for the UI.
 Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split NQ holdout (to
 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before any real gate 09 read.

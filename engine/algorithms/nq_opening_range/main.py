@@ -1,4 +1,4 @@
-# Textbook 30-minute opening-range breakout on NQ (phase A1 exit test, docs/12).
+# Textbook 30-minute opening-range breakout on NQ or MNQ (phase A1 exit test, docs/12).
 #
 # Each regular session, on the contract the roll schedule names for that session
 # (pipeline/marketdata/rolls.py; the strategy is flat overnight, so a roll only changes
@@ -80,11 +80,13 @@ class Strategy(QCAlgorithm):  # noqa: F405
         skip = self.get_parameter("skip")
         self.skip = {_date(d) for d in skip.split(",")} if skip else set()
         # "contracts": first session held, then the contract's expiry, for each roll.
-        nq = Futures.Indices.NASDAQ_100_E_MINI  # noqa: F405
+        # "lean_future" is LEAN's ticker: NQ, or MNQ on NQ's prices (decision 0070).
+        ticker = self.get_parameter("lean_future")
         self.rolls = []
         for item in self.get_parameter("contracts").split(","):
             first, expiry = item.split(":")
-            symbol = Symbol.create_future(nq, Market.CME, datetime.combine(_date(expiry), time()))  # noqa: F405
+            expires = datetime.combine(_date(expiry), time())
+            symbol = Symbol.create_future(ticker, Market.CME, expires)  # noqa: F405
             contract = self.add_future_contract(symbol, Resolution.MINUTE)  # noqa: F405
             contract.set_fill_model(NextOpenFill(self, slippage))
             contract.set_fee_model(PerContractFee(fee))

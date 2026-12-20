@@ -1,0 +1,5 @@
+{
+  "version": 2,
+  "note": "Version 1's NQ window unchanged, plus MNQ from the same day (decision 0070): the MNQ snapshot is NQ's prices as a stand-in, so its holdout must start where NQ's does or MNQ would expose the NQ holdout. Change by adding a new version.",
+  "starts": {"NQ": "2023-12-01", "MNQ": "2023-12-01"}
+}

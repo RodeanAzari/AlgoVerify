@@ -51,7 +51,8 @@ class LeanFuture:
     multiplier: str
 
 
-LEAN_FUTURES = {"NQ": LeanFuture("nq", "0.25", "20")}
+# Checked against the pinned image's symbol-properties-database.csv (decision 0070).
+LEAN_FUTURES = {"NQ": LeanFuture("nq", "0.25", "20"), "MNQ": LeanFuture("mnq", "0.25", "2")}
 
 
 class ConversionError(ValueError):

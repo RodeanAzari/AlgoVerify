@@ -22,6 +22,7 @@ from engine.futures_reference import early_closes, simulate
 from engine.lean_futures import LEAN_FUTURES, contracts_parameter, write_lean_futures
 from engine.runner import FUTURES_CME_MOUNT, futures_session_closes, run_backtest
 from pipeline.marketdata.futures import FuturesTables
+from pipeline.marketdata.micro import micro_tables
 from pipeline.marketdata.rolls import SessionsBeforeLastTrade, roll_schedule
 from pipeline.marketdata.synthetic_futures import generate
 
@@ -195,7 +196,7 @@ def test_lean_agrees_with_the_reference_fill_for_fill(
     params = {
         "start": start.isoformat(), "end": end.isoformat(), "cash": "1000000",
         "range_minutes": str(minutes),
-        "slippage_ticks": "1", "commission": "2.25",
+        "slippage_ticks": "1", "commission": "2.25", "lean_future": "NQ",
         "contracts": contracts_parameter(tables, ROOT, schedule, start, end),
         "skip": ",".join(d.isoformat() for d in early_closes(tables, "CMES") if start <= d <= end),
     }  # fmt: skip
@@ -221,6 +222,53 @@ def test_lean_agrees_with_the_reference_fill_for_fill(
 
 
 @pytest.mark.lean
+def test_lean_trades_mnq_on_nq_prices_at_two_dollars_a_point(
+    tables: FuturesTables, tmp_path: Path
+) -> None:
+    # Decision 0070: the MNQ snapshot is NQ's prices with the root renamed and the
+    # multiplier 2. LEAN must fill MNQ exactly where it fills NQ, and value every point
+    # at $2 with MNQ's $0.25 commission, as its own symbol properties say.
+    start, end = date(2024, 2, 13), date(2024, 3, 21)
+    nq = _as_nq(tables)
+    mnq = micro_tables(nq, "MNQ")
+    schedule = roll_schedule(mnq, "MNQ", SessionsBeforeLastTrade(8))
+    cme = write_lean_futures(
+        mnq, "MNQ", LEAN_FUTURES["MNQ"], tmp_path / "data", margin=(4_690, 3_417)
+    )
+    params = {
+        "start": start.isoformat(), "end": end.isoformat(), "cash": "100000",
+        "range_minutes": "30", "slippage_ticks": "1", "commission": "0.25",
+        "lean_future": "MNQ",
+        "contracts": contracts_parameter(mnq, "MNQ", schedule, start, end),
+        "skip": ",".join(d.isoformat() for d in early_closes(mnq, "CMES") if start <= d <= end),
+    }  # fmt: skip
+    out = run_backtest(lean_data=cme, algorithm=ALGORITHM, parameters=params,
+                       work=tmp_path / "run", data_mount=FUTURES_CME_MOUNT)  # fmt: skip
+    ref, fees = simulate(nq, "NQ", roll_schedule(nq, "NQ", SessionsBeforeLastTrade(8)),
+                         start=start, end=end, slippage_ticks=1, commission=Decimal("0.25"),
+                         range_minutes=30)  # fmt: skip
+    expiry = {202403: "MNQ15H24", 202406: "MNQ21M24"}
+    got = [(pd.Timestamp(f.time_utc), f.symbol, f.quantity, f.price) for f in out.fills]
+    want = [(r.time_utc, expiry[r.month], Decimal(r.quantity), r.price) for r in ref]
+    assert len(want) > 30
+    assert got == want
+    assert fees == Decimal("0.25") * len(ref)
+    pnl = sum((-r.quantity * r.price * 2 for r in ref), Decimal(0))
+    assert pnl != 0
+    assert out.equity[-1][1] == 100_000 + pnl - fees
+
+
+def _as_nq(tables: FuturesTables) -> FuturesTables:
+    """The synthetic SYN_NQ tables under the root name NQ, as a real snapshot has it."""
+
+    def rename(df: pd.DataFrame) -> pd.DataFrame:
+        return df.assign(root=df["root"].replace({ROOT: "NQ"}))
+
+    return replace(tables, roots=rename(tables.roots), contracts=rename(tables.contracts),
+                   bars=rename(tables.bars))  # fmt: skip
+
+
+@pytest.mark.lean
 def test_lean_agrees_on_minutes_without_trades_and_entries_cancelled_at_1545(
     tables: FuturesTables, tmp_path: Path
 ) -> None:
@@ -242,7 +290,7 @@ def test_lean_agrees_on_minutes_without_trades_and_entries_cancelled_at_1545(
     )
     params = {
         "start": start.isoformat(), "end": end.isoformat(), "cash": "1000000",
-        "range_minutes": "30", "slippage_ticks": "1", "commission": "2.25",
+        "range_minutes": "30", "slippage_ticks": "1", "commission": "2.25", "lean_future": "NQ",
         "contracts": contracts_parameter(t, ROOT, schedule, start, end), "skip": "",
     }  # fmt: skip
     out = run_backtest(lean_data=cme, algorithm=ALGORITHM, parameters=params,

@@ -142,7 +142,7 @@ Append-only and hash-chained. It stores hashes and metadata, never strategy cont
 
 ## The holdout lock
 
-- The holdout is the most recent slice of history, cut by date and stored apart from everything else. Its start per market is versioned config, `pipeline/holdout_windows/` (NQ: 1 December 2023, `decisions/0036-research-mode.md`).
+- The holdout is the most recent slice of history, cut by date and stored apart from everything else. Its start per market is versioned config, `pipeline/holdout_windows/` (NQ: 1 December 2023, `decisions/0036-research-mode.md`; MNQ, whose snapshot is NQ prices, from the same day, `decisions/0070-mnq.md`).
 - Research runs and gated trials (gates 00 to 08 and every run they make) see only data before it: their data is cut at the close of the root's last session before the start, recorded as `runs.data_until` (`decisions/0043-gated-trials-cut-at-holdout.md`).
 - Locally it is one folder, the holdout store (`ALGOVERIFY_HOLDOUT_DIR`, default `~/algoverify-data/holdout`). The snapshot reader refuses anything in it, and data reaching a holdout can be written nowhere else (`decisions/0045-holdout-store.md`).
 - Only `holdout-runner` can mount it, and only for a run whose gates 00 to 08 all show `pass` or `reported`.

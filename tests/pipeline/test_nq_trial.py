@@ -8,6 +8,7 @@ estimate the owner decides on.
 """
 
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -104,3 +105,26 @@ def test_a_session_with_no_bars_is_refused_and_a_later_start_avoids_it(
     assert p.parameters["start"] == later.isoformat()
     with pytest.raises(RefusedError, match="starts after"):
         _plan(holed, start=date(2030, 1, 1))
+
+
+def test_mnq_pays_mnq_s_commission_and_nq_keeps_its_own(tables: FuturesTables) -> None:
+    # Decision 0070: costs follow the contract LEAN trades. $0.25 a contract a side for
+    # MNQ (the owner's IBKR rate, fees included); NQ stays at $2.25.
+    mnq = _plan(tables, lean_future="MNQ", margin=(4_690, 3_417))
+    assert mnq.parameters["lean_future"] == "MNQ"
+    assert mnq.parameters["commission"] == "0.25"
+    assert mnq.spec.costs.commission_per_contract == Decimal("0.25")
+    assert mnq.spec.name == "MNQ 30-minute opening-range breakout"
+    assert mnq.parameters["margin_initial"] == "4690"
+    nq = _plan(tables)
+    assert nq.parameters["commission"] == "2.25"
+    assert nq.spec.name == "NQ 30-minute opening-range breakout"
+    # The commission is part of what the trial records, so the two specs differ.
+    assert nq.spec != mnq.spec
+
+
+def test_a_root_with_no_holdout_window_is_refused(tables: FuturesTables) -> None:
+    # Nothing would keep its holdout unseen (docs/03, "The holdout lock").
+    other = HoldoutWindows(version=1, note="t", starts={"NQ": date(2024, 6, 1)})
+    with pytest.raises(RefusedError, match="no holdout window is set for SYN_NQ"):
+        _plan(tables, other)

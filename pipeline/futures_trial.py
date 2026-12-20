@@ -90,8 +90,15 @@ MARGIN = (20_000, 18_000)  # stated for the synthetic sample; real margins are t
 THRESHOLDS_VERSION = 2
 
 
+# Dollars per contract bought or sold, all in. MNQ: the owner's IBKR rate, $0.25 with
+# exchange fees paid by IBKR (decision 0070). Every other root: $2.25.
+COMMISSION = {"MNQ": "0.25"}
+DEFAULT_COMMISSION = "2.25"
+
+
 def opening_range_spec(root: str = "SYN_NQ") -> Spec:
-    """The A1 exit strategy as a spec: 1 tick slippage, $2.25 commission per contract."""
+    """The A1 exit strategy as a spec: 1 tick slippage and the root's commission per
+    contract (``COMMISSION``)."""
     return Spec.model_validate(
         {
             "schema_version": 1,
@@ -109,7 +116,10 @@ def opening_range_spec(root: str = "SYN_NQ") -> Spec:
             "exit": {"at": "15:45"},
             "weighting": {"scheme": "fixed_contracts"},
             "index_changes": "not_applicable",
-            "costs": {"slippage_ticks": 1, "commission_per_contract": "2.25"},
+            "costs": {
+                "slippage_ticks": 1,
+                "commission_per_contract": COMMISSION.get(root, DEFAULT_COMMISSION),
+            },
             "parameters": {"range_minutes": {"value": 30, "range": [10, 60]}},
             "rationale": "Textbook intraday breakout, used to test the engine.",
             "expected_behaviour": {

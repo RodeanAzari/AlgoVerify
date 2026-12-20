@@ -127,18 +127,21 @@ def held_bars(
     bars = tables.bars[tables.bars["root"] == root]
     if s.empty:
         return bars.iloc[0:0].assign(session=pd.Series(dtype=object))
-    opens = s["open"].to_numpy()
-    i = np.searchsorted(opens, bars["time"].to_numpy(), side="right") - 1
+    # Plain integers throughout: tz-aware times and dates as numpy objects made this
+    # searchsorted take over 30 seconds on 13 years of minutes (decision 0070).
+    times = bars["time"].astype("int64").to_numpy()  # UTC nanoseconds
+    opens = s["open"].astype("int64").to_numpy()
+    i = np.searchsorted(opens, times, side="right") - 1
     inside = i >= 0
     i = np.where(inside, i, 0)
-    inside &= bars["time"].to_numpy() < s["close"].to_numpy()[i]
-    sessions = s["date"].dt.date.to_numpy()[i]
-    firsts = np.array([f for f, _ in held], dtype=object)
+    inside &= times < s["close"].astype("int64").to_numpy()[i]
+    sessions = s["date"].to_numpy().astype("datetime64[D]")[i]
+    firsts = np.array([np.datetime64(f, "D") for f, _ in held])
     months = np.array([m for _, m in held])
     k = np.searchsorted(firsts, sessions, side="right") - 1
     want = np.where(k >= 0, months[np.maximum(k, 0)], -1)
     keep = inside & (k >= 0) & (bars["month"].to_numpy() == want)
-    out: pd.DataFrame = bars[keep].assign(session=sessions[keep])
+    out: pd.DataFrame = bars[keep].assign(session=sessions[keep].astype(object))
     out = out.sort_values("time").reset_index(drop=True)
     return out
 

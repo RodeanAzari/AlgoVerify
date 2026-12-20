@@ -127,7 +127,7 @@ Shape and layout:
 - No pill-shaped eyebrow labels, no icon-in-a-circle feature grids, no emoji, no coloured left borders on cards.
 - App shell: 228px sidebar, 52px top bar, 24px page padding. Marketing pages: 56px side padding, 60px header.
 
-Charts are hand-built SVG, except a trial's price chart with its trades, which uses lightweight-charts (`decisions/0066-trial-chart-and-make-ui.md`): axis labels and ticks in mono, gridlines in `--line-row`, emphasis in white. A locked holdout region is hatched. Every chart has a text alternative.
+Charts are hand-built SVG, except a trial's price chart with its trades, which uses lightweight-charts (`decisions/0066-trial-chart-and-make-ui.md`): axis labels and ticks in mono, gridlines in `--line-row`, emphasis in white. A locked holdout region is hatched. Every chart has a text alternative. A trial with nothing to draw keeps the price-chart panel and says why in its place (a run error gives the engine's message, cut short), and an errored run's lede never reads "no gate failed".
 
 Chart colour follows the kind of test, and stays the same on every page:
 

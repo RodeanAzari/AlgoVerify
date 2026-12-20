@@ -26,6 +26,55 @@ export function endingStatus(ending: Ending | null | undefined, mode?: string | 
   return { shape: "reported", label: "completed, no gates" };
 }
 
+/** The trial page's lede. An error before any gate failed is an error, never "no gate
+ * failed" (rule 5). */
+export function verdictText(
+  ending: Ending | null | undefined,
+  mode: string | null | undefined,
+): string {
+  const failed = ending?.first_failed ?? null;
+  if (mode !== "standard" && mode !== "diagnostic") {
+    return "A research run. It ran no gates and has no verdict.";
+  }
+  if (!ending) {
+    return "This run's ending was not kept: it closed before endings were kept, or it is still running. Its verdict cannot be shown here.";
+  }
+  if (failed && mode === "diagnostic") {
+    return `The verdict is gate ${failed}, the first that failed. Later gates ran for information only and are marked after rejection; they do not change the verdict.`;
+  }
+  if (failed)
+    return `The verdict is gate ${failed}, the first that failed. Gates after it did not run.`;
+  if (ending.status === "error") {
+    return "The run ended in an error before any gate failed. An error is never a pass, and this run has no verdict.";
+  }
+  if (ending.status === "cancelled") return "The run was cancelled. It still counts as a trial.";
+  return "No gate failed among those that ran. This is not a verification.";
+}
+
+const ERROR_SHOWN = 120;
+
+/** Why a trial has no price chart, or null when it has one. The chart needs the run's
+ * results and a futures contract to draw. */
+export function noChartText(
+  ending: Ending | null | undefined,
+  hasResults: boolean,
+  futures: boolean,
+): string | null {
+  if (hasResults && futures) return null;
+  if (hasResults) return "No price chart: this run traded no futures contract.";
+  if (!ending) {
+    return "No price chart: this run's results were not kept. It closed before results were kept, or it is still running.";
+  }
+  if (ending.status === "error") {
+    const error = ending.error ?? "no message recorded";
+    const shown = error.length > ERROR_SHOWN ? `${error.slice(0, ERROR_SHOWN)}…` : error;
+    return `No price chart: the run ended in an engine error before any results were kept (${shown}).`;
+  }
+  if (ending.status === "cancelled")
+    return "No price chart: the run was cancelled before it had results.";
+  return "No price chart: this run kept no results.";
+}
+
 export function strategyStatus(latest: LatestGated | null | undefined): Status {
   if (!latest) return { shape: "none", label: "research only" };
   return endingStatus(latest.ending, latest.mode);

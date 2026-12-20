@@ -12,7 +12,7 @@ import { Footer, Metrics, PageHead, Panel, SyntheticBadge, TopBar } from "@/comp
 import { api, NotFound, type GateRow, type RunDetail } from "@/lib/api";
 import { count, dollars, gateValue, stat } from "@/lib/format";
 import { GATES } from "@/lib/gates";
-import { endingStatus } from "@/lib/status";
+import { endingStatus, noChartText, verdictText } from "@/lib/status";
 import type { ChartTrade } from "@/lib/trades";
 
 export const metadata: Metadata = { title: "Audit report" };
@@ -38,6 +38,8 @@ export default async function ReportPage({
   const status = endingStatus(run.ending, run.mode);
   const gated = run.mode === "standard" || run.mode === "diagnostic";
   const failed = run.ending?.first_failed ?? null;
+  const futures = "root" in run.parameters;
+  const noChart = noChartText(run.ending, run.stats !== null && run.stats !== undefined, futures);
   const strategyHref = `/app/ledger?strategy=${encodeURIComponent(id)}`;
 
   return (
@@ -75,7 +77,7 @@ export default async function ReportPage({
             </>
           }
           sub={`trial ${trialNumber} / ${run.mode ?? "mode not recorded"} run / thresholds ${run.thresholds_version ?? "-"} / data until ${run.data_until ?? "-"}`}
-          lede={verdictText(run.mode, failed, gated, run.ending !== null)}
+          lede={verdictText(run.ending, run.mode)}
         />
         <Metrics
           label="Run summary"
@@ -107,7 +109,13 @@ export default async function ReportPage({
             },
           ]}
         />
-        {run.stats && "root" in run.parameters ? (
+        {noChart ? (
+          <Panel title="Price and trades" meta="no chart">
+            <div className="panel-body">
+              <p>{noChart}</p>
+            </div>
+          </Panel>
+        ) : (
           <Panel
             title="Price and trades"
             meta={`${run.parameters.root}, the contract held each session`}
@@ -124,7 +132,7 @@ export default async function ReportPage({
           >
             <TradeChart runId={run.run_id} trades={chartTrades(run)} equity={chartEquity(run)} />
           </Panel>
-        ) : null}
+        )}
         <div className="columns">
           <div className="stack">
             <GatesPanel gates={run.gates} failed={failed} gated={gated} />
@@ -171,23 +179,6 @@ function chartTrades(run: RunDetail): ChartTrade[] {
 
 function chartEquity(run: RunDetail): [number, number][] {
   return run.equity.map(([t, v]) => [Number(t), Number(v)]);
-}
-
-function verdictText(
-  mode: string | null,
-  failed: string | null,
-  gated: boolean,
-  ended: boolean,
-): string {
-  if (!gated) return "A research run. It ran no gates and has no verdict.";
-  if (!ended) {
-    return "This run's ending was not kept: it closed before endings were kept, or it is still running. Its verdict cannot be shown here.";
-  }
-  if (!failed) return "No gate failed among those that ran. This is not a verification.";
-  if (mode === "diagnostic") {
-    return `The verdict is gate ${failed}, the first that failed. Later gates ran for information only and are marked after rejection; they do not change the verdict.`;
-  }
-  return `The verdict is gate ${failed}, the first that failed. Gates after it did not run.`;
 }
 
 function GatesPanel({

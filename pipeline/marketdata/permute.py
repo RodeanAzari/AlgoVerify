@@ -20,6 +20,8 @@ contract ends at its real final close. The spread between contracts is not prese
 since each is permuted separately. A permuted price at or below zero raises.
 """
 
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 
@@ -73,4 +75,4 @@ def permute_futures(tables: FuturesTables, root: str, rng: np.random.Generator) 
         t = pd.DatetimeIndex(bars["time"]).asi8
         parts.append(_permute_contract(bars, np.searchsorted(closes, t, side="right"), rng))
     permuted = pd.concat(parts).sort_values(["root", "month", "time"]).reset_index(drop=True)
-    return FuturesTables(tables.roots, tables.sessions, tables.contracts, permuted)
+    return replace(tables, bars=permuted)  # indices, if any, are kept as they are

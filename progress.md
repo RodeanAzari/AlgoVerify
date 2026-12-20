@@ -39,8 +39,8 @@ MNQ BUILT 19 Dec (0070): `make snapshot-mnq` (NQ prices, x2/point; built, beb353
 holdout v2 (MNQ = NQ's day), `make nq-trial ROOT=MNQ MARGIN="4690 3417"` ($0.25/side).
 MNQ trial ran 20 Dec: trial 2 of nq-opening-range, $100k, rejected at gate 02 (p 0.71).
 Paper MNQ BUILT 20 Dec (0071); first run 20 Dec: error 354, paper account lacks CME L1 data
-(owner subscribing/sharing). After A4: A6 + crypto (0065), then forex A7 (0072).
-`make sample-nq-trial` finished 18 Dec: a gated synthetic trial in the sample DB for the UI.
+(owner subscribing/sharing). VIX/VXN/VIX3M/VIX9D in snapshots (0073; `*-indices`).
+After A4: A6 + crypto (0065), then forex A7 (0072).
 Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split NQ holdout (to
 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before any real gate 09 read.
 

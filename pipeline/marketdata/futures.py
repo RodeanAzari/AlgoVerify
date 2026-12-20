@@ -11,6 +11,7 @@ is a directory of Parquet tables and a manifest, written once and checked on eve
     contracts.parquet   every contract month, expired ones included, with its first and
                         last trading session
     bars.parquet        one-minute trade bars per contract; prices in ticks
+    indices.parquet     optional: daily closes of indices such as VIX (decision 0073)
 
 Prices are integers counted in the root's tick size, so ES 4800.25 is 19201 at a 0.25
 tick and a price off the tick grid cannot be stored. Tick size and multiplier are
@@ -60,13 +61,16 @@ SCHEMA: dict[str, dict[str, str]] = {
         "close": "int",
         "volume": "int",
     },
+    "indices": {"index": "str", "date": "date", "close": "decimal"},
 }
+OPTIONAL = {"indices"}  # tables a snapshot may leave out; the manifest says which it has
 # Sort order on write, which is also each table's unique key.
 KEYS: dict[str, list[str]] = {
     "roots": ["root"],
     "sessions": ["calendar", "date"],
     "contracts": ["root", "month"],
     "bars": ["root", "month", "time"],
+    "indices": ["index", "date"],
 }
 _MINUTE = np.int64(60 * 10**9)
 
@@ -77,9 +81,12 @@ class FuturesTables:
     sessions: pd.DataFrame
     contracts: pd.DataFrame
     bars: pd.DataFrame
+    indices: pd.DataFrame | None = None  # daily index closes, if the snapshot has them
 
     def items(self) -> list[tuple[str, pd.DataFrame]]:
-        return [(f.name, getattr(self, f.name)) for f in fields(self)]
+        """The tables present, in schema order."""
+        return [(f.name, getattr(self, f.name)) for f in fields(self)
+                if getattr(self, f.name) is not None]  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -158,6 +165,11 @@ def validate(tables: FuturesTables) -> None:
     if unknown.any():
         raise _fail("roots", "calendar has no sessions", tables.roots[unknown.to_numpy()])
     _validate_contracts(tables.contracts, roots, tables.sessions)
+    if tables.indices is not None:
+        bad = ~tables.indices["index"].str.fullmatch(r"[A-Z0-9]+")
+        if bad.any():
+            raise _fail("indices", "index names must be capital letters and digits",
+                        tables.indices[bad.to_numpy()])  # fmt: skip
     _validate_bars(tables.bars, tables.contracts, roots, tables.sessions)
 
 
@@ -253,6 +265,15 @@ def session_dates(times_ns: np.ndarray, calendar_sessions: pd.DataFrame) -> np.n
     return out
 
 
+def _last_date(tables: FuturesTables) -> date:
+    """The latest session or index date: neither may pass the snapshot's as-of date, so
+    a snapshot cut before a holdout holds no index value from inside it either."""
+    last = tables.sessions["date"].max()
+    if tables.indices is not None and len(tables.indices):
+        last = max(last, tables.indices["date"].max())
+    return pd.Timestamp(last).date()
+
+
 def _file_name(table: str) -> str:
     return f"{table}.parquet"
 
@@ -262,9 +283,9 @@ def write_futures_snapshot(
 ) -> str:
     """Validate and write a snapshot to a new, empty directory. Returns the snapshot_id."""
     validate(tables)
-    last = tables.sessions["date"].max().date()
+    last = _last_date(tables)
     if last > as_of:
-        raise SnapshotError(f"sessions run past as_of ({last} > {as_of})")
+        raise SnapshotError(f"sessions or indices run past as_of ({last} > {as_of})")
     directory.mkdir(parents=True, exist_ok=True)
     if any(directory.iterdir()):
         raise SnapshotError(f"{directory} is not empty; snapshots are never overwritten")
@@ -307,20 +328,23 @@ def _read_futures_snapshot(directory: Path) -> FuturesSnapshot:
     if canonical_json(manifest) != raw:
         raise SnapshotError("manifest.json is not in canonical form")
     files = manifest["files"]
-    expected = {_file_name(name) for name in SCHEMA}
-    if not isinstance(files, dict) or set(files) != expected:
+    if not isinstance(files, dict):
+        raise SnapshotError("manifest files must be a mapping")
+    names = [n for n in SCHEMA if n not in OPTIONAL or _file_name(n) in files]
+    expected = {_file_name(name) for name in names}
+    if set(files) != expected:
         raise SnapshotError(f"manifest must list exactly {sorted(expected)}")
     present = {p.name for p in directory.iterdir()} - {"manifest.json"}
     if present != expected:
         raise SnapshotError(f"unexpected files in snapshot: {sorted(present ^ expected)}")
     frames: dict[str, pd.DataFrame] = {}
-    for name in SCHEMA:
+    for name in names:
         path = directory / _file_name(name)
         if sha256_hex(path.read_bytes()) != files[path.name]:
             raise SnapshotError(f"{path.name}: hash does not match the manifest")
         frames[name] = pd.read_parquet(path)
     tables = FuturesTables(**frames)
     validate(tables)
-    if tables.sessions["date"].max().date() > date.fromisoformat(manifest["as_of"]):
-        raise SnapshotError("sessions run past as_of")
+    if _last_date(tables) > date.fromisoformat(manifest["as_of"]):
+        raise SnapshotError("sessions or indices run past as_of")
     return FuturesSnapshot(sha256_hex(raw), manifest, tables)

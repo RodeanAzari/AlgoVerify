@@ -151,6 +151,12 @@ def _futures_data(
     return futures_trial_data(read_futures_snapshot(snapshot_dir), parameters, holdout)
 
 
+def _indices_until(indices: pd.DataFrame | None, last: date) -> pd.DataFrame | None:
+    """Index closes up to and including ``last`` (decision 0073): a cut before the holdout,
+    or a look-ahead rerun's cut, keeps no index value from after it."""
+    return None if indices is None else indices[indices["date"] <= pd.Timestamp(last)]
+
+
 def futures_trial_data(
     snapshot: FuturesSnapshot, parameters: dict[str, str], holdout: HoldoutWindows | None
 ) -> _TrialData:
@@ -172,6 +178,7 @@ def futures_trial_data(
             tables,
             bars=tables.bars[tables.bars["time"] < close],
             sessions=tables.sessions[tables.sessions["close"] <= close],
+            indices=_indices_until(tables.indices, data_until),
         )
         sessions = [(d, c) for d, c in sessions if d <= data_until]
 
@@ -182,7 +189,8 @@ def futures_trial_data(
 
     def write_until(dest: Path, cut: date) -> Path:
         end = pd.Timestamp(closes_at[cut])
-        cut_tables = replace(tables, bars=tables.bars[tables.bars["time"] < end])
+        cut_tables = replace(tables, bars=tables.bars[tables.bars["time"] < end],
+                             indices=_indices_until(tables.indices, cut))  # fmt: skip
         return write_lean_futures(cut_tables, root, lean, dest, margin=margin)
 
     def write_permuted(dest: Path, rng: np.random.Generator) -> Path:

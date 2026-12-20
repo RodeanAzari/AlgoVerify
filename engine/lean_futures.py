@@ -82,6 +82,26 @@ def price_text(ticks: int, tick_size: Decimal) -> str:
     return format(Decimal(ticks) * tick_size, "f")
 
 
+INDICES_FILE = "indices.csv"  # in the mounted folder: /Lean/Data/future/cme/indices.csv
+
+
+def previous_closes(tables: FuturesTables, root: str) -> pd.DataFrame:
+    """For each session of ``root``'s calendar, each index's latest close dated before the
+    session (decision 0073): the value known when the session opened, so a strategy
+    cannot see the session's own close. Empty where the index has no earlier close."""
+    if tables.indices is None:
+        raise ConversionError("the snapshot holds no indices")
+    calendar = tables.roots.set_index("root").loc[root, "calendar"]
+    sessions = tables.sessions.loc[tables.sessions["calendar"] == calendar, "date"]
+    days = sessions.sort_values().to_numpy()
+    out = pd.DataFrame({"session": pd.DatetimeIndex(days).strftime("%Y-%m-%d")})
+    for index, rows in tables.indices.sort_values(["index", "date"]).groupby("index", sort=True):
+        before = np.searchsorted(rows["date"].to_numpy(), days, side="left") - 1
+        closes = rows["close"].to_numpy()
+        out[str(index)] = [closes[i] if i >= 0 else "" for i in before]
+    return out
+
+
 def write_lean_futures(
     tables: FuturesTables,
     root: str,
@@ -90,7 +110,8 @@ def write_lean_futures(
     *,
     margin: tuple[int, int],
 ) -> Path:
-    """Write every contract of ``root`` under ``out``; returns the folder to mount.
+    """Write every contract of ``root`` under ``out``; returns the folder to mount. With
+    indices in ``tables``, also ``indices.csv``: ``previous_closes``.
 
     ``margin`` is the (initial, maintenance) margin per contract in dollars that LEAN
     uses for buying power. The snapshot does not hold margins, so the caller states
@@ -151,6 +172,8 @@ def write_lean_futures(
         stamp = day.strftime("%Y%m%d")
         _zip(minute / f"{stamp}_quote.zip", {})
         _zip(minute / f"{stamp}_openinterest.zip", {})
+    if tables.indices is not None:
+        (cme / INDICES_FILE).write_text(previous_closes(tables, root).to_csv(index=False))
     margins = cme / "margins"
     margins.mkdir()
     (margins / f"{lean.ticker.upper()}.csv").write_text(

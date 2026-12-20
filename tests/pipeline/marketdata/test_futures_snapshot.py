@@ -239,3 +239,55 @@ def test_errors_never_carry_prices() -> None:
     with pytest.raises(SnapshotError) as err:
         validate(_set("bars", 0, "high", 19199))
     assert "1919" not in str(err.value)
+
+
+def _with_indices() -> FuturesTables:
+    ix = pd.DataFrame({"index": _str(["VIX", "VIX", "VXN"]),
+                       "date": _dates(["2024-01-02", "2024-01-03", "2024-01-03"]),
+                       "close": _str(["17.5", "18.25", "20"])})  # fmt: skip
+    return replace(valid(), indices=ix)
+
+
+def test_indices_are_optional_kept_exactly_and_part_of_the_id(tmp_path: Path) -> None:
+    # Decision 0073: snapshots written before indices existed keep their ids and read
+    # back with none; a snapshot with them lists the file and has its own id.
+    plain = write_futures_snapshot(tmp_path / "p", valid(), as_of=AS_OF, source=SOURCE)
+    with_ix = write_futures_snapshot(tmp_path / "i", _with_indices(), as_of=AS_OF, source=SOURCE)
+    assert plain != with_ix
+    p, i = read_futures_snapshot(tmp_path / "p"), read_futures_snapshot(tmp_path / "i")
+    assert p.tables.indices is None and "indices.parquet" not in p.manifest["files"]  # type: ignore[operator]
+    assert i.tables.indices is not None
+    expected = _with_indices().indices
+    assert expected is not None
+    pd.testing.assert_frame_equal(i.tables.indices, expected, check_dtype=True)
+    (tmp_path / "i/indices.parquet").rename(tmp_path / "p/indices.parquet")
+    with pytest.raises(SnapshotError, match="unexpected files"):  # not on the manifest
+        read_futures_snapshot(tmp_path / "p")
+    with pytest.raises(SnapshotError, match="unexpected files"):  # listed, but gone
+        read_futures_snapshot(tmp_path / "i")
+
+
+def test_an_index_close_after_as_of_is_refused(tmp_path: Path) -> None:
+    # A snapshot cut before a holdout must not carry index values from inside it.
+    t = _with_indices()
+    assert t.indices is not None
+    t.indices.loc[2, "date"] = pd.Timestamp("2024-01-08")
+    with pytest.raises(SnapshotError, match="run past as_of"):
+        write_futures_snapshot(tmp_path / "s", t, as_of=AS_OF, source=SOURCE)
+
+
+@pytest.mark.parametrize(
+    ("col", "value", "reason"),
+    [("close", "0", "positive decimals"), ("close", "-1", "positive decimals"),
+     ("close", "1e1", "positive decimals"), ("index", "vix", "capital letters"),
+     ("index", "VIX", "duplicate")],
+)  # fmt: skip
+def test_bad_index_rows_are_refused(col: str, value: str, reason: str) -> None:
+    t = _with_indices()
+    assert t.indices is not None
+    if reason == "duplicate":
+        t.indices.loc[2, "index"] = "VIX"  # VIX on the 3rd is already there
+    else:
+        t.indices.loc[0, col] = value
+    with pytest.raises(SnapshotError, match=reason):
+        validate(t)

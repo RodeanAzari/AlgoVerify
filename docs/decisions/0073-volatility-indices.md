@@ -1,0 +1,17 @@
+# 0073 — VIX, VXN, VIX3M and VIX9D in the engine
+
+Date: 2026-12-20. Status: accepted (owner, 20 Dec: "Lets add the vix, vxn, and vix3m and vix9d data to the engine"; "ya makes sense" to the plan). Outside A4's phase plan, at the owner's request.
+
+**Why.** Volatility regime is a common filter for intraday index futures. VXN is the Nasdaq-100's own volatility index, the match for NQ and MNQ; VIX9D, VIX and VIX3M give the term structure.
+
+**Data.** Cboe publishes each index's daily history as a free CSV. `make cboe-download` keeps the files as they came under `~/algoverify-data/cboe/<date>/`, with `SHA256SUMS` and `REQUEST.txt`. Coverage: VIX from 1990, VXN and VIX3M from September 2009, VIX9D from January 2011 (so a strategy on VIX9D starts in 2011; the NQ data starts in June 2010).
+- Only NYSE trading days are kept. Since 2022 Cboe prints VIX on US market holidays from its overnight session; that is not a regular close. Those days (and 11 June 2004, VXN's 2 April and 24 December 2021) are dropped and listed in the snapshot's manifest.
+- History starts on 1 January 2000: VIX's file lacks four trading days in the 1990s. After that, a trading day with no close stops the build. Nothing is filled.
+
+**Snapshot.** The futures snapshot gains an optional `indices` table (index, date, close as a decimal string). Snapshots without it keep their ids. An index date may not pass the snapshot's as-of date, so a development snapshot holds no index value from inside the holdout. `make snapshot-indices CBOE=<folder>` derives `nq-databento-20231201-indices` (e79a8010…) and `mnq-from-nq-20231201-indices` (96a5340d…); the manifest names the source snapshot and the Cboe files' hash. The holdout store's snapshot does not have them yet: a strategy that reads indices needs that copy rebuilt before gate 09, or gate 09 errors (never passes).
+
+**What a strategy sees.** `indices.csv` beside its LEAN data (`/Lean/Data/future/cme/indices.csv`): one row per session of the root's calendar, each index's latest close dated before the session, empty where there is none. Cboe's close (16:15 New York) of the day before is known before the CME session opens (18:00), so the value holds for the whole session, and the session's own close cannot be read. The holdout cut and every look-ahead rerun's cut drop later index values, as they drop bars; permuted markets keep the indices unpermuted.
+
+**Not done.** No strategy reads the indices yet. Paper trading does not fetch them; for a daily filter the runner can read yesterday's close from the same free Cboe file. They are not shown on the trial chart.
+
+**Tested.** `tests/pipeline/marketdata/test_cboe.py`: exact closes; a holiday print dropped and recorded; a missing day refused; pre-2000 holes not kept; ten malformed files refused; a changed file refused; the download's files, hashes and time; the snapshot cut at its as-of with its sources named. `tests/pipeline/marketdata/test_futures_snapshot.py`: indices optional, exact and in the id; a file off the manifest refused; a date past as-of refused; bad rows refused. `tests/pipeline/test_indices.py`: previous closes worked by hand (a holiday, an index starting late); the file written only with indices; the holdout and look-ahead cuts; permuted markets keep them; in LEAN, an algorithm reads the file line for line and the opening-range strategy fills as the reference says with it mounted. Checked on the real data: the 17 March 2020 session sees 16 March's 82.69. Twelve planted bugs were each caught.

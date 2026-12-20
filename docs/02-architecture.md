@@ -77,6 +77,7 @@ Every run records: spec hash, code hash, parameters, random seed, data snapshot 
 - Keep as-traded and adjusted prices separately. Signals computed on split-adjusted prices see the future.
 - The universe includes delisted names, with point-in-time index membership.
 - The holdout slice is cut by date, stored in a separate bucket, and never downloaded to a developer machine.
+- Daily index closes (VIX, VXN, VIX3M, VIX9D from Cboe) ride in a futures snapshot's optional `indices` table and are cut with it, at its as-of date and at every holdout and look-ahead cut. A strategy reads `indices.csv` beside its LEAN data (`/Lean/Data/future/cme/indices.csv`): for each session, each index's latest close dated before it, never the session's own (`decisions/0073-volatility-indices.md`).
 
 ## Environments
 

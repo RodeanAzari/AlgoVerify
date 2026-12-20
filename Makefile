@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq snapshot-mnq
+.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq snapshot-mnq cboe-download snapshot-indices
 
 setup:
 	uv sync
@@ -197,4 +197,16 @@ snapshot-nq:
 snapshot-mnq:
 	uv run python -m pipeline.marketdata.micro $(NQ_SNAPSHOT) \
 		$(HOME)/algoverify-data/snapshots/mnq-from-nq-$(subst -,,$(NQ_DATA_END)) --micro MNQ
+
+# Cboe's free daily VIX, VXN, VIX3M and VIX9D history, kept with its hashes (0073).
+cboe-download:
+	uv run python -m pipeline.marketdata.cboe download \
+		$(HOME)/algoverify-data/cboe/$(shell date -u +%Y%m%d)
+
+# The NQ and MNQ development snapshots with those indices, cut where the prices end (0073).
+snapshot-indices:
+	@test -n "$(CBOE)" || (echo "usage: make snapshot-indices CBOE=<cboe-download folder>" && exit 1)
+	uv run python -m pipeline.marketdata.cboe snapshot $(NQ_SNAPSHOT) $(CBOE) $(NQ_SNAPSHOT)-indices
+	uv run python -m pipeline.marketdata.micro $(NQ_SNAPSHOT)-indices \
+		$(HOME)/algoverify-data/snapshots/mnq-from-nq-$(subst -,,$(NQ_DATA_END))-indices --micro MNQ
 

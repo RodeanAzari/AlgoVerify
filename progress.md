@@ -9,7 +9,7 @@ Last updated: 2026-12-20 (session 12).
 
 **Track A, phase A4: paper trading** (`docs/12-owner-first.md`). Paper only (owner 17 Dec, 0057):
 gates, then paper, then hand-over; the owner trades live outside AlgoVerify. A0-A3 exits met
-1-8 Dec (0042, 0049). Track B paused (`docs/08-roadmap.md`). First market NQ, Databento (0023).
+1-8 Dec (0042, 0049). PERSONAL TOOL (0072, 20 Dec): Track B and A5 AI layer cancelled. First market NQ, Databento (0023).
 A4 exit test: thirty days of paper trading reconcile with a rerun over the same dates.
 A4 steps 1-5 all BUILT (0051-0063), tested against fakes; none run on IBKR yet: controls and
 kill switch; IBKR runner `make paper MARKET=MNQ` (0071); `make reconcile`; `make monitor` + `/app/paper`;
@@ -38,7 +38,8 @@ trades, where a strategy fails, live progress. Plan, in order, each its own comm
 MNQ BUILT 19 Dec (0070): `make snapshot-mnq` (NQ prices, x2/point; built, beb353d2...),
 holdout v2 (MNQ = NQ's day), `make nq-trial ROOT=MNQ MARGIN="4690 3417"` ($0.25/side).
 MNQ trial ran 20 Dec: trial 2 of nq-opening-range, $100k, rejected at gate 02 (p 0.71).
-Paper MNQ BUILT 20 Dec (0071); first IB Gateway run is the owner's. After A4: A6 + crypto (0065).
+Paper MNQ BUILT 20 Dec (0071); first run 20 Dec: error 354, paper account lacks CME L1 data
+(owner subscribing/sharing). After A4: A6 + crypto (0065), then forex A7 (0072).
 `make sample-nq-trial` finished 18 Dec: a gated synthetic trial in the sample DB for the UI.
 Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split NQ holdout (to
 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before any real gate 09 read.

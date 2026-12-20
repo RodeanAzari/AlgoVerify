@@ -1,5 +1,7 @@
 # Roadmap
 
+> **History, not a plan.** AlgoVerify is a personal tool; the customer product this file describes is cancelled (`decisions/0072-personal-tool.md`).
+
 **This file is Track B, the product for customers. It is not started.** The owner-first build, Track A, comes first and is set out in `12-owner-first.md`. Track B begins only when the owner decides to sell. Anything Track A has already built (the pipeline, the ledger, futures, options, the AI layer) is reused, not rebuilt, so the efforts below will shrink.
 
 Build the pipeline first, release a free trade-log audit third, and add the AI layer only after people have paid for something. Effort figures are rough estimates for one experienced Python developer.

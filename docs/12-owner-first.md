@@ -1,8 +1,8 @@
 # Owner-first build (Track A)
 
-Decided on 1 December 2026. AlgoVerify is built for the owner's own trading first, as a local, single-user engine. The product for customers (Track B, `08-roadmap.md`) starts only when the owner says so. No commercial data licence, lawyer, hosting or billing is bought before then.
+Decided on 1 December 2026. AlgoVerify is built for the owner's own trading, as a local, single-user engine. Since 20 December 2026 it is only that (`decisions/0072-personal-tool.md`): the product for customers (Track B, `08-roadmap.md`) and the AI layer (A5) are cancelled, and the product-only rules are retired.
 
-The owner trades futures, options and intraday. Track A is ordered for that.
+The owner trades futures, options and intraday, and wants crypto futures and forex tested too. Track A is ordered for that.
 
 ## What Track A is
 
@@ -11,9 +11,9 @@ The owner trades futures, options and intraday. Track A is ordered for that.
 - Three things the product does not have yet: research mode, a counted optimiser, and paper and live trading through the owner's own broker account.
 - Cheap personal-use data. Results made on it are for the owner only and are never shown to anyone else.
 
-## What waits for Track B
+## Not built (cancelled with Track B, 0072)
 
-Accounts, workspaces and row-level security; billing; the public pages; the trade-log upload flow for strangers; per-customer sandbox isolation; commercial data; legal review; verified public reports; the agent connection. Write Track A code so these can be added without a rewrite: keep `workspace_id` on every table with a single local workspace, and keep customer-facing code paths out of the pipeline.
+Accounts, billing, public pages, the trade-log upload flow for strangers, per-customer sandboxes, commercial data, legal review, verified public reports, the agent connection. The existing `workspace_id` columns and row-level security stay; new code need not add them.
 
 ## Phases
 
@@ -26,10 +26,12 @@ Effort is a rough estimate for one developer. Build only the current phase, name
 | A2 Pipeline, research mode, viewer | Gates 00 to 08; research mode; counted optimiser; local results viewer | 9 to 13 weeks | Random-entry and deliberately overfit strategies are rejected every time, including ones found by the optimiser |
 | A3 Holdout and portfolio | Gate 09 with the holdout lock; portfolio view | 3 to 5 weeks | A second read of the holdout is refused; two strategies show combined drawdown and correlation |
 | A4 Paper trading | Paper trading on IBKR; monitoring and reconciliation (gate 11); hand-over to the owner, who trades live outside AlgoVerify (`decisions/0057-paper-only.md`) | 4 to 6 weeks | Thirty days of paper trading reconcile with a rerun over the same dates |
-| A5 AI layer | Plain English, a paper or Pine Script to an approved spec and a checked build | 7 to 10 weeks | AI builds of the owner's hand-coded strategies give matching trade lists |
+| ~~A5 AI layer~~ | Cancelled (0072): the owner writes specs and code with Claude sessions | | |
 | A6 Options | Steps 6a, 6b and 6c in `11-options.md` | 8 to 12 weeks for 6a | 6a reproduces Cboe's PutWrite and BuyWrite indices from raw data |
+| Crypto futures | CME bitcoin and ether futures on the futures path (`decisions/0065-options-and-crypto-next.md`) | not estimated | A trial on real CME crypto data, every run logged |
+| A7 Forex | Forex backtesting (owner, 20 Dec, 0072): CME FX futures on the futures path, or spot FX with rollover costs; the path is the owner's to choose | not estimated | not set |
 
-The owner can test futures ideas properly at the end of A2, roughly 14 to 21 weeks in. A2's exit test is run by `make exit-harness` (`decisions/0042-a2-exit-harness.md`). A5 and A6 can be swapped; after A4 the owner wants options (A6) and crypto testing first (`decisions/0065-options-and-crypto-next.md`). Gate 10, the second engine, moves to Track B unless the owner asks for it earlier.
+The owner can test futures ideas properly at the end of A2, roughly 14 to 21 weeks in. A2's exit test is run by `make exit-harness` (`decisions/0042-a2-exit-harness.md`). After A4 come options (A6) and CME crypto futures (`decisions/0065-options-and-crypto-next.md`), then forex (A7); the owner may change the order. Gate 10, the second engine, is not planned unless the owner asks for it.
 
 ## Research mode
 

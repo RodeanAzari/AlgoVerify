@@ -1,5 +1,7 @@
 # Product
 
+> **History, not a plan.** AlgoVerify is a personal tool; the customer product this file describes is cancelled (`decisions/0072-personal-tool.md`).
+
 ## What AlgoVerify is
 
 An independent audit that tells a trader, and anyone the trader shows it to, whether a backtest can be trusted. It is not a trading platform and does not try to match QuantConnect on data, asset classes or brokers.

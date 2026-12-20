@@ -1,5 +1,7 @@
 # Compliance and copy
 
+> **Mostly history.** AlgoVerify is a personal tool (`decisions/0072-personal-tool.md`); the customer rules here are retired. The data-licence sections still bind the owner's own use.
+
 Nothing here is legal advice. It records the constraints the product is designed around until a securities lawyer says otherwise. The owner is in Ontario and expects US customers, so both sets of rules matter. Legal review must be complete before the first customer.
 
 ## The line the product must not cross

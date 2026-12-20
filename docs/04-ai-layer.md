@@ -1,5 +1,7 @@
 # The AI layer
 
+> **Cancelled** (`decisions/0072-personal-tool.md`): there is no AI layer; the owner writes specs and code with Claude sessions. The spec format and fidelity checks described here are still what the engine uses.
+
 Built in phase 4, after the pipeline is proven on hand-written strategies. If AI-written strategies enter an unproven pipeline, an AI bug cannot be told from a pipeline bug.
 
 The AI's job is translation and bookkeeping. It never judges its own work. Every handoff is checked by something that executes the strategy, because reading code is not enough: in published tests, models that compiled every task still built the wrong strategy in a large share of cases, and an AI reviewer passed them.

@@ -337,10 +337,21 @@ def _spec_root(spec: Spec) -> str:
     return spec.universe.root
 
 
+def market_spec(root: object) -> Spec:
+    """The opening-range spec on the market a trial or deployment recorded, NQ or MNQ."""
+    if not isinstance(root, str) or root not in LISTINGS:
+        raise RefusedError(f"live trading knows no market {root!r}")
+    return opening_range_spec(root)
+
+
 def check(on_record: DeploymentOnRecord, spec: Spec, algorithm: Path) -> None:
-    """Refuse a deployment still running, or one whose code or parameters have changed."""
+    """Refuse a deployment still running, one on another market, or one whose code or
+    parameters have changed."""
     if not on_record.stopped:
         raise RefusedError("the deployment has not stopped")
+    if on_record.started.get("root") != _spec_root(spec):
+        raise RefusedError(f"the deployment traded {on_record.started.get('root')!r}, "
+                           f"not {_spec_root(spec)}")  # fmt: skip
     if hash_code(algorithm) != on_record.code_hash:
         raise RefusedError("the LEAN algorithm has changed since the deployment ran")
     params = payload_hash({k: str(p.value) for k, p in spec.parameters.items()})
@@ -419,8 +430,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     _, app = local_engines(args.database)
     try:
+        traded = deployment_on_record(app, args.workspace, args.deployment).started.get("root")
         result, report = reconcile(app, args.workspace, args.deployment,
-                                   spec=opening_range_spec("NQ"),
+                                   spec=market_spec(traded),
                                    clock=lambda: datetime.now(UTC))  # fmt: skip
     except (RefusedError, LookupError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)

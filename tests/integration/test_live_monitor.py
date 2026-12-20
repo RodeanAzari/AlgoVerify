@@ -17,6 +17,8 @@ from uuid import uuid4
 
 import pytest
 
+from live import exit_check
+from live.exit_check import trial_spec
 from live.monitor import Monitoring, load_monitor_config, monitor
 from live.reconcile import RefusedError
 from live.run import ALGORITHM
@@ -170,3 +172,22 @@ def test_no_deployment_yet_is_no_measurement(
     assert date.fromisoformat(json.loads(m.report.read_text())["made_at"][:10]) == date(
         2026, 12, 17
     )
+
+
+def test_the_commands_take_the_market_from_the_trial(
+    dbs: Databases, tmp_path: Path, snapshot_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The monitor, exit check, rule sheet and handover read the spec from the trial's own
+    # parameters, so an MNQ trial is never measured as NQ (decision 0071).
+    ws = _ws(dbs)
+    synthetic = _trial(dbs, ws, snapshot_dir, tmp_path, None)  # SYN_NQ: no live market
+    run_id = synthetic.record.run_id
+    with pytest.raises(RefusedError, match="knows no market 'SYN_NQ'"):
+        trial_spec(dbs.app, ws, run_id)
+    with pytest.raises(LookupError):
+        trial_spec(dbs.app, ws, "no-such-trial")
+    # The synthetic snapshot has no MNQ to run a trial on: the same trial as MNQ recorded it.
+    real = exit_check.trial_run(dbs.app, ws, run_id)
+    as_mnq = real.model_copy(update={"parameters": {**real.parameters, "root": "MNQ"}})
+    monkeypatch.setattr(exit_check, "trial_run", lambda db, w, r: as_mnq)
+    assert trial_spec(dbs.app, ws, run_id).universe.root == "MNQ"  # type: ignore[union-attr]

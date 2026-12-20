@@ -64,7 +64,8 @@ class Wired:
         self.qualified: list[IBContract | None] = [IB_NQ]
         self.history: list[BarData] = []
         self.history_asked: list[tuple[Any, ...]] = []
-        monkeypatch.setattr(self.ib, "qualifyContracts", lambda *c: self.qualified)
+        self.asked: list[IBContract] = []
+        monkeypatch.setattr(self.ib, "qualifyContracts", self._qualify)
         monkeypatch.setattr(self.ib, "reqRealTimeBars", self._bars)
         monkeypatch.setattr(self.ib, "placeOrder", self._place)
         monkeypatch.setattr(self.ib, "cancelOrder", lambda o: self.cancelled.append(o.orderId))
@@ -72,6 +73,10 @@ class Wired:
         monkeypatch.setattr(self.ib, "waitOnUpdate", lambda timeout: True)
         monkeypatch.setattr(self.ib, "reqHistoricalData", self._history)
         self.broker = IBKRBroker(self.ib)
+
+    def _qualify(self, *contracts: IBContract) -> list[IBContract | None]:
+        self.asked.extend(contracts)
+        return self.qualified
 
     def _bars(self, contract: IBContract, *args: Any, **kwargs: Any) -> RealTimeBarList:
         self.bars.contract = contract
@@ -122,6 +127,15 @@ def w(monkeypatch: pytest.MonkeyPatch) -> Wired:
     wired = Wired(monkeypatch)
     wired.broker.subscribe(NQ)
     return wired
+
+
+@pytest.mark.parametrize("root", ["NQ", "MNQ"])
+def test_nq_and_mnq_are_asked_for_on_cme(monkeypatch: pytest.MonkeyPatch, root: str) -> None:
+    wired = Wired(monkeypatch)
+    wired.broker.subscribe(Contract(root, 202406))
+    [asked] = wired.asked
+    assert (asked.secType, asked.symbol, asked.lastTradeDateOrContractMonth, asked.exchange,
+            asked.currency) == ("FUT", root, "202406", "CME", "USD")  # fmt: skip
 
 
 def test_five_second_bars_arrive_in_utc_with_prices_unchanged(w: Wired) -> None:

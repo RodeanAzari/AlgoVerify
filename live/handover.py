@@ -35,7 +35,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Engine
 
 from live.config import LiveConfig, load_live_config
-from live.exit_check import ExitConfig, load_exit_config
+from live.exit_check import ExitConfig, load_exit_config, trial_spec
 from live.exit_check import trial_run as load_trial
 from live.program import PLAN, ProgramPlan, plan_json
 from live.reconcile import RefusedError
@@ -151,7 +151,7 @@ def handover(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    from pipeline.futures_trial import local_engines, opening_range_spec
+    from pipeline.futures_trial import local_engines
 
     parser = argparse.ArgumentParser(prog="live.handover", description=__doc__.split("\n")[0])
     parser.add_argument("--database", required=True)
@@ -162,7 +162,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     _, app = local_engines(args.database)
     try:
-        folder = handover(app, args.workspace, args.trial, spec=opening_range_spec("NQ"),
+        spec = trial_spec(app, args.workspace, args.trial)
+        folder = handover(app, args.workspace, args.trial, spec=spec,
                           exit_config=load_exit_config(args.exit_config),
                           config=load_live_config(args.config),
                           clock=lambda: datetime.now(UTC))  # fmt: skip

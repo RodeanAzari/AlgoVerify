@@ -1,0 +1,15 @@
+# 0071 — Paper trading MNQ
+
+Date: 2026-12-20. Status: accepted (owner, 18 Dec: MNQ, then paper MNQ; "looks good, lets continue", 20 Dec).
+
+**Why.** The owner trades MNQ, and MNQ's trial (0070) is the one with results. `live/` named NQ in its contract listings, its IBKR exchange map and every command.
+
+**What.**
+- **Listing and exchange.** `live/schedule.py` lists MNQ as NQ: CME calendar, tick 0.25, March, June, September and December, last trade the third Friday; $2 a point (CME's contract specifications). `live/ibkr.py` asks IBKR for MNQ on CME, as NQ.
+- **The market is always named.** `python -m live.run --market MNQ` (`make paper MARKET=MNQ`) has no default: NQ is ten times MNQ's size, and the account that could not hold one NQ contract (0060) must not get one by omission.
+- **A deployment records its market.** `deployment_started` gains `root`. NQ and MNQ run the same algorithm (code hash) with the same parameters, so without it the monitor, exit check and rule sheet would count an MNQ deployment towards an NQ trial, priced at $20 a point. They now count only deployments whose recorded market is the trial's, and call the rest "a different market"; a deployment with no market on record (none exist in the owner's ledger) counts for nothing. `deployment_started` from LEAN's simulated broker (0051) still omits it: those run any strategy, not only futures.
+- **The commands read the market from the record.** `make monitor`, `paper-exit`, `rule-sheet` and `handover` take the spec's market from the trial's own `root` parameter; `make reconcile` takes it from the deployment's record and refuses a spec on another market. A market `live/` does not list (the synthetic `SYN_NQ`, anything else) is refused.
+
+**Not changed.** The risk guard, the runner, the kill switch and live config 1 (placeholder limits) are the same for both markets: the runner prices positions with the listing's multiplier. Reconciliation reruns at the backtest's own cash and margin (`futures_trial.CASH`, `MARGIN`), well above one MNQ contract.
+
+**Tested.** Counting by market, both ways, and a deployment without one (`tests/live/test_monitor.py`); the spec from a recorded market and refusals (`tests/live/test_reconcile.py`); MNQ's schedule equal to NQ's through 2027 at $2 a point (`test_schedule.py`); MNQ and NQ asked for on CME (`test_ibkr.py`); `--market` required and limited to NQ and MNQ (`test_run.py`); the deployment record naming its market (`tests/integration/test_live_ibkr_runner.py`); reconcile refusing NQ as MNQ (`test_live_reconcile.py`); the commands' spec read from the trial (`test_live_monitor.py`). The integration deployments trade synthetic data whose record was already renamed to NQ for LEAN; they are now recorded as NQ too. Eight planted bugs were each caught: the market check dropped from counting and from reconcile; the root left out of the record; MNQ at $20; MNQ's exchange missing; the commands fixed on NQ; `--market` defaulting to NQ; any string accepted as a market. First runs against IB Gateway paper are the owner's.

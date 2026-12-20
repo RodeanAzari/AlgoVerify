@@ -31,7 +31,7 @@ from sqlalchemy.exc import NoResultFound
 from live.ledger import DeploymentOnRecord, deployments_of, reconciliations_of
 from live.monitor import counted
 from live.reconcile import REPORTS as RECONCILIATION
-from live.reconcile import RefusedError
+from live.reconcile import RefusedError, market_spec
 from live.record import FILE
 from live.run import ROOT
 from pipeline.ledger.canonical import JSONValue, payload_hash, sha256_hex
@@ -173,6 +173,11 @@ def trial_run(db: Engine, workspace_id: str, run_id: str) -> RunRecord:
             raise LookupError(f"no trial {run_id} in workspace {workspace_id}") from None
 
 
+def trial_spec(db: Engine, workspace_id: str, run_id: str) -> Spec:
+    """The opening-range spec on the market the trial ran, as its parameters record it."""
+    return market_spec(trial_run(db, workspace_id, run_id).parameters.get("root"))
+
+
 def _deployment_json(r: Reconciled) -> dict[str, Any]:
     return {
         "deployment_id": r.deployment_id,
@@ -237,7 +242,7 @@ def exit_check(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    from pipeline.futures_trial import local_engines, opening_range_spec
+    from pipeline.futures_trial import local_engines
 
     parser = argparse.ArgumentParser(prog="live.exit_check", description=__doc__.split("\n")[0])
     parser.add_argument("--database", required=True)
@@ -248,7 +253,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     _, app = local_engines(args.database)
     config = load_exit_config(args.config)
     try:
-        e = exit_check(app, args.workspace, args.trial, spec=opening_range_spec("NQ"),
+        spec = trial_spec(app, args.workspace, args.trial)
+        e = exit_check(app, args.workspace, args.trial, spec=spec,
                        config=config, clock=lambda: datetime.now(UTC))  # fmt: skip
     except (RefusedError, LookupError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)

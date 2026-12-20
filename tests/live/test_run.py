@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from live.broker import is_paper
-from live.run import LIVE, TRADING_FILES, live_code_hash, opening_range, windows_alert
+from live.run import LIVE, TRADING_FILES, live_code_hash, main, opening_range, windows_alert
 from live.schedule import live_schedule
 from pipeline.futures_trial import opening_range_spec
 from pipeline.marketdata.rolls import SessionsBeforeLastTrade
@@ -110,3 +110,14 @@ def test_nothing_in_the_folder_is_unhashed(tmp_path: Path) -> None:
     assert unhashed == {"config.py", "deploy.py", "exit_check.py", "handover.py", "kill.py",
                         "ledger.py", "monitor.py", "program.py", "reconcile.py",
                         "rule_sheet.py", "simulated.py", "viewer.py"}  # fmt: skip
+
+
+def test_the_market_is_always_named_and_known(capsys: pytest.CaptureFixture[str]) -> None:
+    # NQ is ten times MNQ's size: the command never picks one for the owner. Both
+    # refusals come before anything connects or is recorded.
+    base = ["--database", "x", "--workspace", "w", "--strategy-id", "s", "--config", "1"]
+    for extra in ([], ["--market", "ES"], ["--market", "SYN_NQ"]):
+        with pytest.raises(SystemExit) as exit_:
+            main(base + extra)
+        assert exit_.value.code == 2
+    assert "--market" in capsys.readouterr().err

@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-19 (session 12).
+Last updated: 2026-12-20 (session 12).
 
 ## Where we are
 
@@ -12,12 +12,12 @@ gates, then paper, then hand-over; the owner trades live outside AlgoVerify. A0-
 1-8 Dec (0042, 0049). Track B paused (`docs/08-roadmap.md`). First market NQ, Databento (0023).
 A4 exit test: thirty days of paper trading reconcile with a rerun over the same dates.
 A4 steps 1-5 all BUILT (0051-0063), tested against fakes; none run on IBKR yet: controls and
-kill switch; IBKR runner `make paper`; `make reconcile`; `make monitor` + `/app/paper`;
+kill switch; IBKR runner `make paper MARKET=MNQ` (0071); `make reconcile`; `make monitor` + `/app/paper`;
 `make paper-exit` (draft marks), `make rule-sheet`, `make handover` (owner's program folder).
 Waits on the owner: paper login (IB Gateway paper, port 4002, `make paper`, list in 0052), real
 risk limits, exit-check marks, monitoring alert, off-machine backup copies.
 
-## NOW: MNQ trial (0070). UI plan steps 1-5 done (owner, 18 Dec; memory "ui-is-priority")
+## NOW: paper MNQ BUILT (0071). UI plan steps 1-5 done (owner, 18 Dec; memory "ui-is-priority")
 Owner could not follow the work until shown a diagram; wants to SEE runs: price chart with
 trades, where a strategy fails, live progress. Plan, in order, each its own commit + verify:
 1. `make ui` (owner ledger) / `make ui-sample` (`infra/ui.sh`: API 8000, live 8001, web 3000).
@@ -37,8 +37,8 @@ trades, where a strategy fails, live progress. Plan, in order, each its own comm
    Owner to look at it (no design file). Trial page says why it has no chart (b6fa758).
 MNQ BUILT 19 Dec (0070): `make snapshot-mnq` (NQ prices, x2/point; built, beb353d2...),
 holdout v2 (MNQ = NQ's day), `make nq-trial ROOT=MNQ MARGIN="4690 3417"` ($0.25/side).
-Next: owner confirms strategy id + cash, then the real MNQ trial (158 LEAN runs, hours; no
-tracked edits meanwhile). Then paper MNQ in live/. After A4: options (A6) + crypto (0065).
+MNQ trial ran 20 Dec: trial 2 of nq-opening-range, $100k, rejected at gate 02 (p 0.71).
+Paper MNQ BUILT 20 Dec (0071); first IB Gateway run is the owner's. After A4: A6 + crypto (0065).
 `make sample-nq-trial` finished 18 Dec: a gated synthetic trial in the sample DB for the UI.
 Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split NQ holdout (to
 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before any real gate 09 read.

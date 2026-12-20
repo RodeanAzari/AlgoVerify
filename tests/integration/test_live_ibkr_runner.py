@@ -98,6 +98,7 @@ def test_a_deployment_is_recorded_before_it_trades_and_when_it_ends(
     assert kinds == [EventKind.DEPLOYMENT_STARTED, EventKind.DEPLOYMENT_STOPPED]
     started, stopped = payloads
     assert started["broker"] == "ibkr-paper" and started["config_version"] == 1
+    assert started["root"] == MARKET.root  # the market traded, as the monitor counts it
     assert len(str(started["live_code_hash"])) == 64
     assert stopped == {"deployment_id": started["deployment_id"], "reason": "finished",
                        "fills": 2, "error": None}  # fmt: skip

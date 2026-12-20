@@ -33,8 +33,13 @@ class Listing:
 
 
 # NQ: quarterly, last trade on the third Friday of the contract month (every NQ
-# contract in the owner's Databento data, 2010 to 2028, agrees).
-LISTINGS = {"NQ": Listing("CMES", "0.25", "20", (3, 6, 9, 12))}
+# contract in the owner's Databento data, 2010 to 2028, agrees). MNQ lists the same
+# months with the same last trading day, at $2 a point (CME's contract specifications;
+# decision 0070).
+LISTINGS = {
+    "NQ": Listing("CMES", "0.25", "20", (3, 6, 9, 12)),
+    "MNQ": Listing("CMES", "0.25", "2", (3, 6, 9, 12)),
+}
 _LOOKAHEAD = timedelta(days=200)  # past the next two expiries, whatever the rule
 _MARGIN = timedelta(days=7)  # the calendar must open before ``start``, a weekend or not
 

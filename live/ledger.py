@@ -33,6 +33,7 @@ class Deployment:
     config: LiveConfig
     engine_version: str
     live_code_hash: str | None = None  # the Python files that trade (decision 0052)
+    root: str | None = None  # the futures root an IBKR deployment trades (decision 0071)
 
 
 _INSERT = text(
@@ -73,6 +74,8 @@ def started_payload(d: Deployment) -> dict[str, JSONValue]:
     }
     if d.live_code_hash is not None:
         payload["live_code_hash"] = d.live_code_hash
+    if d.root is not None:
+        payload["root"] = d.root
     return payload
 
 

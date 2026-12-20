@@ -8,10 +8,11 @@ every fill with the rerun's.
 
 The deployment is the runner with the fake broker on synthetic data across the March
 2024 roll. LEAN knows NQ, not SYN_NQ, so the record is renamed to NQ before the rerun;
-nothing else in it changes.
+nothing else in it changes. The deployment is recorded as trading NQ to match.
 """
 
 from collections import deque
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -69,7 +70,8 @@ def _deployed(
                         horizon=at(LAST, 23, 0) + timedelta(days=2))  # fmt: skip
     plan = Plan("orb", opening_range_spec(), load_live_config(1), account_is_paper=True)
     outcome = deploy(dbs.app, ws, plan, broker=broker, strategy=strategy(tables, FIRST, LAST),
-                     market=MARKET, root=root, clock=clock, alert=lambda _: None)  # fmt: skip
+                     market=replace(MARKET, root="NQ"), root=root, clock=clock,
+                     alert=lambda _: None)  # fmt: skip
     assert outcome.error is None and outcome.fills >= 4
     [deployment_id] = [p.name for p in root.iterdir()]
     record = root / deployment_id / FILE
@@ -154,6 +156,10 @@ def test_changed_code_or_parameters_are_refused_before_anything_is_written(
     with pytest.raises(RefusedError, match="parameters differ"):
         reconcile(dbs.app, ws, deployment_id, spec=other, root=root,
                   rerun=_reference_rerun(seen, dbs, ws), clock=_clock)  # fmt: skip
+    # A deployment is reconciled only as the market it traded: NQ is not rerun as MNQ.
+    with pytest.raises(RefusedError, match="traded 'NQ', not MNQ"):
+        reconcile(dbs.app, ws, deployment_id, spec=opening_range_spec("MNQ"), root=root,
+                  rerun=_reference_rerun(seen, dbs, ws), clock=_clock)  # fmt: skip
     assert seen == [] and _count_reconciliations(dbs, ws) == 0
 
 
@@ -169,7 +175,7 @@ def test_a_deployment_not_stopped_or_unknown_is_refused(dbs: Databases, tmp_path
                    code_hash=hash_code(ALGORITHM), guard_hash="g",
                    parameters_hash=payload_hash({"range_minutes": "30"}),
                    config=load_live_config(1), engine_version="e",
-                   live_code_hash=live_code_hash())  # fmt: skip
+                   live_code_hash=live_code_hash(), root="NQ")  # fmt: skip
     record_started(dbs.app, ws, d, _clock)
     with pytest.raises(RefusedError, match="has not stopped"):
         reconcile(dbs.app, ws, "d-running", spec=NQ, root=tmp_path, clock=_clock)

@@ -207,8 +207,10 @@ def counted(
     found: dict[str, DeploymentOnRecord], code_hash: str, parameters: Mapping[str, str],
     spec: Spec, broker: str,
 ) -> tuple[list[str], dict[str, str]]:  # fmt: skip
-    """The deployments that ran the trial's code and parameters on the broker, and why
-    each other deployment of the strategy is not counted."""
+    """The deployments that ran the trial's code and parameters on the broker and the
+    spec's market, and why each other deployment of the strategy is not counted."""
+    if not isinstance(spec.universe, FuturesUniverse):
+        raise ValueError("not a futures spec")
     params = _parameters_hash(parameters, spec)
     ok: list[str] = []
     other: dict[str, str] = {}
@@ -219,6 +221,8 @@ def counted(
             other[d] = "different parameters"
         elif on.started.get("broker") != broker:
             other[d] = "a different broker"
+        elif on.started.get("root") != spec.universe.root:
+            other[d] = "a different market"
         else:
             ok.append(d)
     return ok, other
@@ -347,8 +351,9 @@ def monitor(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from live.exit_check import trial_spec
     from live.run import windows_alert
-    from pipeline.futures_trial import local_engines, local_outputs, opening_range_spec
+    from pipeline.futures_trial import local_engines, local_outputs
     from pipeline.owner_db import OWNER_OUTPUTS_BUCKET
 
     parser = argparse.ArgumentParser(prog="live.monitor", description=__doc__.split("\n")[0])
@@ -360,7 +365,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     _, app = local_engines(args.database)
     try:
-        m = monitor(app, args.workspace, args.trial, spec=opening_range_spec("NQ"),
+        spec = trial_spec(app, args.workspace, args.trial)
+        m = monitor(app, args.workspace, args.trial, spec=spec,
                     outputs=local_outputs(OWNER_OUTPUTS_BUCKET),
                     config=load_monitor_config(args.config), broker=args.broker,
                     alert=windows_alert, clock=lambda: datetime.now(UTC))  # fmt: skip

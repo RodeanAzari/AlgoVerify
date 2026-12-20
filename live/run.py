@@ -1,8 +1,11 @@
-"""Paper trading on IBKR: one deployment of the NQ opening-range strategy's live version
-(docs/12-owner-first.md, "Paper and live trading"; decision 0052).
+"""Paper trading on IBKR: one deployment of the opening-range strategy's live version, on
+NQ or MNQ (docs/12-owner-first.md, "Paper and live trading"; decisions 0052, 0071).
 
     uv run python -m live.run --database algoverify_owner --workspace <id> \\
-        --strategy-id <id> --config 1 [--host 127.0.0.1] [--port 4002] [--client-id 11]
+        --strategy-id <id> --market MNQ --config 1 [--host 127.0.0.1] [--port 4002] \\
+        [--client-id 11]
+
+``--market`` has no default: NQ is ten times MNQ's size, so the contract is always named.
 
 IB Gateway runs on Windows, logged in by hand, with its API enabled. The command:
 
@@ -109,7 +112,7 @@ def deploy(
         guard_hash=sha256_hex((LIVE / "guard.py").read_bytes()),
         parameters_hash=payload_hash({k: str(p.value) for k, p in plan.spec.parameters.items()}),
         config=plan.config, engine_version=f"ib_async {version('ib_async')}",
-        live_code_hash=live_code_hash(),
+        live_code_hash=live_code_hash(), root=market.root,
     )  # fmt: skip
     record_started(db, workspace_id, d, clock)
     (folder / RUNNING).touch()
@@ -169,6 +172,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--database", required=True)
     parser.add_argument("--workspace", required=True)
     parser.add_argument("--strategy-id", required=True)
+    parser.add_argument("--market", required=True, choices=sorted(LISTINGS))
     parser.add_argument("--config", type=int, required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=4002)  # IB Gateway's paper port
@@ -177,7 +181,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     config = load_live_config(args.config)
-    spec = opening_range_spec("NQ")
+    spec = opening_range_spec(args.market)
     strategy, market = opening_range(spec, datetime.now(UTC).date())
     _, app = local_engines(args.database)
     broker = IBKRBroker.connect(args.host, args.port, args.client_id)

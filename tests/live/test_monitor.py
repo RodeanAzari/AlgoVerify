@@ -220,19 +220,28 @@ def test_config_version_1_is_the_designs_values_not_set_by_the_owner(tmp_path: P
 
 
 def _on(
-    code: str = "c" * 64, minutes: str = "30", broker: str = "ibkr-paper"
+    code: str = "c" * 64, minutes: str = "30", broker: str = "ibkr-paper", root: str | None = "NQ"
 ) -> DeploymentOnRecord:
     started = {"parameters_hash": payload_hash({"range_minutes": minutes}), "broker": broker}
+    if root is not None:
+        started["root"] = root
     return DeploymentOnRecord("orb", code, started, True)  # type: ignore[arg-type]
 
 
-def test_only_deployments_of_the_trials_code_parameters_and_broker_count() -> None:
+def test_only_deployments_of_the_trials_code_parameters_broker_and_market_count() -> None:
+    # NQ and MNQ run the same algorithm with the same parameters, so only the recorded
+    # market keeps an MNQ deployment (and its $2 points) out of an NQ trial's record.
     found = {"a": _on(), "b": _on(code="d" * 64), "c": _on(minutes="31"),
-             "d": _on(broker="ibkr"), "e": _on()}  # fmt: skip
+             "d": _on(broker="ibkr"), "e": _on(), "f": _on(root="MNQ"),
+             "g": _on(root=None)}  # fmt: skip
     params = {"range_minutes": "30", "start": "x"}  # the trial has more than the strategy's
-    ok, other = counted(found, "c" * 64, params, opening_range_spec(), "ibkr-paper")
+    ok, other = counted(found, "c" * 64, params, opening_range_spec("NQ"), "ibkr-paper")
     assert ok == ["a", "e"]
-    assert other == {"b": "different code", "c": "different parameters", "d": "a different broker"}
+    assert other == {"b": "different code", "c": "different parameters",
+                     "d": "a different broker", "f": "a different market",
+                     "g": "a different market"}  # fmt: skip
+    ok, _ = counted(found, "c" * 64, params, opening_range_spec("MNQ"), "ibkr-paper")
+    assert ok == ["f"]
 
 
 def test_uneven_percentiles_give_the_known_bounds() -> None:

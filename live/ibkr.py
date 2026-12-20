@@ -42,7 +42,7 @@ from live.broker import (
     OrderUpdate,
 )
 
-EXCHANGE = {"NQ": "CME"}  # IBKR's exchange for each root traded
+EXCHANGE = {"NQ": "CME", "MNQ": "CME"}  # IBKR's exchange for each root traded
 LOST, RESTORED = {1100}, {1101, 1102}
 NO_AMOUNT = Decimal("1e9")  # IBKR's "unset" is about 1.8e308; no real commission is near
 BAR_SECONDS = 5

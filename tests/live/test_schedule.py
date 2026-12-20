@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from engine.futures_reference import early_closes
-from live.schedule import live_schedule, third_friday
+from live.schedule import LISTINGS, live_schedule, third_friday
 from pipeline.marketdata.rolls import SessionsBeforeLastTrade, roll_schedule
 from pipeline.marketdata.synthetic_futures import generate
 
@@ -53,6 +53,15 @@ def test_agrees_with_the_backtest_schedule_on_a_snapshot() -> None:
     # closes, so they are skipped.
     assert date(2024, 7, 4) in s.skip
     assert date(2024, 11, 28) in s.skip
+
+
+def test_mnq_lists_and_rolls_as_nq_does_at_two_dollars_a_point() -> None:
+    # CME: MNQ lists March, June, September and December, last trade the third Friday,
+    # as NQ; a point is $2 (NQ $20), a tick 0.25.
+    assert (LISTINGS["MNQ"].multiplier, LISTINGS["NQ"].multiplier) == ("2", "20")
+    assert LISTINGS["MNQ"].tick_size == LISTINGS["NQ"].tick_size == "0.25"
+    start, end = date(2026, 12, 1), date(2027, 12, 31)
+    assert live_schedule("MNQ", start, end, RULE) == live_schedule("NQ", start, end, RULE)
 
 
 def test_holidays_are_not_sessions() -> None:

@@ -56,11 +56,12 @@ engine-change: owner-db
 	uv run python -m pipeline.record_engine_change --database algoverify_owner --change $(CHANGE)
 
 # Paper trading on IBKR (decision 0052): IB Gateway on Windows, logged in by hand, API on
-# its paper port 4002. HOST=<address> if WSL cannot reach it on 127.0.0.1. Stop with
-# Ctrl-C (closes positions, then ends) or `make kill` from another terminal.
+# its paper port 4002. MARKET=MNQ or NQ, always named (0071). HOST=<address> if WSL cannot
+# reach it on 127.0.0.1. Stop with Ctrl-C (closes positions, then ends) or `make kill`.
 paper: owner-db
+	@test -n "$(MARKET)" || (echo "usage: make paper MARKET=MNQ (or NQ)" && exit 1)
 	uv run python -m live.run --database algoverify_owner --workspace local \
-		--strategy-id nq-opening-range --config 1 $(if $(HOST),--host $(HOST))
+		--strategy-id nq-opening-range --market $(MARKET) --config 1 $(if $(HOST),--host $(HOST))
 
 # The kill switch: every running deployment closes its positions and stops (0051, 0052).
 kill:

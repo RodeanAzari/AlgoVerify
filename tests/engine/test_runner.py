@@ -193,6 +193,17 @@ def test_failed_requests_pass_only_when_every_one_is_a_declared_missing_day(
     assert missing_days({}) == frozenset() and missing_days({"missing_sessions": ""}) == frozenset()
 
 
+def test_closed_dates_are_declared_like_missing_sessions() -> None:
+    # Decision 0076: a run may also declare dates with no session on them or the next
+    # day (Good Friday, say); they join the missing sessions, and nothing else does.
+    days = missing_days({"missing_sessions": "2014-06-12", "closed_dates": "2022-04-15,2023-04-07"})
+    assert days == {"20140612", "20220415", "20230407"}
+    assert missing_days({"closed_dates": "2022-04-15"}) == {"20220415"}
+    # LEAN runs to midnight New York on the end date: the next UTC date's file. Only that
+    # one day after the end is declared, never the end itself or a later day.
+    assert missing_days({"end": "2024-04-24"}) == {"20240425"}
+
+
 def test_orders_refused_for_margin_are_named_as_such_and_still_an_error(tmp_path: Path) -> None:
     # The owner's first real trial (decision 0060): the account fell below one contract's
     # margin and LEAN refused every later order. Still an error, but the record should say

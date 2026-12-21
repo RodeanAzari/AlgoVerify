@@ -22,11 +22,12 @@ import os
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 import boto3
+import exchange_calendars
 import numpy as np
 import pandas as pd
 from alembic import command
@@ -198,6 +199,26 @@ def empty_sessions(tables: FuturesTables, root: str, start: date, end: date) -> 
     bars = tables.bars[tables.bars["root"] == root]["time"]
     traded = set(bars.dt.tz_convert("America/New_York").dt.date) | set(bars.dt.date)
     return [d for d in days if d not in traded]
+
+
+def closed_dates(tables: FuturesTables, root: str, first: date, last: date) -> list[date]:
+    """Dates from the day before ``first`` to ``last``, Saturdays aside, with no session of
+    ``root``'s calendar on them or the next day. A CME data file for a date holds that
+    trade date's day and the next one's evening, so for these no file can exist; LEAN's
+    extended-hours schedule may still ask for one (decision 0076)."""
+    calendar = str(tables.roots.set_index("root").loc[root, "calendar"])
+    # The exchange calendar itself, not the tables' sessions: a known-answer case's tables
+    # hold only its own sessions (decision 0050).
+    cal = exchange_calendars.get_calendar(
+        calendar, start=(first - timedelta(days=7)).isoformat(),
+        end=(last + timedelta(days=7)).isoformat(),
+    )  # fmt: skip
+    sessions = {d.date() for d in cal.sessions}
+    days = [first - timedelta(days=1) + timedelta(days=k) for k in range((last - first).days + 2)]
+    return [
+        d for d in days
+        if d.weekday() != 5 and d not in sessions and d + timedelta(days=1) not in sessions
+    ]  # fmt: skip
 
 
 def _futures_root(spec: Spec) -> str:

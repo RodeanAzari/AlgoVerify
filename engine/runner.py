@@ -177,11 +177,24 @@ MISSING_SESSIONS = "missing_sessions"  # a run's parameter: sessions known to ha
 _FAILED_FILE = re.compile(r"/(\d{8})_[a-z]+\.zip$")
 
 
+# A run's parameter: dates with no session of the root's calendar on them or on the next
+# day, so no data can exist for them. LEAN's extended-hours schedule can still ask for
+# them (decision 0076).
+CLOSED_DATES = "closed_dates"
+
+
 def missing_days(parameters: dict[str, str]) -> frozenset[str]:
-    """The sessions a run declares to have no data, as LEAN names their files (YYYYMMDD).
-    The declaration is a parameter, so it is part of the run's record (decision 0060)."""
-    text = parameters.get(MISSING_SESSIONS, "")
-    return frozenset(d.replace("-", "") for d in text.split(",") if d)
+    """The days a run declares to have no data, as LEAN names their files (YYYYMMDD): its
+    missing sessions (decision 0060), its closed dates (0076), and the day after its
+    ``end``: LEAN runs to midnight New York on the end date, which is in the next UTC
+    date's file, and nothing after the end session's close counts (0076). The
+    declarations are parameters, so they are part of the run's record."""
+    text = parameters.get(MISSING_SESSIONS, "") + "," + parameters.get(CLOSED_DATES, "")
+    days = {d.replace("-", "") for d in text.split(",") if d}
+    end = parameters.get("end", "")
+    if end:
+        days.add((date.fromisoformat(end) + timedelta(days=1)).strftime("%Y%m%d"))
+    return frozenset(days)
 
 
 def _only_declared_failures(results: Path, report: dict[str, Any], missing: frozenset[str]) -> bool:

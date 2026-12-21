@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq snapshot-mnq snapshot-futures cboe-download snapshot-indices
+.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial trend-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq snapshot-mnq snapshot-futures cboe-download snapshot-indices
 
 setup:
 	uv sync
@@ -36,6 +36,15 @@ nq-trial: owner-db
 		--margin $(MARGIN) $(if $(ROOT),--root $(ROOT)) $(if $(RANGE),--range-minutes $(RANGE)) \
 		$(if $(SKIP_MISSING),--skip-missing) $(if $(WORKERS),--workers $(WORKERS)) \
 		$(if $(CONFIRM),--confirm)
+
+# The Donchian trend strategy as a gated trial on MBT, MET, 6E or 6J (decision 0076):
+#   make trend-trial ROOT=6E STRATEGY=<id> CASH=100000 MARGIN="<initial> <maintenance>"
+# prints the plan; add CONFIRM=1 to record and run it. ENTRY= and EXIT= change the channels.
+trend-trial: owner-db
+	uv run python -m pipeline.trend_trial --root $(ROOT) --strategy-id $(STRATEGY) \
+		--cash $(CASH) --margin $(MARGIN) $(if $(ENTRY),--entry-days $(ENTRY)) \
+		$(if $(EXIT),--exit-days $(EXIT)) $(if $(WORKERS),--workers $(WORKERS)) \
+		$(if $(SKIP_MISSING),--skip-missing) $(if $(CONFIRM),--confirm)
 
 # A dated copy of the owner's ledger database and results bucket, outside Docker, proved
 # by restoring it into a scratch database (0059). `make backup-check DIR=` rechecks one.

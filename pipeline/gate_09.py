@@ -15,6 +15,11 @@ cleared gates 00 to 08, it:
 4. measures gate 09 (``pipeline.gates.holdout_sharpe``) against the development equity,
    judges it with the trial's thresholds and records it as the trial's gate 09 result.
 
+A micro (MNQ, MBT, MET) has no holdout copy of its own: its prices are the full-size
+contract's (decisions 0070, 0074). Gate 09 reads the full-size copy and derives the micro
+from it with ``micro_tables``, the rule its development snapshot was built by, provided
+the two share a holdout start (checked before the read).
+
 Anything that goes wrong after the read is recorded as gate 09 ``error``: the read is
 spent either way (rule 5: a gate that could not run is an error, never a pass). The
 LEAN copy of the holdout data is deleted when the run ends.
@@ -22,6 +27,7 @@ LEAN copy of the holdout data is deleted when the run ends.
 
 import shutil
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -39,6 +45,7 @@ from pipeline.holdout_read import open_holdout
 from pipeline.holdout_store import in_holdout_store
 from pipeline.ledger.store import set_workspace
 from pipeline.marketdata.futures import FuturesTables, _read_futures_snapshot
+from pipeline.marketdata.micro import MICROS, micro_tables
 from pipeline.outputs import OutputStore
 from pipeline.runs import Backtest, append_gate_result, futures_trial_data, hash_code, load_run
 
@@ -91,6 +98,9 @@ def run_gate_09(
         raise PermissionError("holdout data is read only from the holdout store")
     if not isinstance(result_hash, str):
         raise ValueError("the trial did not complete")
+    root = run.parameters["root"]
+    if root in MICROS and holdout.starts.get(root) != holdout.starts.get(MICROS[root].full):
+        raise ValueError(f"{root}'s holdout must start on the same day as {MICROS[root].full}'s")
     development = _equity(outputs.get(workspace_id, run_id, result_hash))
     work.mkdir(parents=True, exist_ok=False)
 
@@ -99,8 +109,10 @@ def run_gate_09(
     # From here the read is spent: every failure is gate 09's error.
 
     def measure() -> Measurement:
-        data = futures_trial_data(_read_futures_snapshot(holdout_snapshot),
-                                  dict(run.parameters), None)  # fmt: skip
+        snapshot = _read_futures_snapshot(holdout_snapshot)
+        if root in MICROS and root not in set(snapshot.tables.roots["root"]):
+            snapshot = replace(snapshot, tables=micro_tables(snapshot.tables, root))
+        data = futures_trial_data(snapshot, dict(run.parameters), None)
         sessions = [d for d in data.sessions if d >= read.start]
         if len(sessions) < 3:
             raise ValueError("the holdout has fewer than three sessions")

@@ -11,24 +11,32 @@ can't read again.
 
 import shutil
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+import pandas as pd
 import pytest
 from sqlalchemy import text
 
 from engine.runner import EngineError, RunOutput
-from pipeline.futures_trial import opening_range_spec, opening_range_window
+from pipeline.futures_trial import (
+    opening_range_parameters,
+    opening_range_spec,
+    opening_range_window,
+)
 from pipeline.gate_09 import run_gate_09
 from pipeline.gates.publishing import publish_thresholds
 from pipeline.gates.runner import GateResult, Mode, Outcome
 from pipeline.gates.thresholds import GateThreshold, Op, Thresholds
+from pipeline.holdout import HoldoutWindows
 from pipeline.holdout_store import HOLDOUT_DIR_ENV
 from pipeline.ledger.chain import EventKind, LedgerRecord
 from pipeline.ledger.store import load_chain, set_workspace
-from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
+from pipeline.marketdata import micro
+from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot, write_futures_snapshot
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
 from pipeline.outputs import OutputStore, OutputStoreError
 from pipeline.runs import Market, TrialResult, run_trial
@@ -38,8 +46,10 @@ from tests.integration.test_research import (
     CASH,
     DATA_END,
     DATA_START,
+    END,
     HOLDOUT,
     HOLDOUT_START,
+    START,
     _clock,
     _params,
 )  # fmt: skip
@@ -307,4 +317,123 @@ def test_a_window_that_changes_more_than_the_window_is_an_error(
     bt = _Backtest(snapshot_dir, _up)
     result = _gate_09(dbs, ws, run_id, algorithm, store, outputs, config, tmp_path, bt, window)
     assert (result.result, result.details) == (Outcome.ERROR, {"error": "ValueError"})
+    assert bt.calls == []
+
+
+# A micro has no holdout copy: its prices are the full-size contract's (0070, 0074), so
+# gate 09 derives it from the full-size copy by the rule its development snapshot used.
+# The synthetic data is relabelled NQ so the real MNQ rule is the one exercised.
+MICRO_HOLDOUT = HoldoutWindows(version=1, note="test", starts={"NQ": HOLDOUT_START,
+                                                               "MNQ": HOLDOUT_START})  # fmt: skip
+
+
+@pytest.fixture
+def as_nq(tmp_path: Path, snapshot_dir: Path) -> tuple[Path, Path]:
+    """NQ's snapshot (the synthetic data relabelled) and MNQ's, built from it by the micro
+    builder as the owner's MNQ snapshot is built from NQ's."""
+    snap = read_futures_snapshot(snapshot_dir)
+
+    def relabel(df: pd.DataFrame) -> pd.DataFrame:
+        out = df.copy()
+        out["root"] = out["root"].replace({"SYN_NQ": "NQ"})
+        return out
+
+    t = snap.tables
+    tables = replace(t, roots=relabel(t.roots), contracts=relabel(t.contracts),
+                     bars=relabel(t.bars))  # fmt: skip
+    nq, mnq = tmp_path / "nq", tmp_path / "mnq"
+    write_futures_snapshot(nq, tables, as_of=DATA_END, source={"kind": "test"})
+    micro.build(nq, mnq, "MNQ", MICRO_HOLDOUT)
+    return nq, mnq
+
+
+def _mnq_trial(dbs: Databases, ws: str, mnq: Path, algorithm: Path, tmp: Path,
+               outputs: OutputStore) -> TrialResult:  # fmt: skip
+    spec = opening_range_spec("MNQ")
+    params = opening_range_parameters(read_futures_snapshot(mnq).tables, spec, start=START,
+                                      end=END, cash=CASH, margin=(4_690, 3_417),
+                                      lean_future="MNQ")  # fmt: skip
+    return run_trial(
+        dbs.app, workspace_id=ws, strategy_id="mnq", algorithm=algorithm, snapshot_dir=mnq,
+        parameters=params, seed=3, pipeline_version="test", work=tmp / uuid4().hex,
+        clock=_clock(), thresholds=WITH_09, mode=Mode.STANDARD, gates=_gates(),
+        applies=lambda _g: True, backtest=_Backtest(mnq, _dev), market=Market.FUTURES,
+        holdout=MICRO_HOLDOUT, outputs=outputs,
+    )  # fmt: skip
+
+
+def _mnq_window(tables: FuturesTables, first: date, last: date) -> dict[str, str]:
+    return opening_range_window(tables, opening_range_spec("MNQ"), start=first, end=last)
+
+
+class _Watching(_Backtest):
+    """Also lists the LEAN data folders written for each run, while they exist."""
+
+    def __init__(self, snapshot_dir: Path, held: Callable[[int], Decimal]) -> None:
+        super().__init__(snapshot_dir, held)
+        self.folders: list[set[str]] = []
+
+    def __call__(self, *, lean_data: Path, algorithm: Path, parameters: dict[str, str],
+                 work: Path, data_mount: str = "") -> RunOutput:  # fmt: skip
+        self.folders.append({p.name for p in lean_data.rglob("*") if p.is_dir()})
+        return super().__call__(
+            lean_data=lean_data, algorithm=algorithm, parameters=parameters, work=work,
+            data_mount=data_mount,
+        )  # fmt: skip
+
+
+def test_gate_09_runs_a_micro_on_its_full_size_holdout_copy(
+    dbs: Databases, ws: str, as_nq: tuple[Path, Path], config: Path, outputs: OutputStore,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    nq, mnq = as_nq
+    store = tmp_path / "store"
+    shutil.copytree(nq, store / "nq")
+    monkeypatch.setenv(HOLDOUT_DIR_ENV, str(store))
+    algorithm = _algorithm(tmp_path)
+    trial = _mnq_trial(dbs, ws, mnq, algorithm, tmp_path, outputs)
+    bt = _Watching(mnq, _up)
+    result = run_gate_09(
+        dbs.app, workspace_id=ws, run_id=trial.record.run_id, algorithm=algorithm,
+        holdout_snapshot=store / "nq", holdout=MICRO_HOLDOUT, outputs=outputs,
+        work=tmp_path / "g09", clock=lambda: T + timedelta(days=1), backtest=bt,
+        thresholds_directory=config, window=_mnq_window,
+    )  # fmt: skip
+    assert result.result is Outcome.PASS, result.details
+    ((_, parameters),) = bt.calls
+    assert parameters["root"] == parameters["lean_future"] == "MNQ"
+    assert parameters["start"] == HOLDOUT_START.isoformat()
+    # LEAN was given MNQ's data, not NQ's.
+    assert "mnq" in bt.folders[0] and "nq" not in bt.folders[0]
+    # The contracts held are the ones the derived MNQ tables give for the holdout.
+    tables = read_futures_snapshot(mnq).tables
+    holdout_days = [d for d, _ in bt.sessions if d >= HOLDOUT_START]
+    assert (
+        parameters["contracts"]
+        == _mnq_window(tables, holdout_days[0], holdout_days[-1])["contracts"]
+    )
+
+
+def test_a_micro_whose_holdout_starts_apart_from_its_full_size_is_refused_before_the_read(
+    dbs: Databases, ws: str, as_nq: tuple[Path, Path], config: Path, outputs: OutputStore,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    nq, mnq = as_nq
+    store = tmp_path / "store"
+    shutil.copytree(nq, store / "nq")
+    monkeypatch.setenv(HOLDOUT_DIR_ENV, str(store))
+    algorithm = _algorithm(tmp_path)
+    run_id = _mnq_trial(dbs, ws, mnq, algorithm, tmp_path, outputs).record.run_id
+    apart = HoldoutWindows(version=2, note="test", starts={"NQ": HOLDOUT_START,
+                           "MNQ": HOLDOUT_START + timedelta(days=7)})  # fmt: skip
+    bt = _Watching(mnq, _up)
+    before = _chain(dbs, ws)
+    with pytest.raises(ValueError, match="same day as NQ's"):
+        run_gate_09(
+            dbs.app, workspace_id=ws, run_id=run_id, algorithm=algorithm,
+            holdout_snapshot=store / "nq", holdout=apart, outputs=outputs,
+            work=tmp_path / "g09", clock=lambda: T + timedelta(days=1), backtest=bt,
+            thresholds_directory=config, window=_mnq_window,
+        )  # fmt: skip
+    assert _chain(dbs, ws) == before
     assert bt.calls == []

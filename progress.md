@@ -40,7 +40,10 @@ holdout v2 (MNQ = NQ's day), `make nq-trial ROOT=MNQ MARGIN="4690 3417"` ($0.25/
 MNQ trial ran 20 Dec: trial 2 of nq-opening-range, $100k, rejected at gate 02 (p 0.71).
 Paper MNQ BUILT 20 Dec (0071); first run 20 Dec: error 354, paper account lacks CME L1 data
 (owner subscribing/sharing). VIX/VXN/VIX3M/VIX9D in snapshots (0073; `*-indices`).
-After A4: A6 + crypto (0065), then forex A7 (0072).
+LATER PHASES WHILE A4's 30 DAYS RUN (owner, 20 Dec, 0074): crypto futures, FX futures (A7),
+then options (A6). Data path BUILT 20 Dec for BTC, ETH, 6E, 6J (+MBT/MET from BTC/ETH):
+`make snapshot-futures ROOT=...`, holdout v3 (new roots from 1 Dec 2024). Next: owner's IBKR
+commission per contract, a first strategy for these markets, holdout-store copies; then A6.
 Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split NQ holdout (to
 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before any real gate 09 read.
 
@@ -90,7 +93,9 @@ Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split
 
 - Raw Databento NQ: `~/algoverify-data/databento/GLBX.MDP3/NQ.FUT/` with `SHA256SUMS`,
   `REQUEST.txt`, `condition.json`. Bought 1 Dec, June 2010 to Nov 2026, ~$27 (+ up to $1.55 from
-  re-fetching 2010 three times; check the Databento billing page).
+  re-fetching 2010 three times; check the Databento billing page). BTC, ETH, 6E, 6J beside it,
+  bought 20 Dec to 19 Dec 2026, $74.70 (0074). Dev snapshots `<root>-databento-20241201`,
+  `mbt-from-btc-20241201`, `met-from-eth-20241201`.
 - Snapshots: `~/algoverify-data/snapshots/nq-databento-20231201` (development, to 30 Nov 2023).
   Full `nq-databento-20261130` (6.83M bars, 78 contracts) is in the holdout store
   `~/algoverify-data/holdout/` since 8 Dec (0045): only gate 09 reads it.
@@ -119,8 +124,6 @@ strategy. No command yet runs gate 09 on real data.
   recorded (0027). Conversion 12 s a run; extra runs 4 at once (0064): a full trial ~2 h, est.
 - Gate 02 does not support scaling in or out (gate errors). Futures fills that land after the
   order minute (no trade in that contract) must be reported; not yet surfaced in results.
-- Look-ahead reruns cost two more LEAN runs and conversions per trial; a full-sample statistic
-  that barely moves when data is cut can slip past them (0029 "Limits").
 
 ## Environment notes
 
@@ -143,8 +146,5 @@ strategy. No command yet runs gate 09 on real data.
   to `~/algoverify-data/backups/` and proves the copy restores. Copying backups off this disk
   is the owner's step. Real NQ trial 1 (0060), 18 Dec: ended in error, the $100k account fell
   below one contract's margin in Feb 2018. Recorded. Trial 2 (more capital?) is the owner's.
-- Viewer stack, owner 4 Dec: Next.js (`web/`) talking to FastAPI (`api/`), as agreed. Node 26 and
-  pnpm are in `~/.local/node` (the Makefile adds it to PATH); Playwright's Chromium is in
-  `~/.cache/ms-playwright`.
 - Ledger chart: docs/05 says pass-mark lines are orange, the design draws gate 06's bar grey
   dashed; the design was followed (0040). Owner to choose.

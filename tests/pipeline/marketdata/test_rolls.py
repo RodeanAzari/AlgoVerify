@@ -217,3 +217,40 @@ def test_a_contract_is_never_held_before_it_lists(data: SyntheticFutures) -> Non
     contracts.loc[contracts["month"] == 202406, "first_trade"] = pd.Timestamp("2024-03-08")
     held = _held(roll_schedule(replace(t, contracts=contracts), ROOT, SessionsBeforeLastTrade(8)))
     assert held["2024-03-05"] == 202409
+
+
+def _with_serial_april(tables: FuturesTables) -> FuturesTables:
+    """``tables`` with a thin April contract listed, as CME lists serial months on its FX
+    futures (decision 0074): it expires on 19 April and never trades here."""
+    april = pd.DataFrame({"root": pd.Series([ROOT], dtype="str"), "month": [202404],
+                          "first_trade": [pd.Timestamp("2024-01-22")],
+                          "last_trade": [pd.Timestamp("2024-04-19")]})  # fmt: skip
+    contracts = pd.concat([tables.contracts, april], ignore_index=True).sort_values("month")
+    return replace(tables, contracts=contracts.reset_index(drop=True))
+
+
+def test_held_months_keep_a_strategy_off_serial_contracts(data: SyntheticFutures) -> None:
+    serial = _with_serial_april(data.tables)
+    quarterly = (3, 6, 9, 12)
+    # Every listed month counts by default: the calendar rule rolls into thin April, and
+    # the volume rule is forced into it at March's expiry, April being "next".
+    assert set(roll_schedule(serial, ROOT, SessionsBeforeLastTrade(8))["month"]) == {202403, 202404}
+    assert 202404 in set(roll_schedule(serial, ROOT, VolumeCrossover())["month"])
+    # Held months make April as if unlisted: the schedules are the quarterly ones.
+    for rule, plain in ((SessionsBeforeLastTrade(8, quarterly), SessionsBeforeLastTrade(8)),
+                        (VolumeCrossover(quarterly), VolumeCrossover())):  # fmt: skip
+        got = roll_schedule(serial, ROOT, rule)
+        pd.testing.assert_frame_equal(got, roll_schedule(data.tables, ROOT, plain))
+        assert set(got["month"]) == {202403, 202406}
+
+
+def test_held_months_must_be_calendar_months_and_name_a_listed_contract(
+    data: SyntheticFutures,
+) -> None:
+    for bad in ((), (0, 3), (3, 13), (6, 3), (3, 3)):
+        with pytest.raises(ValueError, match="calendar months"):
+            SessionsBeforeLastTrade(8, bad)
+        with pytest.raises(ValueError, match="calendar months"):
+            VolumeCrossover(bad)
+    with pytest.raises(RollError, match="no SYN_NQ contract in months"):
+        roll_schedule(data.tables, ROOT, SessionsBeforeLastTrade(8, (1, 2)))

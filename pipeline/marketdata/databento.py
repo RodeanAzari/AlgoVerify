@@ -18,9 +18,16 @@ Rules:
   Calendar spreads are not stored; their count is recorded.
 - **Prices** become ticks of the root's tick size; a price off the tick grid is an
   error, never rounded.
+- **Tick changes.** The tick is the one the newest definition states (LEAN's is today's
+  tick). An earlier tick that is a multiple of it leaves every old price on the grid,
+  so nothing changes. An earlier tick that is not (ether: 0.25 until CME made it 0.50
+  from the session opening 5 December 2021, decision 0074) would leave old prices off
+  the grid, and keeping only the old bars that happen to lie on it would bias the
+  sample, so every bar before the current tick took effect is excluded and recorded.
 - **Contract life.** First trading session: the first session that closes after the
   contract's activation. Last: the last session that opens before its expiration
-  (NQ expires at 09:30 New York on the third Friday).
+  (NQ expires at 09:30 New York on the third Friday; each root's expiration comes from
+  its definitions, never from a rule written here).
 - **Sessions** come from exchange_calendars (``CMES``). It applies today's hours to
   every year, so bars from CME's older or special hours (until about 2015 NQ traded to
   17:15 New York; shortened sessions on some Good Fridays and days of mourning) fall
@@ -54,10 +61,13 @@ from pipeline.marketdata.futures import (
 )
 
 ADAPTER_VERSION = 1
-# Dollars per index point, from the exchange's contract terms. Databento's
+# Dollars per point of price, from the exchange's contract terms (CME's contract
+# specifications; LEAN's symbol properties agree, decision 0074): NQ $20 an index point;
+# bitcoin 5 BTC and ether 50 ETH a contract; euro EUR 125,000 and yen JPY 12,500,000, so a
+# price move of 1 (dollars per unit of currency) is worth that many dollars. Databento's
 # ``min_price_increment_amount`` is not used: its scale is not the documented price
 # scale (NQ's reads as 0.05 dollars a tick, not 5).
-MULTIPLIERS = {"NQ": "20"}
+MULTIPLIERS = {"NQ": "20", "BTC": "5", "ETH": "50", "6E": "125000", "6J": "12500000"}
 NANO = 10**9
 NY = "America/New_York"
 _BAR_COLUMNS = ["ts_event", "instrument_id", "open", "high", "low", "close", "volume", "symbol"]
@@ -96,23 +106,47 @@ def outright_pattern(root: str) -> re.Pattern[str]:
     return re.compile(rf"{re.escape(root)}[FGHJKMNQUVXZ]\d{{1,2}}")
 
 
-def read_definitions(path: Path, root: str) -> pd.DataFrame:
+@dataclass(frozen=True)
+class Tick:
+    """The root's tick in 1e-9 dollars, as its newest definition states it; ``since_ns``,
+    when an earlier tick was not a multiple of it, is when it took effect: the first
+    definition stating it after the last that stated an incompatible tick."""
+
+    e9: int
+    since_ns: int | None
+    earlier_e9: tuple[int, ...]
+
+
+def read_definitions(path: Path, root: str) -> tuple[pd.DataFrame, Tick]:
     """One row per outright contract of ``root``, keyed by (instrument_id, raw_symbol),
     from its latest definition: month (YYYYMM), activation and expiration (ns UTC),
-    tick (1e-9 dollars) and tick value (1e-9 dollars)."""
+    tick (1e-9 dollars) and currency; and the root's current ``Tick``."""
     d = pd.read_csv(path, usecols=_DEF_COLUMNS)
     d = d[(d["instrument_class"] == "F") & (d["asset"] == root)]
     d = d[d["raw_symbol"].str.fullmatch(outright_pattern(root))]
     if d.empty:
         raise AdapterError(f"no outright {root} definitions")
-    latest = d.sort_values("ts_recv").groupby(["instrument_id", "raw_symbol"]).last()
+    d = d.sort_values("ts_recv", kind="stable")
+    latest = d.groupby(["instrument_id", "raw_symbol"]).last()
     latest["month"] = latest["maturity_year"] * 100 + latest["maturity_month"]
     if latest["month"].duplicated().any():
         raise AdapterError("two outright definitions share a contract month")
-    for col in ("min_price_increment", "currency"):
-        if latest[col].nunique() != 1:
-            raise AdapterError(f"{col} differs between contracts")
-    return latest[["month", "activation", "expiration", "min_price_increment", "currency"]]
+    if latest["currency"].nunique() != 1:
+        raise AdapterError("currency differs between contracts")
+    columns = ["month", "activation", "expiration", "min_price_increment", "currency"]
+    return latest[columns], _tick(d)
+
+
+def _tick(d: pd.DataFrame) -> Tick:
+    """``d``: every outright definition of the root, oldest first."""
+    ticks = d["min_price_increment"].astype("int64")
+    current = int(ticks.iloc[-1])
+    earlier = tuple(sorted(int(t) for t in set(ticks) - {current}))
+    incompatible = d["ts_recv"][(ticks % current != 0).to_numpy()]
+    if incompatible.empty:
+        return Tick(current, None, earlier)
+    after = d["ts_recv"][(ticks == current).to_numpy() & (d["ts_recv"] > incompatible.max())]
+    return Tick(current, int(after.min()), earlier)
 
 
 def _sessions(calendar: str, first: pd.Timestamp, last: pd.Timestamp) -> pd.DataFrame:
@@ -150,15 +184,16 @@ def convert(
     root: str,
     calendar: str,
     data_end: pd.Timestamp,
+    tick: Tick,
 ) -> Converted:
     """Bars from ``bar_files`` (any order) as a futures snapshot's tables.
 
     ``data_end`` is the exclusive end of the purchased range (UTC); sessions run from
-    the one holding the first bar to the last that closes by ``data_end``.
+    the one holding the first bar kept to the last that closes by ``data_end``.
     """
     if root not in MULTIPLIERS:
         raise AdapterError(f"no contract multiplier known for {root}")
-    tick_e9 = int(definitions["min_price_increment"].iloc[0])
+    tick_e9 = tick.e9
     tick_size = Decimal(tick_e9) / NANO
     pattern = outright_pattern(root)
     exclusions = Exclusions()
@@ -178,6 +213,10 @@ def convert(
             raise AdapterError(f"{path.name}: outright bars with no definition")
         parts.append(b)
     bars = pd.concat(parts, ignore_index=True)
+    if tick.since_ns is not None:
+        before = bars["ts_event"].to_numpy() < tick.since_ns
+        exclusions.add("before_current_tick", bars["ts_event"].to_numpy()[before])
+        bars = bars[~before].reset_index(drop=True)
     if bars.empty:
         raise AdapterError("no outright bars")
     key = pd.MultiIndex.from_arrays([bars["instrument_id"], bars["symbol"]])
@@ -269,15 +308,20 @@ def _contracts(
     return overlapping.sort_values("month").reset_index(drop=True)
 
 
+def _decimal_text(e9: int) -> str:
+    return format((Decimal(e9) / NANO).normalize(), "f")
+
+
 def build_snapshot(raw: Path, out: Path, *, root: str, calendar: str, data_end: date,
                    holdout: HoldoutWindows) -> str:  # fmt: skip
     """Convert the purchased files under ``raw`` into a snapshot at ``out``.
 
     A snapshot whose sessions reach the root's holdout is written only into the holdout
     store (decision 0045); nothing is written if it is refused."""
-    definitions = read_definitions(raw / "definition/all.csv", root)
+    definitions, tick = read_definitions(raw / "definition/all.csv", root)
     converted = convert(sorted((raw / "ohlcv-1m").glob("*.csv")), definitions, root=root,
-                        calendar=calendar, data_end=pd.Timestamp(data_end, tz="UTC"))  # fmt: skip
+                        calendar=calendar, data_end=pd.Timestamp(data_end, tz="UTC"),
+                        tick=tick)  # fmt: skip
     condition = json.loads((raw / "condition.json").read_text())
     degraded = sorted(x["date"] for x in condition if x["condition"] != "available")
     request = (raw / "REQUEST.txt").read_text() if (raw / "REQUEST.txt").is_file() else ""
@@ -295,6 +339,12 @@ def build_snapshot(raw: Path, out: Path, *, root: str, calendar: str, data_end: 
         "exchange_calendars": version("exchange-calendars"),
         "licence": "personal use by the owner; never shown to anyone else",
     }
+    if tick.since_ns is not None:  # absent when nothing was cut, as in every NQ snapshot
+        source["tick_change"] = {
+            "tick": _decimal_text(tick.e9),
+            "earlier": [_decimal_text(t) for t in tick.earlier_e9],
+            "in_effect_from_utc": pd.Timestamp(tick.since_ns, tz="UTC").isoformat(),
+        }
     dates = [d.date() for d in converted.tables.sessions["date"]]
     refuse_holdout_outside(out, root, dates, holdout)
     last = max(dates)

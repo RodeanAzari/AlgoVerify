@@ -125,3 +125,33 @@ def test_build_refuses_unless_mnq_s_holdout_starts_on_nq_s_day(
     with pytest.raises(SnapshotError, match="same day"):
         build(tmp_path / "missing", tmp_path / "out", "MNQ", holdout)
     assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(("micro", "full", "tick", "multiplier"),
+                         [("MBT", "BTC", "5", "0.1"), ("MET", "ETH", "0.5", "0.1")])  # fmt: skip
+def test_crypto_micros_are_a_tenth_of_a_coin_on_the_full_size_prices(
+    nq: FuturesTables, micro: str, full: str, tick: str, multiplier: str
+) -> None:
+    # Decision 0074: CME's micro bitcoin and ether are 0.1 coin, with the full-size
+    # contracts' ticks and expiries (BTC 5 coins, ETH 50). Only the multiplier changes.
+    def rename(df: pd.DataFrame) -> pd.DataFrame:
+        return df.assign(root=df["root"].replace({"NQ": full}))
+
+    roots = rename(nq.roots).assign(tick_size=tick, multiplier="5" if full == "BTC" else "50")
+    source = replace(nq, roots=roots, contracts=rename(nq.contracts), bars=rename(nq.bars))
+    out = micro_tables(source, micro)
+    assert out.roots.iloc[0][["root", "tick_size", "multiplier"]].tolist() == [
+        micro, tick, multiplier]  # fmt: skip
+    pd.testing.assert_frame_equal(_key(out.bars), _key(source.bars))
+    pd.testing.assert_frame_equal(_key(out.contracts), _key(source.contracts))
+    with pytest.raises(SnapshotError, match=f"no {full} to stand in for {micro}"):
+        micro_tables(nq, micro)
+
+
+def test_a_crypto_micro_is_refused_unless_its_holdout_starts_with_the_full_size(
+    tmp_path: Path,
+) -> None:
+    day = date(2024, 12, 1)
+    late = HoldoutWindows(version=9, note="t", starts={"BTC": day, "MBT": date(2025, 1, 2)})
+    with pytest.raises(SnapshotError, match="same day as BTC"):
+        build(tmp_path / "missing", tmp_path / "out", "MBT", late)

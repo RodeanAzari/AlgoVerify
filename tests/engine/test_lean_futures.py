@@ -156,10 +156,12 @@ def test_refuses_what_lean_would_read_differently(tables: FuturesTables, tmp_pat
         write_lean_futures(tables, "NQ", NQ, tmp_path / "d", margin=MARGIN)
 
 
-def _close_before(bars: pd.DataFrame, month: int, fill_time: pd.Timestamp) -> Decimal:
+def _close_before(
+    bars: pd.DataFrame, month: int, fill_time: pd.Timestamp, tick: str = "0.25"
+) -> Decimal:
     """Close of the contract's last bar that ended at or before ``fill_time``."""
     b = bars[(bars["month"] == month) & (bars["time"] + pd.Timedelta(minutes=1) <= fill_time)]
-    return Decimal(int(b.iloc[-1]["close"])) * Decimal("0.25")
+    return Decimal(int(b.iloc[-1]["close"])) * Decimal(tick)
 
 
 @pytest.mark.lean
@@ -195,3 +197,42 @@ def test_lean_trades_two_contracts_at_the_bar_closes(tables: FuturesTables, tmp_
     first = june[june >= pd.Timestamp("2024-03-04 09:30", tz=NY)].min()
     assert late == [("NQ21M24", (first + pd.Timedelta(minutes=1)).tz_convert(NY))]
     assert len(out.fills) == 4 * 8 - 1  # 8 sessions; June's 1 March exit had no position
+
+
+@pytest.mark.lean
+@pytest.mark.parametrize(
+    ("root", "tick", "multiplier"),
+    # CME's contract specifications (decision 0074), not LEAN_FUTURES: the converter must
+    # refuse if that table disagrees with the exchange.
+    [("BTC", "5", "5"), ("MBT", "5", "0.1"), ("ETH", "0.5", "50"), ("MET", "0.5", "0.1"),
+     ("6E", "0.00005", "125000"), ("6J", "0.0000005", "12500000")],
+)  # fmt: skip
+def test_lean_reads_and_values_crypto_and_fx_contracts(
+    tables: FuturesTables, tmp_path: Path, root: str, tick: str, multiplier: str
+) -> None:
+    # Decision 0074. Each root's ticks and multiplier as the exchange (and LEAN) state
+    # them: a price written with up to seven decimals (6J) must come back exactly, and
+    # a point must be worth 0.1 coin (MBT, MET) up to 12.5 million yen (6J). LEAN's own
+    # fills, no fees: equity moves by quantity x price change x multiplier, nothing else.
+    lean = LEAN_FUTURES[root]
+
+    def rename(df: pd.DataFrame) -> pd.DataFrame:
+        return df.assign(root=df["root"].replace({ROOT: root}))
+
+    roots = rename(tables.roots).assign(tick_size=tick, multiplier=multiplier)
+    data = replace(tables, roots=roots, contracts=rename(tables.contracts),
+                   bars=rename(tables.bars))  # fmt: skip
+    cme = write_lean_futures(data, root, lean, tmp_path / "data", margin=(5_000, 4_000))
+    params = {"start": "2024-02-27", "end": "2024-03-07", "long": "2024-03-15",
+              "short": "2024-06-21", "ticker": root}  # fmt: skip
+    out = run_backtest(lean_data=cme, algorithm=ALGORITHM, parameters=params,
+                       work=tmp_path / "run", data_mount=FUTURES_CME_MOUNT)  # fmt: skip
+    month = {f"{root}15H24": 202403, f"{root}21M24": 202406}
+    assert {f.symbol for f in out.fills} == set(month)
+    assert len(out.fills) == 4 * 8  # both legs in and out, 8 sessions
+    for f in out.fills:
+        assert f.price == _close_before(data.bars, month[f.symbol], pd.Timestamp(f.time_utc),
+                                        tick)  # fmt: skip
+    pnl = sum((-f.quantity * f.price * Decimal(multiplier) for f in out.fills), Decimal(0))
+    assert pnl != 0
+    assert out.equity[-1][1] == 1_000_000 + pnl

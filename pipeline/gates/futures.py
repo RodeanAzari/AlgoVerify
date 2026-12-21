@@ -48,9 +48,10 @@ def roll_rule(spec: Spec) -> RollRule:
     if not isinstance(spec.universe, FuturesUniverse):
         raise ValueError("not a futures spec")
     roll = spec.universe.roll
+    months = None if roll.months is None else tuple(roll.months)
     if isinstance(roll, SessionsBeforeLastTradeRoll):
-        return SessionsBeforeLastTrade(roll.sessions)
-    return VolumeCrossover()
+        return SessionsBeforeLastTrade(roll.sessions, months)
+    return VolumeCrossover(months)
 
 
 def futures_gates(spec: Spec, parameters: dict[str, str]) -> Callable[[GateInputs], Sequence[Gate]]:

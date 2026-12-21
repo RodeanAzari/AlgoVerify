@@ -1,0 +1,5 @@
+{
+  "version": 3,
+  "note": "Version 2's NQ and MNQ windows unchanged, plus CME crypto and FX futures from 1 December 2024 (owner, 20 Dec 2026, decision 0074). MBT and MET are made from BTC's and ETH's prices, so they start on the same day as BTC and ETH. Change by adding a new version.",
+  "starts": {"NQ": "2023-12-01", "MNQ": "2023-12-01", "BTC": "2024-12-01", "MBT": "2024-12-01", "ETH": "2024-12-01", "MET": "2024-12-01", "6E": "2024-12-01", "6J": "2024-12-01"}
+}

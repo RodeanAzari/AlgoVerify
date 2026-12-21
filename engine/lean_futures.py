@@ -51,8 +51,17 @@ class LeanFuture:
     multiplier: str
 
 
-# Checked against the pinned image's symbol-properties-database.csv (decision 0070).
-LEAN_FUTURES = {"NQ": LeanFuture("nq", "0.25", "20"), "MNQ": LeanFuture("mnq", "0.25", "2")}
+# Checked against the pinned image's symbol-properties-database.csv (decisions 0070, 0074).
+LEAN_FUTURES = {
+    "NQ": LeanFuture("nq", "0.25", "20"),
+    "MNQ": LeanFuture("mnq", "0.25", "2"),
+    "BTC": LeanFuture("btc", "5", "5"),
+    "MBT": LeanFuture("mbt", "5", "0.1"),
+    "ETH": LeanFuture("eth", "0.5", "50"),
+    "MET": LeanFuture("met", "0.5", "0.1"),
+    "6E": LeanFuture("6e", "0.00005", "125000"),
+    "6J": LeanFuture("6j", "0.0000005", "12500000"),
+}
 
 
 class ConversionError(ValueError):

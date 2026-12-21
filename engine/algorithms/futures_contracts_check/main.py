@@ -3,7 +3,8 @@
 #
 # Each session: at 10:00 New York buy one contract expiring on "long" and sell one
 # expiring on "short"; at 15:45 close both. No fees and LEAN's default fills, so each
-# fill can be checked against the snapshot's bars.
+# fill can be checked against the snapshot's bars. "ticker" is LEAN's ticker for the
+# root, NQ when not given (decision 0074).
 from datetime import datetime
 
 from AlgorithmImports import *  # noqa: F403
@@ -16,11 +17,11 @@ class Strategy(QCAlgorithm):  # noqa: F405
         self.set_start_date(start.year, start.month, start.day)
         self.set_end_date(end.year, end.month, end.day)
         self.set_cash(1_000_000)
-        nq = Futures.Indices.NASDAQ_100_E_MINI  # noqa: F405
+        ticker = self.get_parameter("ticker", "NQ")
         self.legs = []
         for name, quantity in (("long", 1), ("short", -1)):
             expiry = datetime.strptime(self.get_parameter(name), "%Y-%m-%d")
-            symbol = Symbol.create_future(nq, Market.CME, expiry)  # noqa: F405
+            symbol = Symbol.create_future(ticker, Market.CME, expiry)  # noqa: F405
             contract = self.add_future_contract(symbol, Resolution.MINUTE)  # noqa: F405
             contract.set_fee_model(ConstantFeeModel(0))  # noqa: F405
             self.legs.append((contract.symbol, quantity))

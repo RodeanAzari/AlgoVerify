@@ -21,6 +21,11 @@ Rules:
     trading during it); the rule rolls on that session at the latest. It never rolls
     back to an earlier month.
 
+Either rule may name the calendar ``months`` it holds, e.g. (3, 6, 9, 12): contracts of
+other months are then never held, as if not listed (CME FX futures list thin serial
+months besides the quarterly ones; decision 0074). Without ``months`` every listed
+contract counts.
+
 ``reason`` in the schedule is ``start`` for the first session, ``rule`` when the rule
 rolled, ``expiry`` when the last-session limit forced a roll, and ``hold`` otherwise.
 
@@ -42,18 +47,30 @@ class RollError(ValueError):
     """The roll schedule cannot be determined from the snapshot."""
 
 
+def _check_months(months: tuple[int, ...] | None) -> None:
+    if months is not None and (
+        not months or list(months) != sorted(set(months)) or not 1 <= months[0] <= months[-1] <= 12
+    ):
+        raise ValueError("months must be calendar months 1 to 12, in order, without repeats")
+
+
 @dataclass(frozen=True)
 class SessionsBeforeLastTrade:
     sessions: int
+    months: tuple[int, ...] | None = None
 
     def __post_init__(self) -> None:
         if self.sessions < 0:
             raise ValueError("sessions must not be negative")
+        _check_months(self.months)
 
 
 @dataclass(frozen=True)
 class VolumeCrossover:
-    pass
+    months: tuple[int, ...] | None = None
+
+    def __post_init__(self) -> None:
+        _check_months(self.months)
 
 
 RollRule = SessionsBeforeLastTrade | VolumeCrossover
@@ -86,6 +103,10 @@ def _frame(rows: list[tuple[pd.Timestamp, int, str]]) -> pd.DataFrame:
 def roll_schedule(tables: FuturesTables, root: str, rule: RollRule) -> pd.DataFrame:
     """Columns ``date``, ``month``, ``reason``: one row per session of ``root``."""
     sessions, contracts = _root_frames(tables, root)
+    if rule.months is not None:
+        contracts = contracts[(contracts["month"] % 100).isin(rule.months)].reset_index(drop=True)
+        if contracts.empty:
+            raise RollError(f"no {root} contract in months {list(rule.months)}")
     if isinstance(rule, SessionsBeforeLastTrade):
         return _sessions_before(sessions, contracts, rule.sessions, _calendar(tables, root))
     return _volume_crossover(tables, root, sessions, contracts)

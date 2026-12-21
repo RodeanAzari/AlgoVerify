@@ -28,10 +28,10 @@ Effort is a rough estimate for one developer. Build only the current phase, name
 | A4 Paper trading | Paper trading on IBKR; monitoring and reconciliation (gate 11); hand-over to the owner, who trades live outside AlgoVerify (`decisions/0057-paper-only.md`) | 4 to 6 weeks | Thirty days of paper trading reconcile with a rerun over the same dates |
 | ~~A5 AI layer~~ | Cancelled (0072): the owner writes specs and code with Claude sessions | | |
 | A6 Options | Steps 6a, 6b and 6c in `11-options.md` | 8 to 12 weeks for 6a | 6a reproduces Cboe's PutWrite and BuyWrite indices from raw data |
-| Crypto futures | CME bitcoin and ether futures on the futures path (`decisions/0065-options-and-crypto-next.md`) | not estimated | A trial on real CME crypto data, every run logged |
-| A7 Forex | Forex backtesting (owner, 20 Dec, 0072): CME FX futures on the futures path, or spot FX with rollover costs; the path is the owner's to choose | not estimated | not set |
+| Crypto futures | CME bitcoin and ether futures on the futures path (`decisions/0065-options-and-crypto-next.md`); data path built 20 Dec (`decisions/0074-crypto-and-fx-futures.md`) | not estimated | A trial on real CME crypto data, every run logged |
+| A7 Forex | CME FX futures on the futures path (owner, 20 Dec, 0074); 6E and 6J data path built 20 Dec | not estimated | A trial on real CME FX data, every run logged |
 
-The owner can test futures ideas properly at the end of A2, roughly 14 to 21 weeks in. A2's exit test is run by `make exit-harness` (`decisions/0042-a2-exit-harness.md`). After A4 come options (A6) and CME crypto futures (`decisions/0065-options-and-crypto-next.md`), then forex (A7); the owner may change the order. Gate 10, the second engine, is not planned unless the owner asks for it.
+The owner can test futures ideas properly at the end of A2, roughly 14 to 21 weeks in. A2's exit test is run by `make exit-harness` (`decisions/0042-a2-exit-harness.md`). While A4's thirty days run, the owner has CME crypto futures, then forex (A7), then options (A6) built (`decisions/0074-crypto-and-fx-futures.md`). Gate 10, the second engine, is not planned unless the owner asks for it.
 
 ## Research mode
 

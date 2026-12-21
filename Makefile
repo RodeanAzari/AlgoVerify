@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq snapshot-mnq cboe-download snapshot-indices
+.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq snapshot-mnq snapshot-futures cboe-download snapshot-indices
 
 setup:
 	uv sync
@@ -197,6 +197,25 @@ snapshot-nq:
 snapshot-mnq:
 	uv run python -m pipeline.marketdata.micro $(NQ_SNAPSHOT) \
 		$(HOME)/algoverify-data/snapshots/mnq-from-nq-$(subst -,,$(NQ_DATA_END)) --micro MNQ
+
+# Crypto and FX development snapshots from purchased Databento files (decision 0074),
+# ending before their holdout (from 2024-12-01). BTC and ETH also write their micros,
+# MBT and MET, on the same prices:
+#   make snapshot-futures ROOT=BTC        (BTC, ETH, 6E or 6J)
+FUT_DATA_END ?= 2024-12-01
+FUT_SNAPSHOTS ?= $(HOME)/algoverify-data/snapshots
+FUT_TAG = $(subst -,,$(FUT_DATA_END))
+FUT_LOWER = $(shell echo $(ROOT) | tr A-Z a-z)
+FUT_MICRO = $(if $(filter BTC,$(ROOT)),MBT,$(if $(filter ETH,$(ROOT)),MET,))
+FUT_OUT = $(FUT_SNAPSHOTS)/$(FUT_LOWER)-databento-$(FUT_TAG)
+snapshot-futures:
+	@test -n "$(ROOT)" || (echo "usage: make snapshot-futures ROOT=BTC|ETH|6E|6J" && exit 1)
+	uv run python -m pipeline.marketdata.databento \
+		$(HOME)/algoverify-data/databento/GLBX.MDP3/$(ROOT).FUT $(FUT_OUT) \
+		--root $(ROOT) --data-end $(FUT_DATA_END)
+	$(if $(FUT_MICRO),uv run python -m pipeline.marketdata.micro $(FUT_OUT) \
+		$(FUT_SNAPSHOTS)/$(shell echo $(FUT_MICRO) | tr A-Z a-z)-from-$(FUT_LOWER)-$(FUT_TAG) \
+		--micro $(FUT_MICRO))
 
 # Cboe's free daily VIX, VXN, VIX3M and VIX9D history, kept with its hashes (0073).
 cboe-download:

@@ -8,7 +8,8 @@ $20. So the MNQ snapshot is the NQ snapshot with the root renamed and the multip
 set to MNQ's; every bar, session and contract date is kept as it is. The prices are
 NQ's, used as a stand-in: MNQ began trading in May 2019, so earlier MNQ "history" is
 NQ's, and MNQ's own volume and fills differ from NQ's. The manifest says so and names
-the snapshot it came from.
+the snapshot it came from. MBT and MET are made from BTC and ETH the same way
+(decision 0074): MBT began in May 2021 and MET in December 2021.
 
 The new snapshot ends where the source does. Its holdout window must start on the
 same day as the source root's, or the stand-in would expose the full-size holdout.
@@ -35,9 +36,17 @@ from pipeline.marketdata.snapshot import SnapshotError
 class Micro:
     full: str  # the full-size root whose prices stand in
     multiplier: str  # dollars per point, as the exchange states it
+    decision: str  # the decision record that set it up, named in the manifest
 
 
-MICROS = {"MNQ": Micro(full="NQ", multiplier="2")}
+# MBT and MET have BTC's and ETH's ticks and expiries at a tenth of a coin (CME's
+# contract specifications; decision 0074). M6E's tick is coarser than 6E's, so 6E's
+# prices cannot stand in for it.
+MICROS = {
+    "MNQ": Micro(full="NQ", multiplier="2", decision="0070"),
+    "MBT": Micro(full="BTC", multiplier="0.1", decision="0074"),
+    "MET": Micro(full="ETH", multiplier="0.1", decision="0074"),
+}
 
 
 def micro_tables(tables: FuturesTables, micro: str) -> FuturesTables:
@@ -87,7 +96,7 @@ def build(source: Path, out: Path, micro: str, holdout: HoldoutWindows) -> str:
         source={
             "derived_from": snap.snapshot_id,
             "rule": f"{full} prices stand in for {micro}; root renamed, multiplier "
-            f"{MICROS[micro].multiplier}; decision 0070",
+            f"{MICROS[micro].multiplier}; decision {MICROS[micro].decision}",
         },
     )
 

@@ -148,17 +148,45 @@ class Costs(_Closed):
     per_side_bps: Annotated[Number, Field(ge=0)]
 
 
+# The calendar months a strategy holds contracts in, e.g. [3, 6, 9, 12]: CME FX futures
+# also list thin serial months (0.14% of 6E's volume, decision 0074). Absent: every listed
+# month. Left out of the spec's JSON when absent, so specs written before it keep their hash.
+HeldMonths = Annotated[
+    list[Annotated[int, Field(ge=1, le=12)]] | None,
+    Field(default=None, min_length=1, exclude_if=lambda v: v is None),
+]
+
+
+def _check_months(months: list[int] | None) -> None:
+    if months is not None and months != sorted(set(months)):
+        raise ValueError("months must be in order, without repeats")
+
+
 class SessionsBeforeLastTradeRoll(_Closed):
-    """Hold the nearest contract with more than ``sessions`` sessions left (decision 0024)."""
+    """Hold the nearest contract with more than ``sessions`` sessions left (decision 0024),
+    among ``months`` when given (0074)."""
 
     rule: Literal["sessions_before_last_trade"]
     sessions: Annotated[int, Field(ge=0, le=60)]
+    months: HeldMonths
+
+    @model_validator(mode="after")
+    def _months(self) -> Self:
+        _check_months(self.months)
+        return self
 
 
 class VolumeCrossoverRoll(_Closed):
-    """Roll once the next contract outtraded the held one in the previous session (0024)."""
+    """Roll once the next contract outtraded the held one in the previous session (0024),
+    among ``months`` when given (0074)."""
 
     rule: Literal["volume_crossover"]
+    months: HeldMonths
+
+    @model_validator(mode="after")
+    def _months(self) -> Self:
+        _check_months(self.months)
+        return self
 
 
 RollSpec = Annotated[SessionsBeforeLastTradeRoll | VolumeCrossoverRoll, Field(discriminator="rule")]
@@ -167,9 +195,10 @@ RollSpec = Annotated[SessionsBeforeLastTradeRoll | VolumeCrossoverRoll, Field(di
 class FuturesUniverse(_Closed):
     """One futures root, every contract kept, and the stated roll rule (no default).
 
-    ``root`` is the snapshot's root name (decision 0022)."""
+    ``root`` is the snapshot's root name (decision 0022); CME's FX roots start with a
+    digit (6E, 6J; decision 0074)."""
 
-    root: Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]{0,15}$")]
+    root: Annotated[str, Field(pattern=r"^[A-Z0-9][A-Z0-9_]{0,15}$")]
     roll: RollSpec
 
 

@@ -471,12 +471,17 @@ def test_the_owner_config_holds_nq_from_december_2023() -> None:
     assert load_holdout_windows(1).starts == {"NQ": date(2023, 12, 1)}
 
 
-def test_the_current_config_starts_mnq_where_nq_starts() -> None:
-    # MNQ's snapshot is NQ's prices (decision 0070): an earlier or later MNQ start
-    # would let MNQ runs see NQ's holdout.
+def test_the_current_config_starts_each_micro_where_its_full_size_starts() -> None:
+    # A micro's snapshot is its full-size contract's prices (decisions 0070, 0074): an
+    # earlier or later micro start would let its runs see the full-size holdout. NQ's
+    # window never moves; the crypto and FX roots start on 1 December 2024 (the owner).
     current = load_holdout_windows()
-    assert current.version == 2
-    assert current.starts == {"NQ": date(2023, 12, 1), "MNQ": date(2023, 12, 1)}
+    assert current.version == 3
+    later = date(2024, 12, 1)
+    assert current.starts == {"NQ": date(2023, 12, 1), "MNQ": date(2023, 12, 1),
+                              "BTC": later, "MBT": later, "ETH": later, "MET": later,
+                              "6E": later, "6J": later}  # fmt: skip
+    assert load_holdout_windows(2).starts == {"NQ": date(2023, 12, 1), "MNQ": date(2023, 12, 1)}
 
 
 @pytest.mark.lean

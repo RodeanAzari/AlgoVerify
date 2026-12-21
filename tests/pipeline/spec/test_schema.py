@@ -218,6 +218,12 @@ def test_parameter_round_trip_property(value: Decimal, width: Decimal) -> None:
     assert reloaded.parameters["lookback_days"].value == value
 
 
+# spec_hash of futures_example() under the schema as committed before decision 0074.
+PRE_0074_FUTURES_EXAMPLE_HASH = (
+    "f7fa5bef316ed40bc05998c5a4d069eacda400586b42f2ad4f4af2b691ac0b4a"  # pragma: allowlist secret
+)
+
+
 def futures_example() -> dict[str, Any]:
     """The A1 exit strategy (decision 0026) as a spec: NQ opening-range breakout."""
     data = example()
@@ -260,6 +266,12 @@ def test_futures_spec_validates_with_its_roll_rule() -> None:
         (lambda d: d["universe"]["roll"].update(sessions=-1), "sessions"),
         (lambda d: d["universe"]["roll"].update(extra=1), "extra"),
         (lambda d: d["universe"].update(root="nq"), "root"),
+        (lambda d: d["universe"].update(root="_6E"), "root"),
+        (lambda d: d["universe"]["roll"].update(months=[]), "months"),
+        (lambda d: d["universe"]["roll"].update(months=[0, 3]), "months"),
+        (lambda d: d["universe"]["roll"].update(months=[3, 13]), "months"),
+        (lambda d: d["universe"]["roll"].update(months=[6, 3]), "months"),
+        (lambda d: d["universe"]["roll"].update(months=[3, 3]), "months"),
         (lambda d: d["universe"].update(contract="202403"), "contract"),  # closed envelope
         (lambda d: d.update(costs={"per_side_bps": 10}), "futures"),  # stock costs
         (lambda d: d["costs"].update(slippage_ticks=-1), "slippage_ticks"),
@@ -286,6 +298,28 @@ def test_changing_the_roll_rule_is_a_new_trial() -> None:
     b["universe"]["roll"]["sessions"] = 9
     assert spec_hash(Spec.model_validate(a)) != spec_hash(Spec.model_validate(b))
     assert spec_hash(Spec.model_validate(a)) == spec_hash(Spec.model_validate(futures_example()))
+
+
+def test_held_months_and_fx_roots_for_cme_fx_futures() -> None:
+    # Decision 0074: 6E and 6J start with a digit, and a strategy names the months it
+    # holds (FX futures list thin serial months). Held months are part of the trial.
+    data = futures_example()
+    data["universe"] = {"root": "6E", "roll": {"rule": "volume_crossover", "months": [3, 6, 9, 12]}}
+    spec = Spec.model_validate(data)
+    assert spec.universe.model_dump()["roll"] == {"rule": "volume_crossover",
+                                                 "months": [3, 6, 9, 12]}  # fmt: skip
+    every_month = futures_example()
+    every_month["universe"] = {"root": "6E", "roll": {"rule": "volume_crossover"}}
+    assert spec_hash(spec) != spec_hash(Spec.model_validate(every_month))
+
+
+def test_a_spec_without_held_months_keeps_its_hash() -> None:
+    # Specs written before held months existed are in the ledger by hash: absent months
+    # must leave the JSON, and so the hash, exactly as it was. This hash was computed
+    # from the example before held months were added.
+    spec = Spec.model_validate(futures_example())
+    assert "months" not in json.dumps(spec.model_dump(mode="json"))
+    assert spec_hash(spec) == PRE_0074_FUTURES_EXAMPLE_HASH
 
 
 def test_a_chosen_setting_replaces_only_the_values() -> None:
@@ -319,3 +353,17 @@ def test_a_chosen_setting_must_cover_every_parameter_inside_its_range(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         with_parameter_values(Spec.model_validate(example()), values)
+
+
+def test_the_gates_roll_by_the_spec_s_held_months() -> None:
+    # Every gate builds its schedule from roll_rule(spec): held months must reach it,
+    # or a 6E trial would trade serial contracts its spec excludes (decision 0074).
+    from pipeline.gates.futures import roll_rule
+    from pipeline.marketdata.rolls import SessionsBeforeLastTrade, VolumeCrossover
+
+    data = futures_example()
+    assert roll_rule(Spec.model_validate(data)) == SessionsBeforeLastTrade(8, None)
+    data["universe"]["roll"]["months"] = [3, 6, 9, 12]
+    assert roll_rule(Spec.model_validate(data)) == SessionsBeforeLastTrade(8, (3, 6, 9, 12))
+    data["universe"]["roll"] = {"rule": "volume_crossover", "months": [6, 12]}
+    assert roll_rule(Spec.model_validate(data)) == VolumeCrossover((6, 12))

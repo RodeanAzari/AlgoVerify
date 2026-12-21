@@ -165,7 +165,7 @@ def test_root_without_known_multiplier_is_refused(tmp_path: Path) -> None:
 
 
 def test_latest_definition_wins(tmp_path: Path) -> None:
-    d = read_definitions(_raw(tmp_path) / "definition/all.csv", "NQ")
+    d, _ = read_definitions(_raw(tmp_path) / "definition/all.csv", "NQ")
     assert sorted(d["month"]) == [202403, 202406, 202409, 202412]
     assert d.loc[(13743, "NQM4"), "activation"] == ns("2023-03-17 17:30")
 
@@ -194,3 +194,103 @@ def test_a_session_cut_by_the_data_end_is_not_kept(tmp_path: Path) -> None:
         "count": 3,
         "by_ny_date": {"2024-03-15": 2, "2024-03-17": 1},
     }
+
+
+def _tick_defs(old: int, new: int) -> list[str]:
+    """March and June NQ: definitions at tick ``old`` until 8 March, at ``new`` from the
+    definition sent Sunday 10 March 13:00 New York (before that evening's open)."""
+    rows = []
+    for recv, tick in (("2024-03-01 00:00", old), ("2024-03-08 00:00", old),
+                       ("2024-03-10 13:00", new), ("2024-03-11 00:00", new)):  # fmt: skip
+        for iid, sym, exp, act, ym in ((750, "NQH4", "2024-03-15 09:30", "2022-12-16 09:30", 202403),
+                                        (13743, "NQM4", "2024-06-21 09:30", "2023-03-17 09:30", 202406)):  # fmt: skip
+            rows.append(f"{ns(recv)},{iid},{sym},F,NQ,{tick},50000000,USD,{ns(exp)},{ns(act)},"
+                        f"{ym // 100},{ym % 100}")  # fmt: skip
+    return rows
+
+
+def _price_bar(when: str, iid: int, sym: str, price_e9: int) -> str:
+    p = price_e9
+    return f"{ns(when)},33,1,{iid},{p},{p},{p},{p},5,{sym}"
+
+
+def test_a_coarser_tick_excludes_every_bar_before_it_took_effect(tmp_path: Path) -> None:
+    # Decision 0074, as ether's tick went from 0.25 to 0.50 in December 2021. 7 and 8
+    # March are on the old grid: one bar is off the new one, the other happens to lie on
+    # it, and both go, or the old period would keep a biased sample of its bars.
+    bars = [_price_bar("2024-03-07 10:00", 750, "NQH4", 18_000_250_000_000),
+            _price_bar("2024-03-08 10:00", 750, "NQH4", 18_000_500_000_000),
+            _price_bar("2024-03-11 10:00", 750, "NQH4", 18_001_000_000_000),
+            _price_bar("2024-03-12 10:00", 13743, "NQM4", 18_101_500_000_000)]  # fmt: skip
+    snap = read_futures_snapshot(
+        _build(tmp_path, bars=bars, definitions=_tick_defs(250_000_000, 500_000_000))
+    )
+    t = snap.tables
+    assert t.roots.loc[0, "tick_size"] == "0.5"
+    assert list(t.bars["close"]) == [36_002, 36_203]  # 18001.00 and 18101.50 in 0.50 ticks
+    assert t.sessions["date"].min() == pd.Timestamp("2024-03-11")
+    source = snap.manifest["source"]
+    assert isinstance(source, dict)
+    excluded = source["excluded"]
+    assert isinstance(excluded, dict)
+    assert excluded["before_current_tick"] == {
+        "count": 2, "by_ny_date": {"2024-03-07": 1, "2024-03-08": 1}}  # fmt: skip
+    assert source["tick_change"] == {"tick": "0.5", "earlier": ["0.25"],
+                                     "in_effect_from_utc": "2024-03-10T17:00:00+00:00"}  # fmt: skip
+
+
+def test_a_finer_tick_keeps_every_bar_and_records_no_change(tmp_path: Path) -> None:
+    # Old prices on a 0.50 grid lie on the new 0.25 grid too: nothing is cut.
+    bars = [_price_bar("2024-03-07 10:00", 750, "NQH4", 18_000_500_000_000),
+            _price_bar("2024-03-11 10:00", 750, "NQH4", 18_000_250_000_000)]  # fmt: skip
+    snap = read_futures_snapshot(
+        _build(tmp_path, bars=bars, definitions=_tick_defs(500_000_000, 250_000_000))
+    )
+    assert snap.tables.roots.loc[0, "tick_size"] == "0.25"
+    assert list(snap.tables.bars["close"]) == [72_002, 72_001]
+    source = snap.manifest["source"]
+    assert isinstance(source, dict)
+    excluded = source["excluded"]
+    assert isinstance(excluded, dict)
+    assert "tick_change" not in source and "before_current_tick" not in excluded
+
+
+def test_a_price_off_the_current_tick_after_the_change_is_refused(tmp_path: Path) -> None:
+    bars = [_price_bar("2024-03-11 10:00", 750, "NQH4", 18_000_250_000_000)]
+    with pytest.raises(AdapterError, match="off the tick grid"):
+        _build(tmp_path, bars=bars, definitions=_tick_defs(250_000_000, 500_000_000))
+
+
+@pytest.mark.parametrize(("root", "tick_e9", "price_e9", "tick", "multiplier", "ticks"), [
+    ("6J", 500, 6_700_000, "0.0000005", "12500000", 13_400),  # 0.0067 dollars a yen
+    ("6E", 50_000, 1_085_450_000, "0.00005", "125000", 21_709),  # 1.08545 dollars a euro
+    ("BTC", 5 * E9, 97_365 * E9, "5", "5", 19_473),  # 97,365 dollars a bitcoin
+    ("ETH", E9 // 2, 3_600_500_000_000, "0.5", "50", 7_201),  # 3,600.50 dollars an ether
+])  # fmt: skip
+def test_crypto_and_fx_roots_take_the_exchange_s_terms(
+    tmp_path: Path,
+    root: str,
+    tick_e9: int,
+    price_e9: int,
+    tick: str,
+    multiplier: str,
+    ticks: int,
+) -> None:
+    # Decision 0074: the tick from the definitions, the multiplier from the contract
+    # terms (Databento's tick value is not used), prices exact to seven decimals.
+    defs = [
+        d.replace("NQ", root).replace(",250000000,", f",{tick_e9},")
+        for d in _tick_defs(250_000_000, 250_000_000)
+    ]
+    bars = [_price_bar("2024-03-11 10:00", 750, f"{root}H4", price_e9)]
+    out = tmp_path / "snap"
+    build_snapshot(_raw(tmp_path, bars=bars, definitions=defs), out, root=root, calendar="CMES",
+                   data_end=date(2024, 3, 16),
+                   holdout=HoldoutWindows(version=1, note="t", starts={root: date(2025, 1, 1)}))  # fmt: skip
+    t = read_futures_snapshot(out).tables
+    assert [t.roots.loc[0, c] for c in ("root", "tick_size", "multiplier")] == [
+        root,
+        tick,
+        multiplier,
+    ]
+    assert list(t.bars["close"]) == [ticks]

@@ -47,7 +47,7 @@ costs: {slippage_ticks: 1, commission_per_contract: 2.25}   # per side
 index_changes: not_applicable
 ```
 
-A stock universe needs stock costs and a futures universe futures costs. Changing the roll rule changes the spec hash, so it is a new trial.
+A stock universe needs stock costs and a futures universe futures costs. Changing the roll rule changes the spec hash, so it is a new trial. Either rule may add `months`, the calendar months held, e.g. `{rule: volume_crossover, months: [3, 6, 9, 12]}`: CME FX futures list thin serial months besides the quarterly ones (`decisions/0074-crypto-and-fx-futures.md`). Without it every listed month counts, and the spec's JSON and hash are as they were before the field existed.
 
 Validate the spec with a schema. A field that came from the user's text, a default, or an answer is labelled as such, because the review screen shows it.
 

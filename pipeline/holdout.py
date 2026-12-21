@@ -16,7 +16,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 HOLDOUT_WINDOWS_DIR = Path(__file__).parent / "holdout_windows"
-HOLDOUT_WINDOWS_VERSION = 2
+HOLDOUT_WINDOWS_VERSION = 3
 
 
 class HoldoutWindows(BaseModel):

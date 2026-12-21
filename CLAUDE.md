@@ -25,7 +25,7 @@ This file holds only what is true in every session. The detail lives in `docs/`.
 
 ## Current phase
 
-**Track A, phase A4, Paper trading** (paper only; the owner trades live outside AlgoVerify, `docs/decisions/0057-paper-only.md`). A3's exit test was met on 8 December 2026: gate 09 read a holdout once in LEAN, every second read was refused, and two strategies showed combined drawdown and correlation (`docs/decisions/0049-a3-exit-check.md`); the owner confirmed the move to A4. Change this line when a phase's exit test is met. Phases are in `docs/12-owner-first.md`; after A4 come options (A6), CME crypto futures (0065) and forex (A7); Track B and A5 are cancelled (0072). Build only the current phase. Do not start a later phase's work because it looks easy. Do not buy data, hosting or anything else without asking the owner first.
+**Track A, phase A4, Paper trading** (paper only; the owner trades live outside AlgoVerify, `docs/decisions/0057-paper-only.md`). A3's exit test was met on 8 December 2026: gate 09 read a holdout once in LEAN, every second read was refused, and two strategies showed combined drawdown and correlation (`docs/decisions/0049-a3-exit-check.md`); the owner confirmed the move to A4. Change this line when a phase's exit test is met. Phases are in `docs/12-owner-first.md`; Track B and A5 are cancelled (0072). While A4's thirty days run, the owner has the later phases built in this order: CME crypto futures, forex as CME FX futures (A7), then options (A6) (`docs/decisions/0074-crypto-and-fx-futures.md`). Build nothing beyond them. Do not start other work because it looks easy. Do not buy data, hosting or anything else without asking the owner first.
 
 ## Rules that are never broken
 

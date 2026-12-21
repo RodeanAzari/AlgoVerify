@@ -90,9 +90,19 @@ MARGIN = (20_000, 18_000)  # stated for the synthetic sample; real margins are t
 THRESHOLDS_VERSION = 2
 
 
-# Dollars per contract bought or sold, all in. MNQ: the owner's IBKR rate, $0.25 with
-# exchange fees paid by IBKR (decision 0070). Every other root: $2.25.
-COMMISSION = {"MNQ": "0.25"}
+# Dollars per contract bought or sold, all in: IBKR Pro's commission for the first 1,000
+# contracts a month, plus IBKR's CME non-member exchange fee and its $0.011 regulatory
+# fee, as IBKR's US pages printed them on 21 Dec 2026 (decision 0075). Every other
+# root: $2.25.
+COMMISSION = {
+    "MNQ": "0.614",  # 0.25 + 0.353 + 0.011
+    "BTC": "13.261",  # 5.00 + 8.25 + 0.011
+    "MBT": "2.011",  # 0.85 + 1.15 + 0.011
+    "ETH": "9.061",  # 3.00 + 6.05 + 0.011
+    "MET": "0.311",  # 0.20 + 0.10 + 0.011
+    "6E": "2.461",  # 0.85 + 1.60 + 0.011
+    "6J": "2.461",  # 0.85 + 1.60 + 0.011
+}
 DEFAULT_COMMISSION = "2.25"
 
 

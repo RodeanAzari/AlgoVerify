@@ -36,14 +36,14 @@ trades, where a strategy fails, live progress. Plan, in order, each its own comm
    "Open run" = no closing event in the ledger (run_closes lacks pre-3-Dec runs).
    Owner to look at it (no design file). Trial page says why it has no chart (b6fa758).
 MNQ BUILT 19 Dec (0070): `make snapshot-mnq` (NQ prices, x2/point; built, beb353d2...),
-holdout v2 (MNQ = NQ's day), `make nq-trial ROOT=MNQ MARGIN="4690 3417"` ($0.25/side).
+holdout v2 (MNQ = NQ's day), `make nq-trial ROOT=MNQ MARGIN="4690 3417"` ($0.25/side then; $0.614 all in from 0075).
 MNQ trial ran 20 Dec: trial 2 of nq-opening-range, $100k, rejected at gate 02 (p 0.71).
 Paper MNQ BUILT 20 Dec (0071); first run 20 Dec: error 354, paper account lacks CME L1 data
 (owner subscribing/sharing). VIX/VXN/VIX3M/VIX9D in snapshots (0073; `*-indices`).
 LATER PHASES WHILE A4's 30 DAYS RUN (owner, 20 Dec, 0074): crypto futures, FX futures (A7),
 then options (A6). Data path BUILT 20 Dec for BTC, ETH, 6E, 6J (+MBT/MET from BTC/ETH):
-`make snapshot-futures ROOT=...`, holdout v3 (new roots from 1 Dec 2024). Next: owner's IBKR
-commission per contract, a first strategy for these markets, holdout-store copies; then A6.
+`make snapshot-futures ROOT=...`, holdout v3 (new roots from 1 Dec 2024). Costs from IBKR's
+pages (0075). Next: a first strategy for these markets, holdout-store copies; then A6.
 Strategy Lab (`docs/strategy-lab-brief.md`, 0053): separate project. Here: split NQ holdout (to
 30 Nov 2025) and a sealed time vault (from 1 Dec 2025) before any real gate 09 read.
 

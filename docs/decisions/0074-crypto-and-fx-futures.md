@@ -34,7 +34,7 @@ MBT and MET are derived as MNQ is from NQ (0070): the micros have the full-size 
 
 **Not done.**
 - No strategy trades these markets yet. The opening-range algorithm is NQ and MNQ only: its slippage uses NQ's 0.25 tick, and on 6E or 6J its fill prices would carry float error. A strategy for these markets takes its tick from LEAN's symbol properties and computes fill prices in decimals. Changing the opening-range algorithm would change its code hash, and paper deployments would then stop counting for the MNQ trial (419ff6a5), so it is left as it is.
-- Commission per contract for these roots is the owner's IBKR figure, needed before the first trial; until then the trial default ($2.25) applies.
+- Commission per contract for these roots: set from IBKR's published fees in 0075.
 - Paper trading these markets: the runner's listings, expiry rules (FX two business days before the third Wednesday, crypto the last Friday) and IBKR contracts come with the first strategy to paper trade.
 - The holdout copies of these roots are not built yet; gate 09 needs them.
 

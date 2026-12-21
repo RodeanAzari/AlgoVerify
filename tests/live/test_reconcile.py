@@ -272,7 +272,7 @@ def test_a_different_size_at_the_same_minute_is_not_a_match(
 def test_the_spec_follows_the_recorded_market_and_an_unknown_one_is_refused() -> None:
     nq, mnq = market_spec("NQ"), market_spec("MNQ")
     assert (nq.universe.root, nq.costs.commission_per_contract) == ("NQ", Decimal("2.25"))  # type: ignore[union-attr]
-    assert (mnq.universe.root, mnq.costs.commission_per_contract) == ("MNQ", Decimal("0.25"))  # type: ignore[union-attr]
+    assert (mnq.universe.root, mnq.costs.commission_per_contract) == ("MNQ", Decimal("0.614"))  # type: ignore[union-attr]
     for unknown in ("SYN_NQ", "ES", None, 5):
         with pytest.raises(RefusedError, match="knows no market"):
             market_spec(unknown)

@@ -13,11 +13,13 @@ from pathlib import Path
 
 import pytest
 
+from pipeline.futures_trial import opening_range_spec
 from pipeline.gates.significance import N_PERMUTATIONS
 from pipeline.holdout import HoldoutWindows
 from pipeline.marketdata.futures import FuturesTables, read_futures_snapshot
 from pipeline.marketdata.synthetic_futures import build_futures_snapshot
 from pipeline.nq_trial import RefusedError, plan, run
+from pipeline.spec.schema import FuturesCosts
 
 AFTER = HoldoutWindows(version=1, note="t", starts={"SYN_NQ": date(2024, 6, 1)})
 
@@ -108,12 +110,13 @@ def test_a_session_with_no_bars_is_refused_and_a_later_start_avoids_it(
 
 
 def test_mnq_pays_mnq_s_commission_and_nq_keeps_its_own(tables: FuturesTables) -> None:
-    # Decision 0070: costs follow the contract LEAN trades. $0.25 a contract a side for
-    # MNQ (the owner's IBKR rate, fees included); NQ stays at $2.25.
+    # Decision 0070: costs follow the contract LEAN trades. Decision 0075: MNQ pays
+    # IBKR's $0.25 commission plus the $0.353 CME exchange fee and $0.011 regulatory
+    # fee a side; NQ stays at $2.25.
     mnq = _plan(tables, lean_future="MNQ", margin=(4_690, 3_417))
     assert mnq.parameters["lean_future"] == "MNQ"
-    assert mnq.parameters["commission"] == "0.25"
-    assert mnq.spec.costs.commission_per_contract == Decimal("0.25")
+    assert mnq.parameters["commission"] == "0.614"
+    assert mnq.spec.costs.commission_per_contract == Decimal("0.614")
     assert mnq.spec.name == "MNQ 30-minute opening-range breakout"
     assert mnq.parameters["margin_initial"] == "4690"
     nq = _plan(tables)
@@ -121,6 +124,35 @@ def test_mnq_pays_mnq_s_commission_and_nq_keeps_its_own(tables: FuturesTables) -
     assert nq.spec.name == "NQ 30-minute opening-range breakout"
     # The commission is part of what the trial records, so the two specs differ.
     assert nq.spec != mnq.spec
+
+
+# IBKR's US pages, 21 Dec 2026 (decision 0075): commission for the first 1,000 contracts a
+# month, CME non-member exchange fee, regulatory fee, dollars a contract a side.
+IBKR_FEES = {
+    "MNQ": ("0.25", "0.353", "0.011"),
+    "BTC": ("5.00", "8.25", "0.011"),
+    "MBT": ("0.85", "1.15", "0.011"),
+    "ETH": ("3.00", "6.05", "0.011"),
+    "MET": ("0.20", "0.10", "0.011"),
+    "6E": ("0.85", "1.60", "0.011"),
+    "6J": ("0.85", "1.60", "0.011"),
+}
+
+
+@pytest.mark.parametrize("root", sorted(IBKR_FEES))
+def test_each_market_pays_ibkr_s_commission_plus_exchange_and_regulatory_fees(
+    root: str,
+) -> None:
+    expected = sum((Decimal(f) for f in IBKR_FEES[root]), Decimal(0))
+    costs = opening_range_spec(root).costs
+    assert isinstance(costs, FuturesCosts)
+    assert costs.commission_per_contract == expected
+
+
+def test_a_market_with_no_ibkr_rate_keeps_the_default() -> None:
+    costs = opening_range_spec("NQ").costs
+    assert isinstance(costs, FuturesCosts)
+    assert costs.commission_per_contract == Decimal("2.25")
 
 
 def test_a_root_with_no_holdout_window_is_refused(tables: FuturesTables) -> None:

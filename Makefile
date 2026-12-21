@@ -202,6 +202,10 @@ snapshot-mnq:
 # ending before their holdout (from 2024-12-01). BTC and ETH also write their micros,
 # MBT and MET, on the same prices:
 #   make snapshot-futures ROOT=BTC        (BTC, ETH, 6E or 6J)
+# Their holdout copies, to the end of the purchased data, go only into the holdout store
+# (no micro: the micro builder cannot read the store):
+#   make snapshot-futures ROOT=BTC FUT_DATA_END=2026-12-19 FUT_MICRO= \
+#     FUT_SNAPSHOTS=$(HOME)/algoverify-data/holdout
 FUT_DATA_END ?= 2024-12-01
 FUT_SNAPSHOTS ?= $(HOME)/algoverify-data/snapshots
 FUT_TAG = $(subst -,,$(FUT_DATA_END))

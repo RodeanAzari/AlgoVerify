@@ -60,6 +60,7 @@ def make_raw(
     traded: int = 2,
     one_sided: date | None = None,
     no_bid: date | None = None,
+    noon: bool = False,
 ) -> tuple[Path, Path]:
     opra, inputs = root / "opra", root / "inputs"
     spx, spxw = opra / "SPX.OPT", opra / "SPXW.OPT"
@@ -114,6 +115,16 @@ def make_raw(
             [quote(i, eleven, round((mids[i] - 0.1) * E9), round((mids[i] + 0.1) * E9)) for i in w],
             start=eleven,
         )
+        if noon:
+            twelve = ny(d, "12:00")
+            write_dbn(
+                spx / "cbbo-1m-1200" / f"{d}.dbn.zst",
+                "cbbo-1m",
+                d,
+                spx_ids,
+                [quote(i, twelve, (15 + i) * E9, (17 + i) * E9) for i in spx_ids],  # 5000: 17
+                start=twelve,
+            )
         t0 = ny(d, "11:31")
         trades = (
             []
@@ -281,12 +292,21 @@ def test_a_crossed_quote_is_blanked_and_listed(tmp_path: Path) -> None:
     write_snapshot(tmp_path / "snap", tables, as_of=END, source=source)  # validates
 
 
-def test_a_roll_without_trades_in_its_put_takes_the_1100_bid(tmp_path: Path) -> None:
-    opra, inputs = make_raw(tmp_path, traded=1)  # trades in the 4995 put only
+def test_a_roll_without_trades_in_its_put_takes_the_1200_bid(tmp_path: Path) -> None:
+    opra, inputs = make_raw(tmp_path, traded=1, noon=True)  # trades in the 4995 put only
     tables, _ = build(opra, inputs, FIRST, END)
+    assert len(tables.quotes_1200) == 6  # both roll dates, three contracts
     (r,) = roll_details(tables)
     assert r.strike == 5000.0 and r.trades == 0
-    assert r.price == pytest.approx(19.0)  # the 5000 put's 11:00 bid, not the 4995's trades
+    assert r.price == pytest.approx(17.0)  # the 5000 put's 12:00 bid: not 11:00's, not 4995's
+
+
+def test_a_roll_without_trades_or_a_1200_quote_is_refused(tmp_path: Path) -> None:
+    opra, inputs = make_raw(tmp_path, traded=1)
+    tables, _ = build(opra, inputs, FIRST, END)
+    assert tables.quotes_1200.empty
+    with pytest.raises(ValueError, match="no single 12:00 bid"):
+        roll_details(tables)
 
 
 def test_a_one_sided_close_leaves_that_day_unpriced(tmp_path: Path) -> None:

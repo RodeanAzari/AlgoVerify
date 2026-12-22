@@ -44,10 +44,10 @@ then options (A6). Data path BUILT 20 Dec for BTC, ETH, 6E, 6J (+MBT/MET from BT
 `make snapshot-futures ROOT=...`, holdout v3 (new roots from 1 Dec 2024). Costs from IBKR's
 pages (0075). Holdout copies; gate 09 derives micros. Donchian trend (0076) trials 21 Dec:
 MET rejected at gate 00 (12 trades/200); MBT, 6E, 6J errored (LEAN >900s). Owner to choose.
-OPTIONS (A6, 22 Dec, 0077): SPX OPRA data bought ($33.79), `make snapshot-spx` (to 29 Nov 2024,
+OPTIONS (A6, 22 Dec, 0077): SPX OPRA data bought ($33.83), `make snapshot-spx` (to 29 Nov 2024,
 SPX holdout from 1 Dec 2024), PUT calculator `engine/put_reference.py`, `make put-check`.
-Result vs Cboe PUT 2013-2024: 7.59%/yr vs 7.66%, TE 0.52%/yr, max gap 1.73%. NEXT: owner sets
-the 6a tolerance; offer $0.04 of 11:59 quotes (6 no-trade rolls); then SPX holdout copy
+Result vs Cboe PUT 2013-2024: 7.71%/yr vs 7.66%, TE 0.39%/yr, max gap 0.76%. NEXT: owner sets
+the 6a tolerance (asked 22 Dec, unanswered); then SPX holdout copy
 (2025-02-19 id maps to two symbols, refused), BXM (needs dividends + index VWAP), LEAN options.
 
 ## Built, by area (decision records in docs/decisions/)
@@ -135,7 +135,7 @@ strategy. No command yet runs gate 09 on real data.
 - Python 3.12 via `uv` (`uv run ...`), WSL2, Docker Desktop. Package is `pipeline/marketdata`,
   not `data`: `.gitignore` excludes `data/` folders.
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` 22 Dec: 1593 pytest (LEAN incl., 30 min), 93 vitest, e2e 15 (+1 skipped).
+- `make verify` 22 Dec: 1594 pytest (LEAN incl., 40 min), 93 vitest, e2e 15 (+1 skipped).
 
 ## Open questions for the owner
 

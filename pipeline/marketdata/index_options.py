@@ -17,6 +17,9 @@ SHA-256 of the manifest. Tables:
 - ``roll_trades``: every SPX trade from 11:30 to 12:00 New York on each roll date, with
   its row number in the raw file (identical records are separate fills, all kept).
 - ``quotes_1100``: SPX and SPXW quotes stamped 11:00 New York on each roll date.
+- ``quotes_1200``: SPX quotes stamped 12:00 New York, on the roll dates that have them
+  (bought for rolls whose new put did not trade 11:30-12:00: Cboe then takes the last bid
+  before 12:00). May be empty.
 - ``settlements``: the SET (SOQ) value of each monthly expiry up to ``data_end``.
 - ``bill_rates``: the 4-week and 13-week bank discount rates, percent, by date.
 
@@ -43,7 +46,7 @@ from pipeline.marketdata.opra import read_quotes, read_trades
 from pipeline.marketdata.put_inputs import read_bill_rates, read_settlements, roll_date
 from pipeline.marketdata.snapshot import SnapshotError
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 KIND = "index_options"
 CALENDAR = "XNYS"
 NEW_YORK = "America/New_York"
@@ -54,6 +57,7 @@ KEYS: dict[str, list[str]] = {
     "close_quotes": ["date", *_CONTRACT],
     "roll_trades": ["date", "row", "ts_event", *_CONTRACT, "price_e9", "size", "flags"],
     "quotes_1100": ["date", *_CONTRACT],
+    "quotes_1200": ["date", *_CONTRACT],
     "settlements": ["expiry"],
     "bill_rates": ["date"],
 }
@@ -65,6 +69,7 @@ class IndexOptionTables:
     close_quotes: pd.DataFrame
     roll_trades: pd.DataFrame
     quotes_1100: pd.DataFrame
+    quotes_1200: pd.DataFrame
     settlements: pd.DataFrame
     bill_rates: pd.DataFrame
 
@@ -199,7 +204,7 @@ def build(
         pd.concat(closes)[["date", *_CONTRACT, *_QUOTE]], "close_quotes"
     )
 
-    trades, morning = [], []
+    trades, morning, noon = [], [], []
     for d in rolls:
         tpath = spx / "trades-1130" / f"{d}.dbn.zst"
         t = read_trades(tpath)
@@ -216,9 +221,20 @@ def build(
             )
             read.append(qpath)
         read.append(tpath)
+        npath = spx / "cbbo-1m-1200" / f"{d}.dbn.zst"
+        if npath.exists():
+            twelve = pd.Timestamp(f"{d} 12:00", tz=NEW_YORK).tz_convert("UTC")
+            noon.append(
+                _only_at(read_quotes(npath), twelve, npath.name).assign(date=pd.Timestamp(d))
+            )
+            read.append(npath)
     roll_trades = pd.concat(trades)[KEYS["roll_trades"]]
     quotes_1100, crossed_1100 = _blank_crossed(
         pd.concat(morning)[["date", *_CONTRACT, *_QUOTE]], "quotes_1100"
+    )
+    quotes_1200, crossed_1200 = _blank_crossed(
+        pd.concat(noon)[["date", *_CONTRACT, *_QUOTE]] if noon else quotes_1100.iloc[0:0],
+        "quotes_1200",
     )
 
     sets = read_settlements(inputs, first.year, data_end.year)
@@ -247,6 +263,7 @@ def build(
         close_quotes,
         roll_trades,
         quotes_1100,
+        quotes_1200,
         settlements,
         bill_rates,
     )
@@ -256,7 +273,7 @@ def build(
         "first": first.isoformat(),
         "data_end": data_end.isoformat(),
         "half_days_closed_at_1300": list(early),
-        "crossed_quotes_blanked": crossed + crossed_1100,
+        "crossed_quotes_blanked": crossed + crossed_1100 + crossed_1200,
         "raw_sha256sums": {
             "SPX.OPT": _sums_hash(spx),
             "SPXW.OPT": _sums_hash(spxw),
@@ -268,7 +285,7 @@ def build(
 
 def validate(t: IndexOptionTables, as_of: date) -> None:
     for name, df in t.items():
-        if df.empty:
+        if df.empty and name != "quotes_1200":
             raise SnapshotError(f"{name}: empty")
         if df.duplicated(KEYS[name]).any():
             raise SnapshotError(f"{name}: duplicate rows")
@@ -278,7 +295,7 @@ def validate(t: IndexOptionTables, as_of: date) -> None:
     days = set(t.sessions["date"])
     if not set(t.close_quotes["date"]) == days:
         raise SnapshotError("close_quotes must cover every session and nothing else")
-    for name in ("close_quotes", "quotes_1100"):
+    for name in ("close_quotes", "quotes_1100", "quotes_1200"):
         df = t.__getattribute__(name)
         both = df["bid_e9"].notna() & df["ask_e9"].notna()
         if (

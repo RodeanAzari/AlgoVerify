@@ -48,7 +48,7 @@ class RollDetail:
     strike: float
     expiry: date
     price: float
-    trades: int  # 0: no trade from 11:30 to 12:00, priced at the 11:00 bid
+    trades: int  # 0: no trade from 11:30 to 12:00, priced at the 12:00 bid
 
 
 def _monthly(expiries: pd.Series, roll: date) -> pd.Series:
@@ -83,11 +83,16 @@ def roll_details(t: IndexOptionTables) -> list[RollDetail]:
             & _monthly(t.roll_trades["expiry"], nxt)
         ]
         if tr.empty:
-            # Cboe's fallback is the last bid before 12:00; the data bought has quotes
-            # at 11:00 only, so the 11:00 bid stands in (decision 0077 counts these).
-            put = m[m["strike_e3"] == round(strike * E3)]
+            # Cboe's fallback: the last bid before 12:00, the record stamped 12:00.
+            n = t.quotes_1200[t.quotes_1200["date"] == pd.Timestamp(d)]
+            put = n[
+                (n["root"] == "SPX")
+                & (n["right"] == "P")
+                & (n["strike_e3"] == round(strike * E3))
+                & _monthly(n["expiry"], nxt)
+            ]
             if len(put) != 1 or pd.isna(put["bid_e9"].iloc[0]):
-                raise ValueError(f"no trade and no single 11:00 bid for the {strike} put on {d}")
+                raise ValueError(f"no trade and no single 12:00 bid for the {strike} put on {d}")
             price = int(put["bid_e9"].iloc[0]) / E9
         else:
             price = vwap(list(zip(tr["price_e9"] / E9, tr["size"], strict=True)))
@@ -193,7 +198,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"unpriced, no two-sided close for the held put: {d.date} {d.strike}")
     for r in details:
         if r.trades == 0:
-            print(f"no trade 11:30-12:00, priced at the 11:00 bid: {r.day} {r.strike} {r.price}")
+            print(f"no trade 11:30-12:00, priced at the 12:00 bid: {r.day} {r.strike} {r.price}")
     return 0
 
 

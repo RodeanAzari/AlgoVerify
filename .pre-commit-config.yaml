@@ -21,3 +21,9 @@ repos:
         name: detect-secrets
         entry: uv run detect-secrets-hook --baseline .secrets.baseline
         language: system
+      - id: check-docs
+        name: check-docs (lean always-loaded docs)
+        entry: bash scripts/check-docs.sh
+        language: system
+        pass_filenames: false
+        always_run: true

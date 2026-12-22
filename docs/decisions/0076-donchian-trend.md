@@ -57,4 +57,10 @@ Date: 2026-12-21. Status: accepted (owner, 21 Dec: "Trend following"; "Donchian 
 
 These are IBKR's standard US rates, which change often; the owner's own account may differ.
 
-**Not done yet.** A real trial per market (owner: "yes run all four"). Gate 09 for this strategy needs its window callback (`donchian_window` with the trial's warm-up) when a trial gets that far.
+**Trials, 21-22 Dec 2026** (owner: "yes run all four"; $100,000, margins above, diagnostic mode, thresholds v3):
+
+- donchian-met trial 1 (run 2bb97b5f): rejected at gate 00, 12 independent trades against 200, and 1 full calendar year against 5; look-ahead reruns agreed. In diagnostics gate 01 passed (both known answers), 02 failed (p 0.76), 03 failed (Sharpe at 2x cost -0.63), 04 failed (0 of 4 neighbours profitable), 05 failed (PBO 0.85), and 06 was an error: permuted market 29 of 100 reached a price at or below zero, which `permute_futures` refuses (0033). Replaying the trial's seed reproduces it. Gates 07 and 08 did not run.
+- donchian-mbt, donchian-6e and donchian-6j trial 1 (runs 84680880, 3bc5f1fb, 2ebe2454): errors, because the first LEAN run went past the engine's 900 s limit (`engine/runner.py` `Limits`). The windows are 6.4 years (MBT) and 14 years (6E, 6J) of minute bars. Each one counts as a trial.
+
+One market of a 55/20 channel trades about five times a year (12 trades in MET's 2.4 years), so gate 00's 200 independent trades are out of reach on any single market here. Whether to raise the run limit, trade the four as one portfolio, or stop here is the owner's call. Gate 09 for this strategy would need its window callback (`donchian_window` with the trial's warm-up).
+

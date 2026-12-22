@@ -43,8 +43,8 @@ Paper MNQ BUILT 20 Dec (0071); first run 20 Dec: error 354, paper account lacks 
 LATER PHASES WHILE A4's 30 DAYS RUN (owner, 20 Dec, 0074): crypto futures, FX futures (A7),
 then options (A6). Data path BUILT 20 Dec for BTC, ETH, 6E, 6J (+MBT/MET from BTC/ETH):
 `make snapshot-futures ROOT=...`, holdout v3 (new roots from 1 Dec 2024). Costs from IBKR's
-pages (0075). Holdout copies; gate 09 derives micros. Donchian trend BUILT (0076,
-`make trend-trial`): needs owner's MBT/MET/6E/6J margins, then trials; then A6.
+pages (0075). Holdout copies; gate 09 derives micros. Donchian trend (0076) trials 21 Dec:
+MET rejected at gate 00 (12 trades/200); MBT, 6E, 6J errored (LEAN >900s). Owner to choose.
 Strategy Lab (0053): separate project. Here: split NQ holdout (to 30 Nov 2025), sealed vault after.
 
 ## Built, by area (decision records in docs/decisions/)

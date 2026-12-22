@@ -29,6 +29,9 @@ Numbers are decision records in `docs/decisions/`.
 - No command runs gate 09 on real data yet. Trend trials would also need gate 09's window
   callback, `donchian_window` with the trial's warm-up (0076).
 - Every data purchase is quoted to the owner first. Spend nothing until it is necessary.
+- CI is off (owner, 22 Dec): the account's GitHub Actions spending limit blocks it. The local hooks
+  and `make verify` are the only checks. To turn it on: `gh workflow enable ci.yml`. The rewritten
+  workflow has never run, so expect to fix its setup.
 - The UI comes first for the owner: show a run, where a strategy fails, live progress (0066-0069).
 
 ## Verified state
@@ -49,13 +52,11 @@ Numbers are decision records in `docs/decisions/`.
 
 Next steps:
 
-1. Check that CI passes on `main`: the workflow was rewritten on 22 Dec, and the push before it was
-   on 14 Nov.
-2. A6 step 6a: the owner sets the tolerance (asked 22 Dec, unanswered). Then the SPX holdout copy
+1. A6 step 6a: the owner sets the tolerance (asked 22 Dec, unanswered). Then the SPX holdout copy
    (the 2025-02-19 file maps one id to two symbols and is refused), LEAN's index-option path, BXM.
-3. A4: when CME data reaches the paper account, `make paper MARKET=MNQ` and the checks in the
+2. A4: when CME data reaches the paper account, `make paper MARKET=MNQ` and the checks in the
    phase file.
-4. Donchian trend trials (0076): waiting for the owner's choice below.
+3. Donchian trend trials (0076): waiting for the owner's choice below.
 
 Open questions for the owner:
 

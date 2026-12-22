@@ -64,7 +64,7 @@ runs/         local run outputs, gitignored
 
 ```
 make setup               dependencies and the pre-commit hook; run it in every clone
-bash scripts/check.sh    fast checks: lint, types, web tests, all unit tests in parallel; about 80 s
+bash scripts/check.sh    fast checks: lint, types, web tests, all unit tests in parallel; about 90 s
 make ui                  the whole viewer on the owner's ledger, 127.0.0.1:3000
 make db                  Postgres and MinIO, which the integration tests need
 make test                every pytest test, LEAN included, and vitest; about 40 minutes

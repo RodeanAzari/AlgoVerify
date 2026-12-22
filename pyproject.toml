@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.14",
     "boto3>=1.35",
+    "databento-dbn>=0.78",
     "exchange-calendars>=4.6",
     "fastapi>=0.115",
     "ib-async>=3.1,<4",
@@ -16,6 +17,7 @@ dependencies = [
     "pydantic>=2.9,<3",
     "sqlalchemy>=2.0,<3",
     "uvicorn>=0.32",
+    "zstandard>=0.23",
 ]
 
 [dependency-groups]

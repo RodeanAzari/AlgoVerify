@@ -5,7 +5,7 @@
 NODE_BIN ?= $(HOME)/.local/node/bin
 export PATH := $(NODE_BIN):$(PATH)
 export NEXT_TELEMETRY_DISABLED := 1
-.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial trend-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq snapshot-mnq snapshot-futures cboe-download snapshot-indices
+.PHONY: setup dev db ui ui-sample api owner-db paper kill reconcile monitor paper-exit rule-sheet handover nq-trial trend-trial backup backup-check live-viewer live-schema publish-thresholds engine-change api-owner api-schema web test e2e lint typecheck audit secrets verify sample-futures sample-nq-trial sample-nq-research sample-nq-sweep exit-harness snapshot-nq snapshot-mnq snapshot-futures cboe-download snapshot-indices snapshot-spx put-check
 
 setup:
 	uv sync
@@ -229,6 +229,20 @@ snapshot-futures:
 	$(if $(FUT_MICRO),uv run python -m pipeline.marketdata.micro $(FUT_OUT) \
 		$(FUT_SNAPSHOTS)/$(shell echo $(FUT_MICRO) | tr A-Z a-z)-from-$(FUT_LOWER)-$(FUT_TAG) \
 		--micro $(FUT_MICRO))
+
+# SPX options (A6 step 6a, decision 0077): purchased OPRA files and Cboe's free PUT inputs
+# into a snapshot that ends on the last session before SPX's holdout (from 2024-12-01),
+# then PUT computed from it and compared with Cboe's published PUT.
+SPX_FIRST ?= 2013-04-01
+SPX_DATA_END ?= 2024-11-29
+SPX_INPUTS ?= $(HOME)/algoverify-data/cboe/put-inputs-20261222
+SPX_SNAPSHOT ?= $(HOME)/algoverify-data/snapshots/spx-databento-$(subst -,,$(SPX_DATA_END))
+snapshot-spx:
+	uv run python -m pipeline.marketdata.index_options build \
+		--opra $(HOME)/algoverify-data/databento/OPRA.PILLAR --inputs $(SPX_INPUTS) \
+		--first $(SPX_FIRST) --data-end $(SPX_DATA_END) $(SPX_SNAPSHOT)
+put-check:
+	uv run python -m pipeline.put_check $(SPX_SNAPSHOT) $(SPX_INPUTS)/PUT_History.csv
 
 # Cboe's free daily VIX, VXN, VIX3M and VIX9D history, kept with its hashes (0073).
 cboe-download:

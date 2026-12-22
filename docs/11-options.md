@@ -24,7 +24,7 @@ Options do not get a separate pipeline. They get the same twelve gates with opti
 
 Start 6a with index options. They are European-style and cash-settled, so there is no early assignment to model. Options on futures come after futures are supported.
 
-Do not start 6a until phase 5's exit gate is met and a commercial options data licence is signed.
+6a started 22 December 2026 on personal-use data (0072 dropped the phase 5 and commercial licence prerequisites): SPX option data from Databento OPRA, `decisions/0077-spx-options-data.md`.
 
 ## Strategy families
 

@@ -3,7 +3,7 @@
 Handover notes for future sessions. Keep under 150 lines. Update at the end of every session.
 Rules and detail live in `CLAUDE.md` and `docs/`; this file holds only state and next steps.
 
-Last updated: 2026-12-20 (session 12).
+Last updated: 2026-12-22 (session 13).
 
 ## Where we are
 
@@ -33,8 +33,7 @@ trades, where a strategy fails, live progress. Plan, in order, each its own comm
    ~/algoverify-data/progress/<run>.json, GET /api/runs/{id}/progress, /app/runs/{id};
    watched live on sample trial 3.
 5. Home page = system map with live facts: BUILT 19 Dec (0069), /app; GET /api/status.
-   "Open run" = no closing event in the ledger (run_closes lacks pre-3-Dec runs).
-   Owner to look at it (no design file). Trial page says why it has no chart (b6fa758).
+   "Open run" = no closing event in the ledger; owner to look at it (no design file).
 MNQ BUILT 19 Dec (0070): `make snapshot-mnq` (NQ prices, x2/point; built, beb353d2...),
 holdout v2 (MNQ = NQ's day), `make nq-trial ROOT=MNQ MARGIN="4690 3417"` ($0.25/side then; $0.614 all in from 0075).
 MNQ trial ran 20 Dec: trial 2 of nq-opening-range, $100k, rejected at gate 02 (p 0.71).
@@ -45,7 +44,11 @@ then options (A6). Data path BUILT 20 Dec for BTC, ETH, 6E, 6J (+MBT/MET from BT
 `make snapshot-futures ROOT=...`, holdout v3 (new roots from 1 Dec 2024). Costs from IBKR's
 pages (0075). Holdout copies; gate 09 derives micros. Donchian trend (0076) trials 21 Dec:
 MET rejected at gate 00 (12 trades/200); MBT, 6E, 6J errored (LEAN >900s). Owner to choose.
-Strategy Lab (0053): separate project. Here: split NQ holdout (to 30 Nov 2025), sealed vault after.
+OPTIONS (A6, 22 Dec, 0077): SPX OPRA data bought ($33.79), `make snapshot-spx` (to 29 Nov 2024,
+SPX holdout from 1 Dec 2024), PUT calculator `engine/put_reference.py`, `make put-check`.
+Result vs Cboe PUT 2013-2024: 7.59%/yr vs 7.66%, TE 0.52%/yr, max gap 1.73%. NEXT: owner sets
+the 6a tolerance; offer $0.04 of 11:59 quotes (6 no-trade rolls); then SPX holdout copy
+(2025-02-19 id maps to two symbols, refused), BXM (needs dividends + index VWAP), LEAN options.
 
 ## Built, by area (decision records in docs/decisions/)
 
@@ -67,8 +70,7 @@ Strategy Lab (0053): separate project. Here: split NQ holdout (to 30 Nov 2025), 
   list `checks` (0029); draft version 2 amended with gate 00's two checks. Gate 03 on futures
   (0030: trial's fills repriced at 2x/3x costs and one traded bar late; fixed contracts only).
   Gate 04 (0031: neighbours 10% of range either way, LEAN runs `run_trial(neighbours=)`).
-  A1 strategy declares `range_minutes` (30, 10..60).
-  Statistics: annualisation 252 periods, zero risk-free (0013).
+  A1 strategy declares `range_minutes` (30, 10..60). Statistics: 252 periods, zero risk-free (0013).
 - Stock data: snapshot format (0006), synthetic generator (0004), LEAN converter (0007),
   reference simulator `engine/reference.py`, session closes (0018).
 - Futures data: snapshot format with every contract (0022), synthetic SYN_NQ generator, roll rules
@@ -82,8 +84,7 @@ Strategy Lab (0053): separate project. Here: split NQ holdout (to 30 Nov 2025), 
 - `make sample-futures` (A0), `make sample-nq-trial` (A1 exit; its own DB `algoverify_sample`;
   since 0029 runs gates 00 and 02 with look-ahead reruns, diagnostic mode),
   `make snapshot-nq` (real NQ snapshot from the purchased files),
-  `make sample-nq-research` (a research run and its rerun on synthetic data, sample DB),
-  `make sample-nq-sweep` (a five-cell counted sweep on synthetic data, sample DB),
+  `make sample-nq-research` / `make sample-nq-sweep` (research run, 5-cell sweep; sample DB),
   `make api` (the viewer's read-only API on 127.0.0.1:8000, sample DB), `make web` (the pages on
   127.0.0.1:3000; needs `make api`), `make e2e`, `make api-schema` (after any API model change),
   `make paper` / `make kill` (IBKR paper, kill switch), `make reconcile ID=<id>` (0055),
@@ -95,7 +96,8 @@ Strategy Lab (0053): separate project. Here: split NQ holdout (to 30 Nov 2025), 
   `REQUEST.txt`, `condition.json`. Bought 1 Dec, June 2010 to Nov 2026, ~$27 (+ up to $1.55 from
   re-fetching 2010 three times; check the Databento billing page). BTC, ETH, 6E, 6J beside it,
   bought 20 Dec to 19 Dec 2026, $74.70 (0074). Dev snapshots `<root>-databento-20241201`,
-  `mbt-from-btc-20241201`, `met-from-eth-20241201`.
+  `mbt-from-btc-20241201`, `met-from-eth-20241201`. SPX/SPXW options in `OPRA.PILLAR/`, Cboe
+  inputs in `~/algoverify-data/cboe/put-inputs-20261222/`, snapshot `spx-databento-20241129` (0077).
 - Snapshots: `~/algoverify-data/snapshots/nq-databento-20231201` (development, to 30 Nov 2023).
   Full `nq-databento-20261130` (6.83M bars, 78 contracts) is in the holdout store
   `~/algoverify-data/holdout/` since 8 Dec (0045): only gate 09 reads it.
@@ -107,8 +109,9 @@ Strategy Lab (0053): separate project. Here: split NQ holdout (to 30 Nov 2025), 
 
 Futures gates 00-08 (0028-0035), research mode and holdout cut (0036), counted optimiser (0037),
 viewer: results store, read API, Next.js pages (0038-0040), lazy runs (0041), owner ledger
-`algoverify_owner` (`make owner-db`, `make api-owner`), exit harness 15/15 rejected (0042),
-gated trials cut at the holdout (0043). Heatmap actions, sweep resume, per-trade chart wait.
+`algoverify_owner` (`make owner-db`, `make api-owner`), exit harness 15/15 rejected (0042), gated
+trials cut at the holdout (0043). Waiting: heatmap actions, sweep resume, per-trade chart.
+Strategy Lab (0053): separate project; NQ holdout split (to 30 Nov 2025) later, sealed vault after.
 
 ## A3 (done 8 Dec): built in steps 1-6, decisions 0044-0050
 
@@ -120,21 +123,19 @@ strategy. No command yet runs gate 09 on real data.
 
 ## Known limits
 
-- exchange_calendars applies today's CME hours to all years: 0.4% of real NQ bars excluded and
-  recorded (0027). Conversion 12 s a run; extra runs 4 at once (0064): a full trial ~2 h, est.
-- Gate 02 does not support scaling in or out (gate errors). Futures fills that land after the
-  order minute (no trade in that contract) must be reported; not yet surfaced in results.
+- exchange_calendars uses today's CME hours for all years: 0.4% of NQ bars excluded (0027).
+- Gate 02: no scaling in or out (errors). Late futures fills (no trade that minute): not shown yet.
 
 ## Environment notes
 
-- Python 3.12 via `uv`; run tools as `uv run ...`. WSL2 with Docker Desktop.
 - `make db` starts Postgres (127.0.0.1:54329, trust) and MinIO (127.0.0.1:59000) for tests;
   integration tests create a fresh database per session. The LEAN image is ~42 GB; tests marked
   `lean` run locally only.
 - The LEAN image's sample data is AlgoSeek-licensed: never read; ours is mounted over it.
-- Package is `pipeline/marketdata`, not `data`: `.gitignore` excludes `data/` folders.
+- Python 3.12 via `uv` (`uv run ...`), WSL2, Docker Desktop. Package is `pipeline/marketdata`,
+  not `data`: `.gitignore` excludes `data/` folders.
 - Before replacing `docs/` from Windows, merge, don't overwrite (22 Nov incident).
-- `make verify` 19 Dec: 1433 pytest (LEAN incl., 42 min), 85 vitest, e2e 15 (+1 skipped).
+- `make verify` 22 Dec: 1593 pytest (LEAN incl., 30 min), 93 vitest, e2e 15 (+1 skipped).
 
 ## Open questions for the owner
 
@@ -146,5 +147,4 @@ strategy. No command yet runs gate 09 on real data.
   to `~/algoverify-data/backups/` and proves the copy restores. Copying backups off this disk
   is the owner's step. Real NQ trial 1 (0060), 18 Dec: ended in error, the $100k account fell
   below one contract's margin in Feb 2018. Recorded. Trial 2 (more capital?) is the owner's.
-- Ledger chart: docs/05 says pass-mark lines are orange, the design draws gate 06's bar grey
-  dashed; the design was followed (0040). Owner to choose.
+- Ledger chart pass-mark colour: design (grey dashed) followed over docs/05 (orange), 0040.

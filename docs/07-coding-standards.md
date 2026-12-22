@@ -77,12 +77,12 @@ Most bugs that matter in this product are here.
 - Trunk-based. Short branches, small pull requests, one purpose each.
 - Conventional commit messages: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`.
 - A pull request states what changed, why, how it was verified, and which doc was updated.
-- `make verify` passes before merge. CI runs the same target.
+- `make verify` passes before merge. CI runs what a hosted runner can (see CI below).
 - Never commit secrets, data files, notebooks with output, or customer content. `.gitignore` covers `data/`, `.env*` and run outputs from the first commit.
 
 ## CI
 
-On every pull request: lint, type-check, unit and integration tests, browser tests, dependency audit, secret scan, and a build of each image. Main is always deployable. Deploys to production are a deliberate step by the owner.
+On every pull request and push to main (`.github/workflows/ci.yml`): the doc limits, `scripts/check.sh` (lint, type-check, web and unit tests), integration tests, dependency audit and secret scan. LEAN tests and browser tests do not run there: the first need a 42 GB image, the second a sample database that only LEAN runs can fill. `make verify` runs them locally.
 
 ## Documentation
 

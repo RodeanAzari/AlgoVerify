@@ -13,10 +13,23 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           version: "0.13.8"
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
       - run: uv sync --locked
+      - run: cd web && pnpm install --frozen-lockfile
+      - run: bash scripts/check-docs.sh
+      - run: bash scripts/check.sh
       # The LEAN image is about 42 GB, more than a hosted runner's free disk, so tests
-      # marked `lean` run locally with `make test`, not here (decision 0007).
-      - run: echo "::notice::LEAN engine tests (marker 'lean') are not run in CI; run make test locally."
-      - run: make verify
-        env:
-          PYTEST_ADDOPTS: -m "not lean"
+      # marked `lean` run locally with `make test`, not here (decision 0007). The browser
+      # tests read a sample database that only LEAN runs can fill, so they are local too.
+      - run: echo "::notice::LEAN engine tests (marker 'lean') and browser tests are not run in CI; run make verify locally."
+      - run: make db
+      - run: uv run pytest tests/integration -m "not lean"
+      - run: make audit
+      - run: make secrets

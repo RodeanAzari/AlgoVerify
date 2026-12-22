@@ -47,7 +47,7 @@ failed=()
 for i in "${!pids[@]}"; do
   wait "${pids[$i]}" || failed+=("${names[$i]}")
 done
-grep -hE '^[0-9]+ passed' "$logs"/* |
+for log in "$logs"/*; do tail -n 1 "$log"; done | grep -oE '[0-9]+ passed' |
   awk '{ n += $1 } END { print "check: " n + 0 " Python tests passed" }'
 [ "${#failed[@]}" -eq 0 ] && { echo "check: all passed"; exit 0; }
 for name in "${failed[@]}"; do

@@ -122,7 +122,7 @@ Read the matching file before you touch that area, and update it in the same cha
 | Gates, thresholds, trial counting, ledger, holdout | `docs/03-validation-pipeline.md` |
 | Spec format and fidelity checks (the AI layer itself is cancelled) | `docs/04-ai-layer.md` |
 | Pages, routes, design system, copy on screen | `docs/05-web-app.md` and `design/` |
-| Sandbox, secrets, broker connections, privacy | `docs/06-security-privacy.md` |
+| Sandbox, secrets, broker connections, privacy | `docs/06-security-privacy.md` (its customer parts are retired, 0072) |
 | Python, TypeScript, SQL, tests, git, CI | `docs/07-coding-standards.md` |
 | Data licences (the rest is history of the cancelled product) | `docs/09-compliance-and-copy.md` |
 | Choices only the owner can make | `docs/10-open-decisions.md` |

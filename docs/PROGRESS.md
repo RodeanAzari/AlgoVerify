@@ -33,7 +33,11 @@ Numbers are decision records in `docs/decisions/`.
 
 ## Verified state
 
-- Branch `main`, last product commit `4f961d8`. Nothing has been pushed since 14 Nov 2026.
+- Branch `chore/doc-architecture`, off `main` at `4f961d8`: docs, checks and CI only, no product
+  code. Not merged and not pushed; nothing has been pushed since 14 Nov 2026.
+- On that branch, 22 Dec: `scripts/check.sh` passes (1258 tests, lint, types, web tests), as do 286
+  integration tests without LEAN, the dependency audit and the secret scan. LEAN and browser tests
+  were not run. The new CI workflow has never run on GitHub.
 - `make verify`, 22 Dec (commit not recorded): 1594 pytest with LEAN (40 min), 93 vitest, e2e 15
   passed and 1 skipped.
 - PUT check against Cboe, 2013-2024: 7.71% a year against 7.66%, tracking error 0.39% a year,
@@ -45,11 +49,12 @@ Numbers are decision records in `docs/decisions/`.
 
 Next steps:
 
-1. A6 step 6a: the owner sets the tolerance (asked 22 Dec, unanswered). Then the SPX holdout copy
+1. Owner: merge `chore/doc-architecture` into `main`. After the next push, check that CI passes.
+2. A6 step 6a: the owner sets the tolerance (asked 22 Dec, unanswered). Then the SPX holdout copy
    (the 2025-02-19 file maps one id to two symbols and is refused), LEAN's index-option path, BXM.
-2. A4: when CME data reaches the paper account, `make paper MARKET=MNQ` and the checks in the
+3. A4: when CME data reaches the paper account, `make paper MARKET=MNQ` and the checks in the
    phase file.
-3. Donchian trend trials (0076): waiting for the owner's choice below.
+4. Donchian trend trials (0076): waiting for the owner's choice below.
 
 Open questions for the owner:
 

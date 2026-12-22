@@ -17,7 +17,7 @@ Accounts, billing, public pages, the trade-log upload flow for strangers, per-cu
 
 ## Phases
 
-Effort is a rough estimate for one developer. Build only the current phase, named in `CLAUDE.md`.
+Effort is a rough estimate for one developer. Build only the current phase, named in `docs/PROGRESS.md`. The current and next phase are written out as work orders in `docs/phases/`; this table is the index.
 
 | Phase | What is built | Rough effort | Exit test |
 |---|---|---|---|

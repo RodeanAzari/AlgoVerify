@@ -6,7 +6,7 @@
 
 Build the pipeline first, release a free trade-log audit third, and add the AI layer only after people have paid for something. Effort figures are rough estimates for one experienced Python developer.
 
-Build only the current phase. The current phase is named in `CLAUDE.md`. Before Track B starts, the owner decides whether research mode and the counted optimiser are offered to customers.
+Build only the current phase. The current phase is named in `docs/PROGRESS.md`. Before Track B starts, the owner decides whether research mode and the counted optimiser are offered to customers.
 
 ## Phase 0: Benchmark and discovery (3 to 5 weeks, owner's work, no code)
 

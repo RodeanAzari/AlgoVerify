@@ -1,3 +1,5 @@
+@docs/PROGRESS.md
+
 # AlgoVerify
 
 AlgoVerify is the owner's own testing engine for algorithmic trading strategies: historical backtest, Monte Carlo, parameter sensitivity, walk-forward, cross-validation, stress tests and paper trading. The tests are organised as ordered gates, and a strategy's verdict is the first gate it fails. Every attempt is recorded in an append-only ledger, and every reported number is discounted by the number of attempts.

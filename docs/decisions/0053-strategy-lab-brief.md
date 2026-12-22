@@ -10,7 +10,7 @@ Date: 2026-12-09. Status: accepted (owner, 9 Dec: "i agree with all your recomme
 
 **3. One data scheme for both projects, held by AlgoVerify, set before any real holdout read** (none has happened, so it costs nothing now). NQ: development to 30 Nov 2023 (unchanged); holdout for gate 09 from 1 Dec 2023 to 30 Nov 2025; time vault from 1 Dec 2025, in its own sealed store that gate 09 cannot read, plus all forward data (paper bars, later purchases) as it arrives. Holdout reads are limited to one per family and counted towards gate 09's significance. The time vault must also cover everything after the training cutoff of the model the lab uses; checked per model. Built as a new holdout-windows version and a vault store; not yet scheduled.
 
-**4. Compute is measured before it is budgeted.** One full futures audit (gates 00 to 08) on synthetic data is timed. The 20 placebo series run at the quick screen, one research backtest each; placebo full audits only for candidates headed to gate 09. LEAN conversion is narrowed to the tested window (`progress.md`, known limits).
+**4. Compute is measured before it is budgeted.** One full futures audit (gates 00 to 08) on synthetic data is timed. The 20 placebo series run at the quick screen, one research backtest each; placebo full audits only for candidates headed to gate 09. LEAN conversion is narrowed to the tested window (`docs/PROGRESS.md`, known limits).
 
 **5. Multi-market runs and the factor regression (interface items 5 and 7) wait** until L1 shows the lab is worth automating; then they are built in AlgoVerify as proper features, not in the lab. L1 runs single-market specs.
 
